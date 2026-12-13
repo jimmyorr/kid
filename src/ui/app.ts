@@ -46,6 +46,8 @@ interface Setup {
   palette?: string;
   /** Color theme. Missing means follow the system setting. */
   theme?: Theme;
+  /** Show the standings panel and forecast badges. Off unless turned on. */
+  hints?: boolean;
   name: string;
   bots: BotLevel[];
 }
@@ -469,10 +471,11 @@ function onClick(ui: UI, e: Event) {
   const s = ui.state;
   if (act === 'start') return newGame(ui);
   const v = t.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme') {
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as BotLevel;
     if (act === 'set-palette') ui.setup.palette = v;
+    if (act === 'set-hints') ui.setup.hints = v === 'on';
     if (act === 'set-theme') {
       ui.setup.theme = v as Theme;
       applyTheme(ui.setup.theme);
@@ -662,6 +665,7 @@ function renderSettings(ui: UI): string {
   return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-t">
     <div class="rules-head"><h2 id="settings-t">Settings</h2><button data-act="settings-close" class="ghost" aria-label="Close settings">✕</button></div>
     <div class="field"><span>Theme</span>${seg('Theme', 'set-theme', 0, THEMES, ui.setup.theme ?? 'system')}</div>
+    <div class="field" title="Show who leads each upcoming region and who would win if the game ended now"><span>Hints</span>${seg('Hints', 'set-hints', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.hints ? 'on' : 'off')}</div>
     <div class="field"><span>Map colors</span><div class="seg pal-list" role="radiogroup" aria-label="Map colors">${PALETTES.map((p) => {
       const on = p.id === current;
       return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
@@ -823,7 +827,7 @@ function renderGame(ui: UI): string {
           ${myTurn && s.phase === 'act' && !ui.sel ? '<button data-act="pass" class="primary">Pass</button>' : ''}
         </div>
       </div>
-      ${renderStandings(ui)}
+      ${ui.setup.hints ? renderStandings(ui) : ''}
       <div class="hand">
         <h2>Your cards</h2>
         <div class="cards">
@@ -889,7 +893,7 @@ function renderOrder(ui: UI, cl: Clickables): string {
       if (o.resolved) {
         status = mk === 'unrest' ? `<span class="unrest-mark" title="${TERMS.unrest}">✕</span>` : factionDot(s, mk as number, undefined, 'small');
         statusText = mk === 'unrest' ? `, ${TERMS.unrest}` : `, ${factionName(s, mk as number)} ${TERMS.control}`;
-      } else {
+      } else if (ui.setup.hints) {
         // Faded forecast: who would take this region if it were decided right now.
         const proj = projectedControl(s, ri);
         statusText = proj === 'unrest' ? ', tied now' : `, ${factionName(s, proj)} leads`;
