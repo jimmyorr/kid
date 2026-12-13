@@ -49,10 +49,16 @@ warm, then two more), so pick that order to keep look-alike colors apart.
 `validateMap` (run by the tests) checks that borders name real regions, that the map
 is connected, and that each of the three factions has its own home region.
 
+## Multiplayer (Cloudflare Durable Objects)
+
+Pass & Play works locally out of the box (set any opponent to **Human**). For online rooms across devices, deploy the Cloudflare Worker in `worker/`:
+
+```sh
+cd worker && npx wrangler deploy
+```
+
+Then either build the static site with `VITE_MP_URL=https://kid-mp.<your-subdomain>.workers.dev` or paste the deployed Worker URL in **Settings → Multiplayer server**.
+
 ## Status
 
-First playable version: 2 or 3 players (you plus 1 or 2 bots), the base 8-card
-hands, and undo for your own moves. Games are saved in the browser, so a reload
-picks up where you left off.
-
-Card names are placeholders until they're chosen.
+Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 7 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).

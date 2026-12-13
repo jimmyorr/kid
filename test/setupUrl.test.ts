@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSetupUrl, stripSetupUrl } from '../src/ui/setupUrl';
+import { parseRoomLink, parseSetupUrl, stripSetupUrl } from '../src/ui/setupUrl';
 
 describe('parseSetupUrl', () => {
   it('returns null when there are no recognized setup params', () => {
@@ -18,16 +18,16 @@ describe('parseSetupUrl', () => {
   });
 
   it('combines bare map slug with extra anchor params', () => {
-    expect(parseSetupUrl('#japan&bots=hard,normal&hints')).toEqual({
+    expect(parseSetupUrl('#japan&bots=hard,human&hints')).toEqual({
       mapId: 'japan',
-      bots: ['hard', 'normal'],
+      bots: ['hard', 'human'],
       hints: true,
     });
   });
 
   it('parses all setup fields from hash or query string', () => {
     expect(
-      parseSetupUrl('#map=manhattan&name=Jimmy&bots=easy,hard&botNames=Gatsby,Daisy&palette=vintage&theme=dark&hints=on&schematic=1'),
+      parseSetupUrl('#map=manhattan&name=Jimmy&bots=easy,hard&botNames=Gatsby,Daisy&palette=vintage&theme=dark&hints=on&schematic=1&sound=off'),
     ).toEqual({
       mapId: 'manhattan',
       name: 'Jimmy',
@@ -37,6 +37,7 @@ describe('parseSetupUrl', () => {
       theme: 'dark',
       hints: true,
       schematic: true,
+      sound: false,
     });
     expect(parseSetupUrl('', '?map=Long%20Island&bot=hard&hints=off&schematic=false')).toEqual({
       mapId: 'long-island',
@@ -61,6 +62,17 @@ describe('parseSetupUrl', () => {
       bots: ['easy', 'hard'],
       name: '12345678901234567890',
     });
+  });
+});
+
+describe('parseRoomLink', () => {
+  it('parses room code and optional server from search or hash', () => {
+    expect(parseRoomLink('', '?room=abcd')).toEqual({ room: 'ABCD' });
+    expect(parseRoomLink('#room=xy99&server=kid-mp.example.workers.dev')).toEqual({
+      room: 'XY99',
+      server: 'kid-mp.example.workers.dev',
+    });
+    expect(parseRoomLink('#manhattan')).toBeNull();
   });
 });
 

@@ -2,13 +2,20 @@ import { BOT_LEVELS } from '../bots/bots';
 import type { BotLevel } from '../engine/types';
 import { MAPS } from '../maps';
 import { PALETTES } from '../maps/palettes';
+import { normalizeRoomCode } from '../mp/protocol';
 
 export type Theme = 'system' | 'light' | 'dark';
+export type OpponentKind = BotLevel | 'human';
 
 export const THEMES: { id: Theme; label: string }[] = [
   { id: 'system', label: 'System' },
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
+];
+
+export const OPPONENT_KINDS: { id: OpponentKind; label: string }[] = [
+  ...BOT_LEVELS,
+  { id: 'human', label: 'Human' },
 ];
 
 export interface Setup {
@@ -23,16 +30,18 @@ export interface Setup {
   schematic?: boolean;
   /** Play subtle Web Audio sound effects. On unless turned off. */
   sound?: boolean;
+  /** Optional Cloudflare Worker URL for online multiplayer rooms. */
+  mpServer?: string;
   name: string;
-  bots: BotLevel[];
-  /** Optional custom names for each bot slot (blank falls back to "Bot N (Level)"). */
+  bots: OpponentKind[];
+  /** Optional custom names for each opponent slot (blank falls back to default label). */
   botNames?: string[];
 }
 
-const VALID_BOTS = new Set<string>(BOT_LEVELS.map((b) => b.id));
+const VALID_OPPONENTS = new Set<string>(OPPONENT_KINDS.map((b) => b.id));
 const VALID_THEMES = new Set<string>(THEMES.map((t) => t.id));
 const VALID_PALETTES = new Set<string>(PALETTES.map((p) => p.id));
-const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'hints', 'schematic', 'sound']);
+const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'hints', 'schematic', 'sound', 'server']);
 const MAX_NAME = 20;
 const MAX_BOTS = 2;
 
@@ -52,7 +61,7 @@ function parseBool(raw: string): boolean | null {
   return null;
 }
 
-function parseParams(qs: string, out: Partial<Setup>, bots: BotLevel[]) {
+function parseParams(qs: string, out: Partial<Setup>, bots: OpponentKind[]) {
   if (!qs) return;
   for (const [rawKey, rawVal] of new URLSearchParams(qs)) {
     const key = rawKey.trim().toLowerCase();
@@ -79,7 +88,7 @@ function parseParams(qs: string, out: Partial<Setup>, bots: BotLevel[]) {
       case 'bot': {
         for (const part of val.split(',')) {
           const b = part.trim().toLowerCase();
-          if (VALID_BOTS.has(b) && bots.length < MAX_BOTS) bots.push(b as BotLevel);
+          if (VALID_OPPONENTS.has(b) && bots.length < MAX_BOTS) bots.push(b as OpponentKind);
         }
         break;
       }
@@ -117,6 +126,10 @@ function parseParams(qs: string, out: Partial<Setup>, bots: BotLevel[]) {
         if (b !== null) out.sound = b;
         break;
       }
+      case 'server': {
+        if (val) out.mpServer = val;
+        break;
+      }
     }
   }
 }
@@ -131,13 +144,24 @@ function parseParams(qs: string, out: Partial<Setup>, bots: BotLevel[]) {
  */
 export function parseSetupUrl(hash: string, search = ''): Partial<Setup> | null {
   const out: Partial<Setup> = {};
-  const queryBots: BotLevel[] = [];
-  const hashBots: BotLevel[] = [];
+  const queryBots: OpponentKind[] = [];
+  const hashBots: OpponentKind[] = [];
   parseParams(search.replace(/^\?/, ''), out, queryBots);
   parseParams(hash.replace(/^[#/?]+/, ''), out, hashBots);
   if (hashBots.length) out.bots = hashBots;
   else if (queryBots.length) out.bots = queryBots;
   return Object.keys(out).length ? out : null;
+}
+
+/** Extracts an online room invite (`?room=ABCD` or `#room=ABCD`) and optional `server` URL. */
+export function parseRoomLink(hash: string, search = ''): { room: string; server?: string } | null {
+  const q = new URLSearchParams(search.replace(/^\?/, ''));
+  const h = new URLSearchParams(hash.replace(/^[#/?]+/, ''));
+  const rawRoom = h.get('room') ?? q.get('room') ?? '';
+  const room = normalizeRoomCode(rawRoom);
+  if (!room) return null;
+  const server = (h.get('server') ?? q.get('server') ?? '').trim() || undefined;
+  return server ? { room, server } : { room };
 }
 
 /**

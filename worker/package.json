@@ -1,0 +1,10 @@
+{
+  "name": "kid-mp-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx wrangler dev",
+    "deploy": "npx wrangler deploy",
+    "typecheck": "npx tsc -p tsconfig.json --noEmit"
+  }
+}

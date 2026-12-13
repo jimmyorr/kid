@@ -14,7 +14,7 @@ import {
   total,
   UNREST_LIMIT,
 } from '../engine/game';
-import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
+import type { Card, GameState, MapDef, Move, Pick } from '../engine/types';
 import { BOT_LEVELS } from '../bots/bots';
 import { MAPS } from '../maps';
 import { applyZoom, initZoom, resetZoom } from './zoom';
@@ -23,10 +23,11 @@ import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
 import { mapDefs, pickCompassCorner, renderCoastBathymetry, renderCompassRose } from './cartography';
-import { parseSetupUrl, stripSetupUrl, THEMES, type Setup, type Theme } from './setupUrl';
+import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, stripSetupUrl, THEMES, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { cueForTransition, playCue } from './sound';
+import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
+import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
 
-const HUMAN = 0;
 const SAVE_KEY = 'kid.save.v1';
 const SETUP_KEY = 'kid.setup.v1';
 const BOT_DELAY_MS = 650;
@@ -38,6 +39,15 @@ type Sel =
   | { kind: 'shift'; card: number; a: Pick | null }
   | { kind: 'scheme'; card: number; a: Pick | null; region: number | null; b: number[] };
 
+interface OnlineState {
+  conn: RoomConnection;
+  room: RoomView | null;
+  status: ConnectionStatus;
+  error: string | null;
+  pendingSeq: number | null;
+  copied?: boolean;
+}
+
 interface UI {
   root: HTMLElement;
   state: GameState | null;
@@ -47,6 +57,14 @@ interface UI {
   requestId: number;
   worker: Worker;
   history: GameState[];
+  /** Active online multiplayer room, or null for local play. */
+  mp: OnlineState | null;
+  /** Draft room code typed in the setup screen's Join box. */
+  joinCode: string;
+  /** Transient error message on the setup screen's online multiplayer box. */
+  mpError: string | null;
+  /** Creating a room request is in flight. */
+  mpBusy?: boolean;
   /** The settings dialog is showing (setup screen or in a game). */
   showSettings?: boolean;
   /** In a game: the "leave this game?" dialog is showing. */
@@ -111,34 +129,227 @@ function applyTheme(theme: Theme | undefined) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#12181c' : '#fbf8f1');
 }
 
+// ---------------------------------------------------------------- seat & online helpers
+
+const isPassAndPlay = (s: GameState) => s.players.filter((p) => p.bot === null).length > 1;
+
+/** Seat index controlled/viewed by this browser, or null when spectating an online room. */
+function viewerSeat(ui: UI): number | null {
+  if (ui.mp) return ui.mp.room?.mySeat ?? null;
+  const s = ui.state;
+  if (!s) return 0;
+  if (s.players[s.current].bot === null) return s.current;
+  const firstHuman = s.players.findIndex((p) => p.bot === null);
+  return firstHuman >= 0 ? firstHuman : 0;
+}
+
+/** Whether the local user can act right now on the active board. */
+function canAct(ui: UI): boolean {
+  const s = ui.state;
+  if (!s || s.end) return false;
+  const seat = viewerSeat(ui);
+  if (seat === null || s.current !== seat) return false;
+  if (ui.mp) {
+    if (ui.mp.status !== 'connected') return false;
+    if (ui.mp.pendingSeq !== null && ui.mp.pendingSeq === ui.mp.room?.seq) return false;
+  }
+  return true;
+}
+
+function effectiveServerUrl(ui: UI): string {
+  return normalizeServerUrl(ui.setup.mpServer ?? '') || defaultServerUrl();
+}
+
+function inviteUrl(ui: UI, code: string): string {
+  const base = `${location.origin}${location.pathname}`;
+  const custom = normalizeServerUrl(ui.setup.mpServer ?? '');
+  const def = defaultServerUrl();
+  const params = new URLSearchParams({ room: code });
+  if (custom && custom !== def) params.set('server', custom);
+  return `${base}?${params.toString()}`;
+}
+
+function setRoomQueryUrl(ui: UI, code: string | null) {
+  try {
+    if (!code) {
+      const q = new URLSearchParams(location.search);
+      q.delete('room');
+      const qs = q.toString();
+      history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
+      return;
+    }
+    const url = new URL(inviteUrl(ui, code));
+    history.replaceState(null, '', url.pathname + url.search);
+  } catch {
+    /* history API unavailable */
+  }
+}
+
+function leaveOnlineRoom(ui: UI) {
+  if (ui.mp) {
+    ui.mp.conn.close();
+    ui.mp = null;
+  }
+  ui.state = null;
+  ui.sel = null;
+  ui.confirmLeave = false;
+  ui.showRules = false;
+  ui.logOpen = false;
+  ui.requestId++;
+  ui.thinking = false;
+  setRoomQueryUrl(ui, null);
+  render(ui);
+}
+
+function connectOnlineRoom(ui: UI, code: string) {
+  const server = effectiveServerUrl(ui);
+  if (!server) {
+    ui.mpError = 'Set your Cloudflare Worker server URL in Settings first.';
+    ui.showSettings = true;
+    render(ui);
+    return;
+  }
+  if (ui.mp) ui.mp.conn.close();
+  ui.mpError = null;
+  ui.state = null;
+  ui.sel = null;
+  ui.history = [];
+  ui.flash.clear();
+  ui.logSeen = 0;
+  ui.requestId++;
+  ui.thinking = false;
+  const playerName = ui.setup.name.trim() || 'Player';
+  const online: OnlineState = {
+    conn: new RoomConnection(server, code, playerName, {
+      onStatus: (status) => {
+        if (ui.mp !== online) return;
+        online.status = status;
+        render(ui);
+      },
+      onError: (message) => {
+        if (ui.mp !== online) return;
+        online.error = message;
+        online.pendingSeq = null;
+        render(ui);
+      },
+      onRoom: (room) => {
+        if (ui.mp !== online) return;
+        const prevRoom = online.room;
+        const before = ui.state;
+        online.room = room;
+        online.error = null;
+        if (online.pendingSeq !== null && room.seq !== online.pendingSeq) online.pendingSeq = null;
+        if (room.state) {
+          const nextState = deserializeState(room.state);
+          if (nextState) {
+            if (!before) {
+              resetZoom(ui.root);
+              ui.logSeen = 0;
+              ui.flash.clear();
+            } else if (prevRoom && prevRoom.seq !== room.seq && room.lastMove) {
+              const byMe = room.mySeat !== null && before.current === room.mySeat;
+              playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
+              noteChanges(ui, before, nextState, byMe);
+              if (byMe) ui.logSeen = nextState.log.length;
+            }
+            ui.state = nextState;
+            if (prevRoom && prevRoom.seq !== room.seq) ui.sel = null;
+          }
+        } else {
+          ui.state = null;
+          ui.sel = null;
+        }
+        render(ui);
+      },
+    }),
+    room: null,
+    status: 'connecting',
+    error: null,
+    pendingSeq: null,
+  };
+  ui.mp = online;
+  setRoomQueryUrl(ui, online.conn.code);
+  render(ui);
+}
+
+async function createAndJoinOnlineRoom(ui: UI) {
+  const server = effectiveServerUrl(ui);
+  if (!server) {
+    ui.mpError = 'Set your Cloudflare Worker server URL in Settings first.';
+    ui.showSettings = true;
+    render(ui);
+    return;
+  }
+  ui.mpBusy = true;
+  ui.mpError = null;
+  render(ui);
+  try {
+    const seats: SeatConfig[] = [
+      { kind: 'human', name: ui.setup.name.trim() || 'Player 1' },
+      ...ui.setup.bots.map((b, i): SeatConfig => {
+        const custom = (ui.setup.botNames?.[i] ?? '').trim();
+        return b === 'human' ? { kind: 'human', ...(custom ? { name: custom } : {}) } : { kind: 'bot', level: b, ...(custom ? { name: custom } : {}) };
+      }),
+    ];
+    // Default new online room to at least 2 humans if user only had bots configured.
+    if (seats.filter((s) => s.kind === 'human').length < 2) seats[1] = { kind: 'human' };
+    const code = await createOnlineRoom(server, { mapId: ui.setup.mapId, seats });
+    ui.mpBusy = false;
+    connectOnlineRoom(ui, code);
+  } catch (err) {
+    ui.mpBusy = false;
+    ui.mpError = err instanceof Error ? err.message : 'Could not reach multiplayer server.';
+    render(ui);
+  }
+}
+
 // ---------------------------------------------------------------- app
 
 export function startApp(root: HTMLElement) {
   const saved = load();
+  const roomLink = parseRoomLink(location.hash, location.search);
   const fromUrl = parseSetupUrl(location.hash, location.search);
   const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: 'You', bots: ['normal'] };
+  const mergedSetup: Setup = {
+    ...baseSetup,
+    ...(fromUrl ?? {}),
+    ...(roomLink?.server ? { mpServer: roomLink.server } : {}),
+  };
   const ui: UI = {
     root,
-    state: fromUrl ? null : saved.state,
+    state: fromUrl || roomLink ? null : saved.state,
     sel: null,
-    setup: fromUrl ? { ...baseSetup, ...fromUrl } : baseSetup,
+    setup: mergedSetup,
     thinking: false,
     requestId: 0,
     worker: new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' }),
     history: [],
+    mp: null,
+    joinCode: roomLink?.room ?? '',
+    mpError: null,
     flash: new Map(),
-    logSeen: fromUrl ? 0 : saved.state?.log.length ?? 0,
+    logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
   };
   ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
-    if (e.data.id !== ui.requestId || !ui.state) return;
+    if (e.data.id !== ui.requestId || !ui.state || ui.mp) return;
     ui.thinking = false;
     commit(ui, e.data.move);
   };
   applyTheme(ui.setup.theme);
   darkQuery.addEventListener('change', () => applyTheme(ui.setup.theme));
   window.addEventListener('hashchange', () => {
+    const rl = parseRoomLink(location.hash, location.search);
+    if (rl) {
+      if (rl.server) ui.setup.mpServer = rl.server;
+      connectOnlineRoom(ui, rl.room);
+      return;
+    }
     const next = parseSetupUrl(location.hash);
     if (!next) return;
+    if (ui.mp) {
+      ui.mp.conn.close();
+      ui.mp = null;
+    }
     ui.setup = { ...ui.setup, ...next };
     ui.state = null;
     ui.sel = null;
@@ -160,17 +371,28 @@ export function startApp(root: HTMLElement) {
   });
   window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
   initLongPress(root);
+  if (roomLink) {
+    connectOnlineRoom(ui, roomLink.room);
+    return;
+  }
   render(ui);
   maybeBot(ui);
 }
 
 function newGame(ui: UI) {
+  if (ui.mp) {
+    ui.mp.conn.close();
+    ui.mp = null;
+  }
   const map = MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
+  const anyOtherHuman = ui.setup.bots.some((b) => b === 'human');
   const players = [
-    { name: ui.setup.name.trim() || 'You', bot: null },
+    { name: ui.setup.name.trim() || (anyOtherHuman ? 'Player 1' : 'You'), bot: null },
     ...ui.setup.bots.map((b, i) => ({
-      name: (ui.setup.botNames?.[i] ?? '').trim() || `Bot ${i + 1} (${BOT_LEVELS.find((l) => l.id === b)!.label})`,
-      bot: b,
+      name:
+        (ui.setup.botNames?.[i] ?? '').trim() ||
+        (b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1} (${BOT_LEVELS.find((l) => l.id === b)!.label})`),
+      bot: b === 'human' ? null : b,
     })),
   ];
   ui.state = createGame(map, { players });
@@ -195,13 +417,20 @@ function newGame(ui: UI) {
 
 function commit(ui: UI, move: Move) {
   if (!ui.state) return;
+  if (ui.mp) {
+    ui.mp.pendingSeq = ui.mp.room?.seq ?? null;
+    ui.sel = null;
+    ui.mp.conn.send({ type: 'move', move });
+    render(ui);
+    return;
+  }
   const before = ui.state;
-  const byHuman = before.current === HUMAN;
+  const byHuman = before.players[before.current].bot === null;
   if (byHuman && move.kind !== 'summon') ui.history.push(before);
   ui.state = applyMove(before, move);
-  playCue(cueForTransition(before, ui.state, move, HUMAN), ui.setup.sound !== false);
+  playCue(cueForTransition(before, ui.state, move, viewerSeat(ui) ?? 0), ui.setup.sound !== false);
   noteChanges(ui, before, ui.state, byHuman);
-  // Everything up to and including your own move counts as seen; bot moves after it show as new.
+  // Everything up to and including a human move counts as seen; bot moves after it show as new.
   if (byHuman) ui.logSeen = ui.state.log.length;
   ui.sel = null;
   save(ui);
@@ -266,7 +495,7 @@ function flashAttrs(ui: UI, key: string): { cls: string; style: string } {
 
 function maybeBot(ui: UI) {
   const s = ui.state;
-  if (!s || s.end || s.current === HUMAN || ui.thinking) return;
+  if (!s || s.end || ui.mp || ui.thinking) return;
   const level = s.players[s.current].bot;
   if (!level) return;
   ui.thinking = true;
@@ -309,18 +538,38 @@ function clickables(ui: UI): Clickables {
   const s = ui.state!;
   const c: Clickables = { regions: new Set(), chips: new Set(), slots: new Set(), prompt: '' };
   if (s.end) return c;
-  if (s.current !== HUMAN) {
-    c.prompt = `${s.players[s.current].name} is thinking…`;
+  const seat = viewerSeat(ui);
+  if (!canAct(ui) || seat === null) {
+    const cur = s.players[s.current];
+    if (ui.mp && ui.mp.status !== 'connected') {
+      c.prompt = 'Reconnecting to room…';
+    } else if (ui.mp && seat === null) {
+      c.prompt = `Spectating — ${cur.name}'s turn.`;
+    } else if (ui.mp && seat === s.current) {
+      c.prompt = 'Sending move…';
+    } else {
+      c.prompt = cur.bot ? `${cur.name} is thinking…` : `Waiting for ${cur.name}…`;
+    }
     return c;
   }
+  const passPlay = !ui.mp && isPassAndPlay(s);
+  const who = s.players[seat].name;
   if (s.phase === 'summon') {
     for (const m of summonMoves(s)) if (m.kind === 'summon' && m.pick) c.chips.add(chipKey(m.pick));
-    c.prompt = `Pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`;
+    c.prompt = passPlay
+      ? `${who}: pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`
+      : `Pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`;
     return c;
   }
   const sel = ui.sel;
   if (!sel) {
-    c.prompt = s.players[HUMAN].hand.length ? 'Your turn: play a card or pass.' : 'You have no cards left, so you can only pass.';
+    c.prompt = s.players[seat].hand.length
+      ? passPlay
+        ? `${who}'s turn: play a card or pass.`
+        : 'Your turn: play a card or pass.'
+      : passPlay
+        ? `${who} has no cards left and can only pass.`
+        : 'You have no cards left, so you can only pass.';
     return c;
   }
   const cand = movesForCard(s, sel.card);
@@ -400,7 +649,9 @@ function clickables(ui: UI): Clickables {
 }
 
 function cardStart(ui: UI, card: number) {
-  const c = ui.state!.players[HUMAN].hand[card];
+  const seat = viewerSeat(ui);
+  if (seat === null) return;
+  const c = ui.state!.players[seat].hand[card];
   switch (c.kind) {
     case 'rally':
       ui.sel = { kind: 'rally', card };
@@ -492,10 +743,55 @@ function onClick(ui: UI, e: Event) {
   const n = Number(t.dataset.n);
   const s = ui.state;
   if (act === 'start') return newGame(ui);
+  if (act === 'mp-create') {
+    if (!ui.mpBusy) void createAndJoinOnlineRoom(ui);
+    return;
+  }
+  if (act === 'mp-join') {
+    const code = normalizeRoomCode(ui.joinCode);
+    if (!code) {
+      ui.mpError = 'Enter a room code (e.g. ABCD).';
+      return render(ui);
+    }
+    connectOnlineRoom(ui, code);
+    return;
+  }
+  if (act === 'mp-leave') return leaveOnlineRoom(ui);
+  if (act === 'mp-copy' && ui.mp) {
+    const url = inviteUrl(ui, ui.mp.conn.code);
+    void navigator.clipboard?.writeText(url).catch(() => {});
+    ui.mp.copied = true;
+    render(ui);
+    window.setTimeout(() => {
+      if (ui.mp) {
+        ui.mp.copied = false;
+        render(ui);
+      }
+    }, 1500);
+    return;
+  }
+  if (act === 'mp-start' && ui.mp) return ui.mp.conn.send({ type: 'start' });
+  if (act === 'mp-rematch' && ui.mp) return ui.mp.conn.send({ type: 'rematch' });
+  if (act === 'mp-map' && ui.mp) return ui.mp.conn.send({ type: 'config', mapId: t.dataset.v ?? '' });
+  if ((act === 'mp-seat' || act === 'mp-add-seat' || act === 'mp-remove-seat') && ui.mp?.room) {
+    const seats: SeatConfig[] = ui.mp.room.seats.map((st) =>
+      st.kind === 'bot' ? { kind: 'bot', level: st.level ?? 'normal', name: st.name } : { kind: 'human', name: st.name },
+    );
+    if (act === 'mp-seat') {
+      const kind = (t.dataset.v ?? 'human') as OpponentKind;
+      seats[n] = kind === 'human' ? { kind: 'human' } : { kind: 'bot', level: kind };
+    } else if (act === 'mp-add-seat' && seats.length < 3) {
+      seats.push({ kind: 'human' });
+    } else if (act === 'mp-remove-seat' && seats.length > 2) {
+      seats.pop();
+    }
+    ui.mp.conn.send({ type: 'config', seats });
+    return;
+  }
   const v = t.dataset.v ?? '';
   if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound') {
     if (act === 'set-map') ui.setup.mapId = v;
-    if (act === 'set-bot') ui.setup.bots[n] = v as BotLevel;
+    if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
     if (act === 'set-palette') ui.setup.palette = v;
     if (act === 'set-hints') ui.setup.hints = v === 'on';
     if (act === 'set-schematic') ui.setup.schematic = v === 'on';
@@ -543,6 +839,7 @@ function onClick(ui: UI, e: Event) {
     return render(ui);
   }
   if (act === 'menu' || act === 'leave-yes') {
+    if (ui.mp) return leaveOnlineRoom(ui);
     ui.confirmLeave = false;
     ui.logOpen = false;
     ui.state = null;
@@ -563,6 +860,7 @@ function onClick(ui: UI, e: Event) {
   }
   if (!s || s.end) return;
   if (act === 'undo') {
+    if (ui.mp) return;
     const prev = ui.history.pop();
     if (prev) {
       ui.state = prev;
@@ -576,7 +874,7 @@ function onClick(ui: UI, e: Event) {
     }
     return;
   }
-  if (s.current !== HUMAN) return;
+  if (!canAct(ui)) return;
   const cl = clickables(ui);
   switch (act) {
     case 'card':
@@ -621,6 +919,12 @@ function onKey(ui: UI, e: KeyboardEvent) {
     return render(ui);
   }
   const t = e.target as HTMLElement;
+  if (e.key === 'Enter' && t instanceof HTMLInputElement && t.name === 'join-code') {
+    e.preventDefault();
+    const code = normalizeRoomCode(ui.joinCode);
+    if (code) connectOnlineRoom(ui, code);
+    return;
+  }
   // Map regions and chips are SVG groups with role="button": make Enter and Space click them.
   if ((e.key === 'Enter' || e.key === ' ') && (t instanceof SVGElement || t.getAttribute('role') === 'button') && t.dataset.act) {
     e.preventDefault();
@@ -637,11 +941,23 @@ function onKey(ui: UI, e: KeyboardEvent) {
 
 function onChange(ui: UI, e: Event) {
   const t = e.target as HTMLInputElement | HTMLSelectElement;
-  if (t.name === 'name') ui.setup.name = t.value;
+  if (t.name === 'name') {
+    ui.setup.name = t.value;
+    if (ui.mp && !ui.state && e.type === 'change') ui.mp.conn.setName(t.value.trim() || 'Player');
+  }
   if (t.name === 'bot-name') {
     const i = Number(t.dataset.n);
     ui.setup.botNames = [...(ui.setup.botNames ?? [])];
     ui.setup.botNames[i] = t.value;
+  }
+  if (t.name === 'join-code') {
+    ui.joinCode = t.value.toUpperCase();
+    ui.mpError = null;
+    return;
+  }
+  if (t.name === 'mp-server') {
+    ui.setup.mpServer = t.value.trim() || undefined;
+    ui.mpError = null;
   }
   save(ui);
 }
@@ -651,12 +967,14 @@ function onChange(ui: UI, e: Event) {
 function render(ui: UI, refit = true) {
   const now = performance.now();
   for (const [k, t] of ui.flash) if (now - t > FLASH_MS) ui.flash.delete(k);
-  const activeMap = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
+  const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
+  const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = TERMS.title(activeMap.name);
   // Re-rendering replaces the DOM, so remember which control had focus and put it back.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
-  ui.root.innerHTML = (ui.state ? renderGame(ui) : renderSetup(ui)) + (ui.showSettings ? renderSettings(ui) : '');
+  const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
+  ui.root.innerHTML = body + (ui.showSettings ? renderSettings(ui) : '');
   // If the board came out at a different scale than its pieces were sized for, draw it once more.
   if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
@@ -679,25 +997,96 @@ function render(ui: UI, refit = true) {
 function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
+  const hasServer = !!effectiveServerUrl(ui);
   return `
   <main class="setup">
     <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
-    <p class="lede">A game of shifting loyalties for one human and some bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
+    <p class="lede">A game of shifting loyalties for humans and bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
-    <fieldset><legend>Opponents</legend>
+    <fieldset><legend>Opponents (local)</legend>
       ${st.bots
-        .map(
-          (b, i) => `<div class="field"><span>Bot ${i + 1}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="Bot ${i + 1}" maxlength="20" aria-label="Bot ${i + 1} name">${seg(`Bot ${i + 1} level`, 'set-bot', i, BOT_LEVELS, b)}</div></div>`,
-        )
+        .map((b, i) => {
+          const fallback = b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1}`;
+          return `<div class="field"><span>Opponent ${i + 1}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${fallback}" maxlength="20" aria-label="Opponent ${i + 1} name">${seg(`Opponent ${i + 1} type`, 'set-bot', i, OPPONENT_KINDS, b)}</div></div>`;
+        })
         .join('')}
       <div class="row">
-        ${st.bots.length < 2 ? '<button data-act="add-bot" class="ghost">+ Add a bot</button>' : ''}
-        ${st.bots.length > 1 ? '<button data-act="remove-bot" class="ghost">− Remove a bot</button>' : ''}
+        ${st.bots.length < 2 ? '<button data-act="add-bot" class="ghost">+ Add opponent</button>' : ''}
+        ${st.bots.length > 1 ? '<button data-act="remove-bot" class="ghost">− Remove opponent</button>' : ''}
       </div>
     </fieldset>
     <button data-act="start" class="primary">Start game</button>
-    <details class="rules"><summary>How to play</summary>${rulesHtml(MAPS.find((m) => m.id === st.mapId) ?? MAPS[0])}</details>
+    <fieldset class="mp-box"><legend>Online multiplayer</legend>
+      <div class="row">
+        <button data-act="mp-create" class="ghost" ${ui.mpBusy ? 'disabled' : ''}>${ui.mpBusy ? 'Creating room…' : 'Create online room'}</button>
+        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="Room code" maxlength="8" aria-label="Room code"><button data-act="mp-join" class="ghost">Join</button></div>
+      </div>
+      ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
+      ${!hasServer ? '<div class="muted">Configure a Cloudflare Worker server URL in Settings to play online rooms (or pick Human above for Pass &amp; Play).</div>' : ''}
+    </fieldset>
+    <details class="rules"><summary>How to play</summary>${rulesHtml(map)}</details>
+  </main>`;
+}
+
+function renderLobby(ui: UI): string {
+  const mp = ui.mp!;
+  const room = mp.room;
+  const map = MAPS.find((m) => m.id === (room?.mapId ?? ui.setup.mapId)) ?? MAPS[0];
+  const isHost = room?.mySeat === 0;
+  const statusLabel = mp.status === 'connected' ? 'Connected' : mp.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…';
+  return `
+  <main class="setup lobby">
+    <div class="setup-head">
+      <div><h1>${esc(TERMS.title(map.name))}</h1><div class="mp-meta"><span class="mp-code">Room ${esc(mp.conn.code)}</span><span class="mp-dot ${mp.status}"></span><span class="muted">${statusLabel}</span></div></div>
+      <div class="row"><button data-act="mp-copy" class="ghost">${mp.copied ? 'Copied!' : 'Copy invite link'}</button>${settingsButton()}</div>
+    </div>
+    ${mp.error ? `<div class="mp-err">${esc(mp.error)}</div>` : ''}
+    ${
+      !room
+        ? '<p class="muted">Joining room…</p>'
+        : `
+      ${
+        room.mySeat !== null
+          ? `<label>Your name <input name="name" value="${esc(ui.setup.name)}" maxlength="20"></label>`
+          : '<p class="muted">Room is full — you are spectating.</p>'
+      }
+      ${
+        isHost
+          ? `<div class="field"><span>Map</span>${seg('Map', 'mp-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>`
+          : `<div class="muted">Map: <b>${esc(map.name)}</b></div>`
+      }
+      <fieldset><legend>Seats</legend>
+        ${room.seats
+          .map((seat, i) => {
+            const you = room.mySeat === i ? ' <span class="muted">(you)</span>' : '';
+            const stateTag =
+              seat.kind === 'bot'
+                ? `<span class="muted">Bot (${seat.level ?? 'normal'})</span>`
+                : seat.claimed
+                  ? `<span class="mp-dot ${seat.connected ? 'connected' : 'reconnecting'}"></span><span class="muted">${seat.connected ? 'Online' : 'Away'}</span>`
+                  : '<span class="muted">Waiting for player…</span>';
+            const seatControl =
+              isHost && i > 0
+                ? seg(`Seat ${i + 1} type`, 'mp-seat', i, OPPONENT_KINDS, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human')
+                : '';
+            return `<div class="seat-row"><div class="seat-info"><b>${esc(seat.name)}</b>${you} ${stateTag}</div>${seatControl}</div>`;
+          })
+          .join('')}
+        ${
+          isHost
+            ? `<div class="row">
+            ${room.seats.length < 3 ? '<button data-act="mp-add-seat" class="ghost">+ Add 3rd seat</button>' : ''}
+            ${room.seats.length > 2 ? '<button data-act="mp-remove-seat" class="ghost">− Remove 3rd seat</button>' : ''}
+          </div>`
+            : ''
+        }
+      </fieldset>
+      <div class="row">
+        ${isHost ? `<button data-act="mp-start" class="primary" ${room.canStart ? '' : 'disabled'}>${room.canStart ? 'Start game' : 'Waiting for players…'}</button>` : '<span class="muted">Waiting for host to start…</span>'}
+        <button data-act="mp-leave" class="ghost">Leave room</button>
+      </div>`
+    }
   </main>`;
 }
 
@@ -712,7 +1101,7 @@ const ICONS = {
 
 const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="Settings" aria-label="Settings">${GEAR}</button>`;
 
-/** Settings dialog: theme and map colors. Reachable from the setup screen and during a game. */
+/** Settings dialog: theme, hints, schematic, sound, map colors, and multiplayer server URL. */
 function renderSettings(ui: UI): string {
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const current = paletteById(ui.setup.palette).id;
@@ -727,6 +1116,7 @@ function renderSettings(ui: UI): string {
       const on = p.id === current;
       return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
     }).join('')}</div></div>
+    <label class="field"><span>Multiplayer server (Cloudflare Worker)</span><input name="mp-server" value="${esc(ui.setup.mpServer ?? '')}" placeholder="${esc(defaultServerUrl() || 'https://kid-mp.<account>.workers.dev')}"></label>
   </div></div>`;
 }
 
@@ -806,7 +1196,8 @@ function renderStandings(ui: UI): string {
 
   const held = [0, 1, 2].map((f) => s.showdowns.filter((sd) => sd.winner === f).length);
   const anyHeld = held.some((n) => n > 0);
-  const me = (ids: number[]) => (ids.includes(HUMAN) ? 'me' : '');
+  const mySeat = viewerSeat(ui);
+  const me = (ids: number[]) => (mySeat !== null && ids.includes(mySeat) ? 'me' : '');
   let crowning = '<span class="muted">No faction holds a region yet.</span>';
   if (anyHeld) {
     const cr = crowningResult(s);
@@ -835,18 +1226,24 @@ function renderGame(ui: UI): string {
   const s = ui.state!;
   const leads = courtLeads(s.players.map((p) => p.court));
   const cl = clickables(ui);
-  const me = s.players[HUMAN];
-  const myTurn = s.current === HUMAN && !s.end;
+  const seat = viewerSeat(ui);
+  const me = seat !== null ? s.players[seat] : null;
+  const myTurn = canAct(ui);
+  const passPlay = !ui.mp && isPassAndPlay(s);
   const selCard = ui.sel?.card;
   const portrait = PORTRAIT.matches;
+  const mpBadge = ui.mp
+    ? `<button data-act="mp-copy" class="ghost mp-pill" title="Copy room invite link"><span class="mp-dot ${ui.mp.status}"></span>${esc(ui.mp.copied ? 'Copied!' : ui.mp.conn.code)}</button>`
+    : '';
+  const handTitle = !me ? 'Spectating' : passPlay ? `${me.name}'s cards` : 'Your cards';
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
-      <h1>${esc(TERMS.title(s.map.name))}</h1>
+      <div class="hdr-title"><h1>${esc(TERMS.title(s.map.name))}</h1>${mpBadge}</div>
       <div class="hdr-actions">
-        <button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>
+        ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>`}
         <button data-act="rules" class="ghost" title="How to play" aria-label="Help">${ICONS.help}<span class="lbl">Help</span></button>
-        <button data-act="menu" class="ghost" title="New game" aria-label="New game">${ICONS.newGame}<span class="lbl">New game</span></button>
+        <button data-act="menu" class="ghost" title="${ui.mp ? 'Leave room' : 'New game'}" aria-label="${ui.mp ? 'Leave room' : 'New game'}">${ICONS.newGame}<span class="lbl">${ui.mp ? 'Leave' : 'New game'}</span></button>
         ${settingsButton()}
       </div>
     </header>
@@ -856,9 +1253,12 @@ function renderGame(ui: UI): string {
     <section class="status">
       <div class="players">
         ${s.players
-          .map(
-            (p, i) => `<div class="player ${i === s.current && !s.end ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
-              <div class="pname">${esc(p.name)}${i === s.current && !s.end && ui.thinking ? ' <span class="spinner"></span>' : ''}</div>
+          .map((p, i) => {
+            const seatInfo = ui.mp?.room?.seats[i];
+            const connDot = seatInfo && seatInfo.kind === 'human' ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${seatInfo.connected ? 'Online' : 'Away'}"></span>` : '';
+            const spin = i === s.current && !s.end && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
+            return `<div class="player ${i === s.current && !s.end ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
+              <div class="pname">${connDot}${esc(p.name)}${ui.mp && seat === i ? ' <span class="muted">(you)</span>' : ''}${spin}</div>
               <div class="court"><span class="court-lbl">${TERMS.court}:</span> ${[0, 1, 2]
                 .map((f) => {
                   const fa = flashAttrs(ui, `p:${i}:${f}`);
@@ -866,8 +1266,8 @@ function renderGame(ui: UI): string {
                 })
                 .join('')}</div>
               <div class="muted">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} left · sets: ${Math.min(...p.court)}</div>
-            </div>`,
-          )
+            </div>`;
+          })
           .join('')}
         <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
         ${portrait && ui.setup.hints && !s.end ? renderStandings(ui) : ''}
@@ -877,9 +1277,10 @@ function renderGame(ui: UI): string {
     <aside class="side">
       ${
         s.end
-          ? renderEnd(s)
+          ? renderEnd(ui)
           : `<div class="prompt ${myTurn ? 'mine' : ''}">
         <div class="prompt-text" aria-live="polite">${esc(cl.prompt)}</div>
+        ${ui.mp?.error ? `<div class="mp-err">${esc(ui.mp.error)}</div>` : ''}
         <div class="row">
           ${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}
           ${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}
@@ -889,18 +1290,22 @@ function renderGame(ui: UI): string {
       </div>
       ${!portrait && ui.setup.hints ? renderStandings(ui) : ''}
       <div class="hand">
-        <h2>Your cards</h2>
-        <div class="cards">
+        <h2>${esc(handTitle)}</h2>
+        ${
+          me
+            ? `<div class="cards">
           ${me.hand
             .map((c, i) => {
               const fd = c.kind === 'rally' ? s.map.factions[c.faction!] : null;
               const usable = myTurn && s.phase === 'act';
-              // aria-disabled rather than disabled, so a long press can still show the card's text on a bot's turn.
+              // aria-disabled rather than disabled, so a long press can still show the card's text on an opponent's turn.
               return `<button class="card ${selCard === i ? 'selected' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
                 <span class="card-name">${esc(cardLabel(s, c)).replace(/-/g, '\u2011')}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
             .join('') || '<p class="muted">No cards left.</p>'}
-        </div>
+        </div>`
+            : '<p class="muted">You are watching this game live.</p>'
+        }
       </div>`
       }
     </aside>
@@ -913,9 +1318,9 @@ function renderGame(ui: UI): string {
         : ''
     }
     ${ui.confirmLeave ? `<div class="overlay" data-act="backdrop"><div class="end" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
-      <h2 id="leave-t">Leave this game?</h2>
-      <p>Your current game will be lost.</p>
-      <div class="row"><button data-act="leave-no" class="primary">Keep playing</button><button data-act="leave-yes" class="ghost">Leave game</button></div>
+      <h2 id="leave-t">${ui.mp ? 'Leave this room?' : 'Leave this game?'}</h2>
+      <p>${ui.mp ? 'You can rejoin later with the same room link.' : 'Your current game will be lost.'}</p>
+      <div class="row"><button data-act="leave-no" class="primary">Keep playing</button><button data-act="leave-yes" class="ghost">${ui.mp ? 'Leave room' : 'Leave game'}</button></div>
     </div></div>` : ''}
   </div>`;
 }
@@ -1507,16 +1912,26 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
   });
 }
 
-function renderEnd(s: GameState): string {
+function renderEnd(ui: UI): string {
+  const s = ui.state!;
   const end = s.end!;
   const w = end.winners;
-  const names = w.map((i) => (i === HUMAN ? 'You' : s.players[i].name));
+  const seat = viewerSeat(ui);
+  const soloMe = !isPassAndPlay(s) && seat !== null;
+  const names = w.map((i) => (soloMe && i === seat ? 'You' : s.players[i].name));
   const title =
-    w.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} share the win` : w[0] === HUMAN ? 'You win!' : `${s.players[w[0]].name} wins`;
+    w.length > 1
+      ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} share the win`
+      : soloMe && w[0] === seat
+        ? 'You win!'
+        : `${s.players[w[0]].name} wins`;
+  const actions = ui.mp
+    ? `<div class="row">${seat !== null ? '<button data-act="mp-rematch" class="primary">Rematch</button>' : ''}<button data-act="mp-leave" class="ghost">Leave room</button></div>`
+    : `<div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>`;
   return `<section class="result" role="status" aria-live="polite">
     <h2>${esc(title)}</h2>
     ${end.explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
-    <div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>
+    ${actions}
   </section>`;
 }
 
