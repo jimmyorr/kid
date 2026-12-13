@@ -60,8 +60,8 @@ interface UI {
 }
 
 /** A row of toggle buttons that acts as a single-choice control (radio group). */
-function seg(label: string, act: string, n: number, options: { id: string; label: string }[], value: string): string {
-  return `<div class="seg" role="radiogroup" aria-label="${esc(label)}">${options
+function seg(label: string, act: string, n: number, options: { id: string; label: string }[], value: string, cls = ''): string {
+  return `<div class="seg ${cls}" role="radiogroup" aria-label="${esc(label)}">${options
     .map(
       (o) =>
         `<button type="button" role="radio" aria-checked="${o.id === value}" tabindex="${o.id === value ? 0 : -1}" class="${o.id === value ? 'on' : ''}" data-act="${act}" data-n="${n}" data-v="${esc(o.id)}">${esc(o.label)}</button>`,
@@ -667,7 +667,7 @@ function renderSetup(ui: UI): string {
     <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
     <p class="lede">A game of shifting loyalties for one human and some bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
-    <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id)}</div>
+    <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
     <fieldset><legend>Opponents</legend>
       ${st.bots.map((b, i) => `<div class="field"><span>Bot ${i + 1}</span>${seg(`Bot ${i + 1} level`, 'set-bot', i, BOT_LEVELS, b)}</div>`).join('')}
       <div class="row">
@@ -1042,16 +1042,19 @@ function layoutPieces(s: GameState, P: (x: number, y: number) => [number, number
 /**
  * The turned board is drawn to fit the screen, so its scale depends on the phone. Pieces, markers and names are
  * sized from the scale of the last layout (screen pixels per board unit) so they keep a readable, tappable size.
+ * Compact upright maps (nearly square, width-bound on phones) gently scale pieces down so neighbors don't crowd.
  */
 let rotScale = 0.45;
+let rotCompact = 1;
 const rotSizes = () => {
-  const R = 11 / rotScale;
-  return { R, GAP: R * 2.15, K: R / 15, LF: 10.5 / rotScale };
+  const R = (11 * rotCompact) / rotScale;
+  const LF = (10.5 * (0.28 + 0.72 * rotCompact)) / rotScale;
+  return { R, GAP: R * 2.15, K: R / 15, LF };
 };
 
 /**
  * The turned board's viewBox: the regions' bounds after turning, widened to fit a full column of three pieces on
- * any region, plus a margin and headroom for a name above the top region's pieces.
+ * any region, plus side margins and headroom at top and bottom for edge regions' names.
  */
 function rotatedBox(m: MapDef, P: (x: number, y: number) => [number, number], R: number): [number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1068,8 +1071,8 @@ function rotatedBox(m: MapDef, P: (x: number, y: number) => [number, number], R:
     add([x - 2.1 * R, y - 1.9 * R]);
     add([x + 2.1 * R, y + 1.9 * R]);
   }
-  const M = 12, TOP = rotSizes().LF * 1.8;
-  return [Math.round(x0 - M), Math.round(y0 - TOP), Math.round(x1 - x0 + 2 * M), Math.round(y1 - y0 + TOP + M)];
+  const M = 18, PAD_Y = rotSizes().LF * 1.8;
+  return [Math.round(x0 - M), Math.round(y0 - PAD_Y), Math.round(x1 - x0 + 2 * M), Math.round(y1 - y0 + 2 * PAD_Y)];
 }
 
 /**
@@ -1092,8 +1095,11 @@ function fitBoard(root: HTMLElement): boolean {
   lastBoardWidth = bw;
   if (schem) return false;
   const scale = Math.min(svg.clientWidth / w, svg.clientHeight / h);
-  if (!scale || Math.abs(scale - rotScale) / rotScale < 0.04) return false;
+  if (!scale) return false;
+  const compact = Math.min(1, Math.max(0.7, (h * scale) / 390));
+  if (Math.abs(scale - rotScale) / rotScale < 0.04 && Math.abs(compact - rotCompact) < 0.04) return false;
   rotScale = scale;
+  rotCompact = compact;
   return true;
 }
 let lastBoardWidth = 0;
@@ -1184,9 +1190,10 @@ function renderMap(ui: UI, cl: Clickables): string {
   // turned positions but drawn upright, and pieces stack in columns instead of rows.
   const rot = PORTRAIT.matches;
   const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number);
-  // Most maps turn clockwise; a map can ask for counterclockwise so north ends up on top.
-  const ccw = m.portraitTurn === 'ccw';
-  const P = (x: number, y: number): [number, number] => (!rot ? [x, y] : ccw ? [y - vy, vx + vw - x] : [vy + vh - y, x - vx]);
+  // Most maps turn clockwise; a map can ask for counterclockwise (north on top) or 'none' (already upright).
+  const turn = rot ? (m.portraitTurn ?? 'cw') : 'none';
+  const P = (x: number, y: number): [number, number] =>
+    turn === 'none' ? [x, y] : turn === 'ccw' ? [y - vy, vx + vw - x] : [vy + vh - y, x - vx];
   // The turned board is drawn smaller (it fits the screen), so its pieces and markers are drawn bigger.
   const rs = rotSizes();
   const R = rot ? rs.R : CHIP_R;
@@ -1205,7 +1212,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   // top for the first region's name. The offshore name and unrest spaces move off the board (see renderTrack).
   const box = rot ? rotatedBox(m, P, R) : [vx, vy, vw, vh];
   parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}" class="water"/>`);
-  if (rot) parts.push(ccw ? `<g transform="matrix(0 -1 1 0 ${-vy} ${vx + vw})">` : `<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
+  if (turn !== 'none') parts.push(turn === 'ccw' ? `<g transform="matrix(0 -1 1 0 ${-vy} ${vx + vw})">` : `<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
   parts.push((m.seaLanes ?? []).map((l) => `<path d="${l.path}" class="sea-lane"/>`).join(''));
   const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
@@ -1233,7 +1240,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   if (nextRegion >= 0) {
     parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
   }
-  if (rot) parts.push('</g>');
+  if (turn !== 'none') parts.push('</g>');
   if (!rot) parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
   const pieces = rot ? layoutPieces(s, P, R) : null;
   const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
@@ -1388,10 +1395,10 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
     const pb = pieceBox[i];
     const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= box[1] + box[3];
     const clear = (b: Box) => inside(b) && !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b));
-    for (const size of [baseLF, baseLF * 0.84]) {
-      const w = r.name.length * size * 0.56 + size * 0.6;
+    for (const size of [baseLF, baseLF * 0.86, baseLF * 0.74]) {
+      const w = r.name.length * size * 0.64 + size * 0.7;
       const label = (x: number, y: number): Box => ({ x0: x - w / 2, x1: x + w / 2, y0: y - size * 1.05, y1: y + size * 0.35 });
-      const clampX = (x: number) => Math.min(Math.max(x, box[0] + w / 2 + 2), box[0] + box[2] - w / 2 - 2);
+      const clampX = (x: number) => Math.min(Math.max(x, box[0] + w / 2 + 4), box[0] + box[2] - w / 2 - 4);
       const above = pb.y0 - size * 0.5;
       const below = pb.y1 + size * 1.3;
       const xs = [clampX(cx), clampX(cx - w * 0.4), clampX(cx + w * 0.4), clampX(cx - w * 0.7), clampX(cx + w * 0.7)];
@@ -1405,18 +1412,24 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
         }
       }
       // If a narrow gap still overlaps another region's pieces slightly, prefer staying clear of other labels.
-      if (size < baseLF) {
-        const x = clampX(cx);
-        for (const y of [above, below]) {
-          const b = label(x, y);
-          if (inside(b) && !placed.some((p) => hit(p, b))) {
-            placed.push(b);
-            return { x, y, size };
+      if (size < baseLF * 0.8) {
+        for (const y of [below, above]) {
+          for (const x of xs) {
+            const b = label(x, y);
+            if (inside(b) && !placed.some((p) => hit(p, b))) {
+              placed.push(b);
+              return { x, y, size };
+            }
           }
         }
       }
     }
-    return null;
+    const size = baseLF * 0.74;
+    const w = r.name.length * size * 0.64 + size * 0.7;
+    const x = Math.min(Math.max(cx, box[0] + w / 2 + 4), box[0] + box[2] - w / 2 - 4);
+    const y = Math.min(Math.max(pb.y1 + size * 1.3, box[1] + size * 1.1), box[1] + box[3] - size * 0.4);
+    placed.push({ x0: x - w / 2, x1: x + w / 2, y0: y - size * 1.05, y1: y + size * 0.35 });
+    return { x, y, size };
   });
 }
 
