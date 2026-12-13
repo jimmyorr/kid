@@ -509,7 +509,8 @@ function rulesHtml(map: MapDef): string {
     .join(', ')}.</p>
   <p>On your turn, either <b>play a card</b> and then take any ${TERMS.follower} from the board into your ${TERMS.court}, or <b>pass</b>. Everyone has the same 8 cards and each card is used once.</p>
   <p>When every player passes in a row, the next region in the order is decided: the faction with the most ${TERMS.followers} there takes ${TERMS.control}. A tie (or an empty region) adds an <b>${TERMS.unrest}</b> marker instead. Either way the region's ${TERMS.followers} go back to the supply and the region is closed.</p>
-  <p><b>Game end.</b> If ${UNREST_LIMIT} ${TERMS.unrest} markers pile up, ${esc(map.offshore.name)} invades: whoever has the most complete sets (one of each faction) in their ${TERMS.court} wins. Otherwise, once the last region is decided, the faction controlling the most regions is strongest and whoever has the most of that faction in their ${TERMS.court} wins.</p>
+  <p><b>Game end.</b> Once the last region is decided, the faction controlling the most regions is strongest, and whoever has the most of that faction in their ${TERMS.court} wins.</p>
+  <p><b>Early end.</b> If ${UNREST_LIMIT} ${TERMS.unrest} markers pile up first, ${esc(map.offshore.name)} invades and the game ends at once: whoever has the most complete sets (one of each faction) in their ${TERMS.court} wins.</p>
   <p><b>Ties.</b></p>
   <ul>
     <li><b>Deciding a region:</b> a tie for the most ${TERMS.followers}, or an empty region, adds ${TERMS.unrest} instead of ${TERMS.control}.</li>
