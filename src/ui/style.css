@@ -136,3 +136,9 @@ button.ghost { background: transparent; }
 .end h2 { font-size: 26px; margin-bottom: 8px; }
 .end p { margin: 4px 0; }
 .end .row { margin-top: 14px; }
+.rules-modal { max-width: 640px; width: calc(100vw - 32px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; padding: 18px 22px; }
+.rules-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.rules-head button { min-width: 44px; min-height: 44px; font-size: 16px; }
+.rules-body { overflow: auto; font-size: 14px; line-height: 1.5; }
+.rules-body p { margin: 8px 0; }
+.rules-body ul { margin: 4px 0 8px; padding-left: 20px; }

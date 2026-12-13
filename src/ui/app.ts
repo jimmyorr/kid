@@ -49,6 +49,8 @@ interface UI {
   palOpen?: boolean;
   /** In a game: the "leave this game?" dialog is showing. */
   confirmLeave?: boolean;
+  /** In a game: the rules are showing. */
+  showRules?: boolean;
 }
 
 /** A row of toggle buttons that acts as a single-choice control (radio group). */
@@ -368,8 +370,15 @@ function onClick(ui: UI, e: Event) {
     (ui.root.querySelector('[data-act="leave-no"]') as HTMLElement | null)?.focus();
     return;
   }
-  if (act === 'leave-no' || (act === 'backdrop' && e.target === t)) {
+  if (act === 'rules') {
+    ui.showRules = true;
+    render(ui);
+    (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'leave-no' || act === 'rules-close' || (act === 'backdrop' && e.target === t)) {
     ui.confirmLeave = false;
+    ui.showRules = false;
     return render(ui);
   }
   if (act === 'menu' || act === 'leave-yes') {
@@ -430,8 +439,9 @@ function onClick(ui: UI, e: Event) {
 }
 
 function onKey(ui: UI, e: KeyboardEvent) {
-  if (e.key === 'Escape' && (ui.confirmLeave || ui.palOpen)) {
+  if (e.key === 'Escape' && (ui.confirmLeave || ui.palOpen || ui.showRules)) {
     ui.confirmLeave = false;
+    ui.showRules = false;
     ui.palOpen = false;
     return render(ui);
   }
@@ -499,7 +509,15 @@ function rulesHtml(map: MapDef): string {
     .join(', ')}.</p>
   <p>On your turn, either <b>play a card</b> and then take any ${TERMS.follower} from the board into your ${TERMS.court}, or <b>pass</b>. Everyone has the same 8 cards and each card is used once.</p>
   <p>When every player passes in a row, the next region in the order is decided: the faction with the most ${TERMS.followers} there takes ${TERMS.control}. A tie (or an empty region) adds an <b>${TERMS.unrest}</b> marker instead. Either way the region's ${TERMS.followers} go back to the supply and the region is closed.</p>
-  <p><b>Game end.</b> If ${UNREST_LIMIT} ${TERMS.unrest} markers pile up, ${esc(map.offshore.name)} invades: whoever has the most complete sets (one of each faction) in their ${TERMS.court} wins. Otherwise, once the last region is decided, the faction controlling the most regions is strongest and whoever has the most of that faction in their ${TERMS.court} wins (ties: the second-strongest faction).</p>
+  <p><b>Game end.</b> If ${UNREST_LIMIT} ${TERMS.unrest} markers pile up, ${esc(map.offshore.name)} invades: whoever has the most complete sets (one of each faction) in their ${TERMS.court} wins. Otherwise, once the last region is decided, the faction controlling the most regions is strongest and whoever has the most of that faction in their ${TERMS.court} wins.</p>
+  <p><b>Ties.</b></p>
+  <ul>
+    <li><b>Deciding a region:</b> a tie for the most ${TERMS.followers}, or an empty region, adds ${TERMS.unrest} instead of ${TERMS.control}.</li>
+    <li><b>Strongest faction:</b> if two factions control the same number of regions, the one that won a region most recently is stronger.</li>
+    <li><b>Winner, last region decided:</b> most of the strongest faction. If tied, most of the second-strongest faction. If still tied, whoever played all their cards first. If still tied, the tied players share the win.</li>
+    <li><b>Winner, invasion:</b> most complete sets. If tied, whoever played a card most recently. If still tied, the tied players share the win.</li>
+  </ul>
+  <p>The colored stripe on a player's panel marks each faction they hold the most of in their ${TERMS.court} (dashed: tied with someone).</p>
   <ul>
     <li><b>${TERMS.cards.rally('X')}</b>: ${TERMS.cardHelp.rally('X')}</li>
     <li><b>${TERMS.cards.gather}</b>: ${TERMS.cardHelp.gather}</li>
@@ -536,6 +554,7 @@ function renderGame(ui: UI): string {
       <h1>${esc(TERMS.title)}${MAPS.length > 1 ? ` <span class="mapname">· ${esc(s.map.name)}</span>` : ''}</h1>
       <div class="hdr-actions">
         <button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action">↶ Undo</button>
+        <button data-act="rules" class="ghost">Help</button>
         <button data-act="menu" class="ghost">New game</button>
       </div>
     </header>
@@ -580,6 +599,14 @@ function renderGame(ui: UI): string {
       </div>
     </aside>
     ${s.end ? renderEnd(s) : ''}
+    ${
+      ui.showRules
+        ? `<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
+      <div class="rules-head"><h2 id="rules-t">How to play</h2><button data-act="rules-close" class="ghost" aria-label="Close rules">✕</button></div>
+      <div class="rules-body">${rulesHtml(s.map)}</div>
+    </div></div>`
+        : ''
+    }
     ${ui.confirmLeave ? `<div class="overlay" data-act="backdrop"><div class="end" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
       <h2 id="leave-t">Leave this game?</h2>
       <p>Your current game will be lost.</p>
