@@ -529,18 +529,34 @@ function finish(s: GameState, end: GameEnd, log: (l: string) => void) {
   for (const line of end.explanation) log(line);
 }
 
+/** Keeps the players with the best `score` (higher is better). */
+function best(ids: number[], score: (i: number) => number): number[] {
+  const top = Math.max(...ids.map(score));
+  return ids.filter((i) => score(i) === top);
+}
+
+const nameList = (s: GameState, ids: number[]) => {
+  const names = ids.map((i) => s.players[i].name);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+};
+
 export function invasionResult(s: GameState): GameEnd {
   const sets = s.players.map((p) => Math.min(...p.court));
-  const best = Math.max(...sets);
-  const tied = s.players.map((_, i) => i).filter((i) => sets[i] === best);
-  const winner = tied.reduce((a, b) => (s.players[b].lastPlayedSeq > s.players[a].lastPlayedSeq ? b : a));
+  const all = s.players.map((_, i) => i);
+  const tied = best(all, (i) => sets[i]);
   const explanation = [
     `${TERMS.invasion[0].toUpperCase()}${TERMS.invasion.slice(1)}! ${UNREST_LIMIT} ${TERMS.unrest} markers reached ${s.map.offshore.name}.`,
     ...s.players.map((p, i) => `${p.name}: ${sets[i]} complete set${sets[i] === 1 ? '' : 's'}.`),
   ];
-  if (tied.length > 1) explanation.push(`Tie broken by who played a card most recently.`);
-  explanation.push(`Winner: ${s.players[winner].name}.`);
-  return { kind: 'invasion', winner, explanation };
+  let winners = tied;
+  if (tied.length > 1) {
+    const tiedOn = `Tied on ${sets[tied[0]]} set${sets[tied[0]] === 1 ? '' : 's'}`;
+    winners = best(tied, (i) => s.players[i].lastPlayedSeq);
+    explanation.push(
+      winners.length === 1 ? `${tiedOn}; ${s.players[winners[0]].name} played a card most recently.` : `${tiedOn} with no tie-break left: a shared win.`,
+    );
+  }
+  return { kind: 'invasion', winners, explanation };
 }
 
 /** Faction ranking by regions controlled; ties go to the most recent showdown winner. */
@@ -556,21 +572,27 @@ export function factionRanking(s: GameState): number[] {
 export function crowningResult(s: GameState): GameEnd {
   const ranking = factionRanking(s);
   const [top, second] = ranking;
-  const idx = s.players.map((_, i) => i);
-  idx.sort(
-    (a, b) =>
-      s.players[b].court[top] - s.players[a].court[top] ||
-      s.players[b].court[second] - s.players[a].court[second] ||
-      s.players[a].emptiedSeq - s.players[b].emptiedSeq ||
-      a - b,
-  );
-  const winner = idx[0];
+  const all = s.players.map((_, i) => i);
   const explanation = [
     `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! Every region is decided. ${factionName(s, top)} are the strongest faction.`,
     ...s.players.map((p) => `${p.name}: ${p.court[top]} ${factionName(s, top)}, ${p.court[second]} ${factionName(s, second)}.`),
-    `Winner: ${s.players[winner].name}.`,
   ];
-  return { kind: 'crowning', winner, ranking, explanation };
+  // Most of the strongest faction, then most of the second, then whoever played all their cards first.
+  let winners = best(all, (i) => s.players[i].court[top]);
+  if (winners.length > 1) {
+    const tiedTop = winners;
+    winners = best(tiedTop, (i) => s.players[i].court[second]);
+    if (winners.length === 1) {
+      explanation.push(`${nameList(s, tiedTop)} tied on ${factionName(s, top)}; ${s.players[winners[0]].name} has the most ${factionName(s, second)}.`);
+    } else {
+      const tiedBoth = winners;
+      winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
+      const tiedOn = `Tied on ${factionName(s, top)} and ${factionName(s, second)}`;
+      if (winners.length === 1) explanation.push(`${tiedOn}; ${s.players[winners[0]].name} played all their cards first.`);
+      else explanation.push(`${tiedOn} with no tie-break left: a shared win.`);
+    }
+  }
+  return { kind: 'crowning', winners, ranking, explanation };
 }
 
 export function sameMove(a: Move, b: Move): boolean {

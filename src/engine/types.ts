@@ -111,7 +111,8 @@ export type Phase = 'act' | 'summon' | 'over';
 
 export interface GameEnd {
   kind: 'invasion' | 'crowning';
-  winner: number;
+  /** Usually one player; more than one when every tie-break is still tied (a shared win). */
+  winners: number[];
   /** Faction ranking for crowning (strongest first). */
   ranking?: number[];
   explanation: string[];

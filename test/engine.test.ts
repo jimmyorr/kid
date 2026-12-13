@@ -3,6 +3,7 @@ import {
   applyMove,
   createGame,
   crowningResult,
+  invasionResult,
   isLegal,
   legalMoves,
   rallyTargets,
@@ -106,7 +107,50 @@ describe('rules', () => {
     s.players[1].court = [0, 2, 4];
     const end = crowningResult(s);
     expect(end.ranking).toEqual([2, 1, 0]);
-    expect(end.winner).toBe(1);
+    expect(end.winners).toEqual([1]);
+  });
+
+  it('crowning tie-breaks: second faction, then first to play all cards, then a shared win', () => {
+    const s = createGame(longIsland, { ...three, seed: 4 });
+    s.showdowns = [
+      { region: 0, winner: 0 },
+      { region: 1, winner: 0 },
+      { region: 2, winner: 1 },
+    ];
+    s.players[0].court = [3, 1, 0];
+    s.players[1].court = [3, 2, 0];
+    s.players[2].court = [1, 5, 5];
+    let end = crowningResult(s);
+    expect(end.winners).toEqual([1]);
+    expect(end.explanation.at(-1)).toMatch(/has the most Blue/);
+
+    s.players[1].court = [3, 1, 0];
+    s.players[0].emptiedSeq = 40;
+    s.players[1].emptiedSeq = 30;
+    end = crowningResult(s);
+    expect(end.winners).toEqual([1]);
+    expect(end.explanation.at(-1)).toMatch(/played all their cards first/);
+
+    s.players[0].emptiedSeq = Infinity;
+    s.players[1].emptiedSeq = Infinity;
+    end = crowningResult(s);
+    expect(end.winners).toEqual([0, 1]);
+    expect(end.explanation.at(-1)).toMatch(/shared win/);
+  });
+
+  it('invasion tie-breaks: most recent card, then a shared win', () => {
+    const s = createGame(longIsland, { ...two, seed: 4 });
+    s.players[0].court = [2, 2, 3];
+    s.players[1].court = [2, 4, 2];
+    s.players[0].lastPlayedSeq = 10;
+    s.players[1].lastPlayedSeq = 12;
+    let end = invasionResult(s);
+    expect(end.winners).toEqual([1]);
+    expect(end.explanation.at(-1)).toMatch(/Tied on 2 sets; .* played a card most recently/);
+
+    s.players[0].lastPlayedSeq = 12;
+    end = invasionResult(s);
+    expect(end.winners).toEqual([0, 1]);
   });
 });
 

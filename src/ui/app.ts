@@ -82,6 +82,7 @@ function load(): { state: GameState | null; setup: Setup | null } {
     const map = MAPS.find((m) => m.id === raw.map);
     if (!map) return { state: null, setup };
     for (const p of raw.players) if (p.emptiedSeq === null) p.emptiedSeq = Infinity;
+    if (raw.end && !raw.end.winners) raw.end.winners = [raw.end.winner];
     return { state: { ...raw, map } as GameState, setup };
   } catch {
     return { state: null, setup: null };
@@ -667,9 +668,12 @@ function renderMap(ui: UI, cl: Clickables): string {
 
 function renderEnd(s: GameState): string {
   const end = s.end!;
-  const won = end.winner === HUMAN;
+  const w = end.winners;
+  const names = w.map((i) => (i === HUMAN ? 'You' : s.players[i].name));
+  const title =
+    w.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} share the win` : w[0] === HUMAN ? 'You win!' : `${s.players[w[0]].name} wins`;
   return `<div class="overlay"><div class="end">
-    <h2>${won ? 'You win!' : `${esc(s.players[end.winner].name)} wins`}</h2>
+    <h2>${esc(title)}</h2>
     ${end.explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
     <div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>
   </div></div>`;

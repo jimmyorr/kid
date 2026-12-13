@@ -36,7 +36,7 @@ function softmax(xs: number[], temp: number): number[] {
  * Used for greedy bots and to cut search short.
  */
 export function utilities(s: GameState): number[] {
-  if (s.end) return s.players.map((_, i) => (i === s.end!.winner ? 1 : 0));
+  if (s.end) return s.players.map((_, i) => (s.end!.winners.includes(i) ? 1 / s.end!.winners.length : 0));
   const proj = project(s);
   // How strong each faction is likely to end up (soft, so early game stays uncertain).
   const done = s.showdowns.length / s.order.length;

@@ -33,7 +33,7 @@ for (let g = 0; g < Number(games); g++) {
     const side = (who + swap) % 2; moveTime[side] += Date.now() - t; moves[side]++;
     s = applyMove(s, m, { trusted: true, quiet: true });
   }
-  wins[(s.end.winner + swap) % 2]++;
+  for (const w of s.end.winners) wins[(w + swap) % 2] += 1 / s.end.winners.length;
   ends[s.end.kind] = (ends[s.end.kind] ?? 0) + 1;
 }
 console.log(`${a}: ${wins[0]}  ${b}: ${wins[1]}  ends:`, ends, 'avg ms/move', moveTime.map((t, i) => Math.round(t / moves[i])));
