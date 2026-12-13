@@ -97,7 +97,6 @@ button.ghost { background: transparent; }
 .game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px; padding: 10px; height: 100vh; }
 .game header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
 .game header h1 { font-size: 22px; }
-.mapname { color: var(--muted); font-weight: 400; }
 .hdr-actions { display: flex; gap: 8px; }
 .hdr-actions button { display: inline-flex; align-items: center; gap: 6px; }
 .hdr-actions .ico { width: 16px; height: 16px; }
@@ -346,7 +345,7 @@ button.ghost { background: transparent; }
   }
   .game header { grid-area: hdr; flex-wrap: nowrap; gap: 4px; min-width: 0; }
   .game header h1 { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .mapname, .hdr-actions .lbl { display: none; }
+  .hdr-actions .lbl { display: none; }
   .hdr-actions { gap: 0; flex: none; margin-right: -6px; }
   .hdr-actions button, .hdr-actions .icon-btn { min-width: 40px; min-height: 40px; padding: 0; justify-content: center; border: 0; color: var(--muted); }
   .hdr-actions .ico { width: 20px; height: 20px; }

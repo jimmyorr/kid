@@ -2,7 +2,7 @@
 // These are placeholder labels until Jimmy picks the real names.
 
 export const TERMS = {
-  title: 'King of Long Island',
+  title: (map: string) => `King of ${map}`,
   follower: 'follower',
   followers: 'followers',
   court: 'court',

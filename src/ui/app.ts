@@ -161,7 +161,6 @@ export function startApp(root: HTMLElement) {
   });
   window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
   initLongPress(root);
-  document.title = TERMS.title;
   render(ui);
   maybeBot(ui);
 }
@@ -634,6 +633,8 @@ function onChange(ui: UI, e: Event) {
 function render(ui: UI, refit = true) {
   const now = performance.now();
   for (const [k, t] of ui.flash) if (now - t > FLASH_MS) ui.flash.delete(k);
+  const activeMap = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
+  document.title = TERMS.title(activeMap.name);
   // Re-rendering replaces the DOM, so remember which control had focus and put it back.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
@@ -662,7 +663,7 @@ function renderSetup(ui: UI): string {
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
   return `
   <main class="setup">
-    <div class="setup-head"><h1>${esc(TERMS.title)}</h1>${settingsButton()}</div>
+    <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
     <p class="lede">A game of shifting loyalties for one human and some bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id)}</div>
@@ -818,7 +819,7 @@ function renderGame(ui: UI): string {
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
-      <h1>${esc(TERMS.title)}${MAPS.length > 1 ? ` <span class="mapname">· ${esc(s.map.name)}</span>` : ''}</h1>
+      <h1>${esc(TERMS.title(s.map.name))}</h1>
       <div class="hdr-actions">
         <button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>
         <button data-act="rules" class="ghost" title="How to play" aria-label="Help">${ICONS.help}<span class="lbl">Help</span></button>
