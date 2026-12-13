@@ -430,7 +430,7 @@ function rulesHtml(map: MapDef): string {
   const f = map.factions;
   return `
   <p>${map.regions.length} regions will each hold a <b>${TERMS.showdown}</b>, in the order shown on the order bar. Three factions compete: ${f
-    .map((x) => `<b style="color:${x.color === '#f5f0e1' ? '#8a7f5c' : x.color}">${esc(x.name)}</b> (home: ${esc(map.regions.find((r) => r.id === x.home)!.name)})`)
+    .map((x) => `<b style="color:${x.id === 'yellow' ? '#9a7a00' : x.color}">${esc(x.name)}</b> (home: ${esc(map.regions.find((r) => r.id === x.home)!.name)})`)
     .join(', ')}.</p>
   <p>On your turn, either <b>play a card</b> and then take any ${TERMS.follower} from the board into your ${TERMS.court}, or <b>pass</b>. Everyone has the same 8 cards and each card is used once.</p>
   <p>When every player passes in a row, the next ${TERMS.showdown} happens: the faction with the most ${TERMS.followers} there takes ${TERMS.control}. A tie (or an empty region) adds an <b>${TERMS.unrest}</b> marker instead. Either way the region's ${TERMS.followers} go back to the supply and the region is closed.</p>
