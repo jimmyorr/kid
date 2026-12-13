@@ -44,6 +44,20 @@ interface UI {
   requestId: number;
   worker: Worker;
   history: GameState[];
+  /** Setup screen: the palette list is open. */
+  palOpen?: boolean;
+  /** In a game: the "leave this game?" dialog is showing. */
+  confirmLeave?: boolean;
+}
+
+/** A row of toggle buttons that acts as a single-choice control (radio group). */
+function seg(label: string, act: string, n: number, options: { id: string; label: string }[], value: string): string {
+  return `<div class="seg" role="radiogroup" aria-label="${esc(label)}">${options
+    .map(
+      (o) =>
+        `<button type="button" role="radio" aria-checked="${o.id === value}" tabindex="${o.id === value ? 0 : -1}" class="${o.id === value ? 'on' : ''}" data-act="${act}" data-n="${n}" data-v="${esc(o.id)}">${esc(o.label)}</button>`,
+    )
+    .join('')}</div>`;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -95,6 +109,7 @@ export function startApp(root: HTMLElement) {
   };
   root.addEventListener('click', (e) => onClick(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
+  root.addEventListener('keydown', (e) => onKey(ui, e));
   document.title = TERMS.title;
   render(ui);
   maybeBot(ui);
@@ -332,8 +347,31 @@ function onClick(ui: UI, e: Event) {
   const n = Number(t.dataset.n);
   const s = ui.state;
   if (act === 'start') return newGame(ui);
-  if (act === 'menu') {
-    if (s && !s.end && !confirm('Leave this game? It will be lost.')) return;
+  const v = t.dataset.v ?? '';
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'pal-toggle') {
+    if (act === 'set-map') ui.setup.mapId = v;
+    if (act === 'set-bot') ui.setup.bots[n] = v as BotLevel;
+    if (act === 'set-palette') ui.setup.palette = v;
+    ui.palOpen = act === 'pal-toggle' ? !ui.palOpen : false;
+    save(ui);
+    render(ui);
+    // Keep keyboard focus on the control that was just used.
+    const sel = act === 'pal-toggle' || act === 'set-palette' ? '[data-act="pal-toggle"]' : `[data-act="${act}"][data-n="${n}"][data-v="${CSS.escape(v)}"]`;
+    (ui.root.querySelector(sel) as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'menu' && s && !s.end) {
+    ui.confirmLeave = true;
+    render(ui);
+    (ui.root.querySelector('[data-act="leave-no"]') as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'leave-no' || (act === 'backdrop' && e.target === t)) {
+    ui.confirmLeave = false;
+    return render(ui);
+  }
+  if (act === 'menu' || act === 'leave-yes') {
+    ui.confirmLeave = false;
     ui.state = null;
     ui.requestId++;
     ui.thinking = false;
@@ -389,16 +427,24 @@ function onClick(ui: UI, e: Event) {
   }
 }
 
+function onKey(ui: UI, e: KeyboardEvent) {
+  if (e.key === 'Escape' && (ui.confirmLeave || ui.palOpen)) {
+    ui.confirmLeave = false;
+    ui.palOpen = false;
+    return render(ui);
+  }
+  const t = e.target as HTMLElement;
+  const group = t.closest('[role="radiogroup"]');
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!group || !step) return;
+  e.preventDefault();
+  const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
+  radios[(radios.indexOf(t) + step + radios.length) % radios.length]?.click();
+}
+
 function onChange(ui: UI, e: Event) {
   const t = e.target as HTMLInputElement | HTMLSelectElement;
   if (t.name === 'name') ui.setup.name = t.value;
-  if (t.name === 'map') ui.setup.mapId = t.value;
-  if (t.name === 'palette') {
-    ui.setup.palette = t.value;
-    save(ui);
-    return render(ui);
-  }
-  if (t.name.startsWith('bot')) ui.setup.bots[Number(t.name.slice(3))] = t.value as BotLevel;
   save(ui);
 }
 
@@ -419,19 +465,20 @@ function renderSetup(ui: UI): string {
     <h1>${esc(TERMS.title)}</h1>
     <p class="lede">A game of shifting loyalties for one human and some bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
-    <label>Map <select name="map">${MAPS.map((m) => `<option value="${m.id}" ${m.id === st.mapId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
-    <details class="palettes"><summary>Map colors: ${esc(paletteById(st.palette).label)} ${palStrip(paletteById(st.palette))}</summary>
-      ${PALETTES.map(
-        (p) =>
-          `<label class="palette-opt"><input type="radio" name="palette" value="${p.id}" ${p.id === paletteById(st.palette).id ? 'checked' : ''}> <span class="pal-name">${esc(p.label)}</span> ${palStrip(p)}</label>`,
-      ).join('')}
-    </details>
+    <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id)}</div>
+    <div class="palettes ${ui.palOpen ? 'open' : ''}">
+      <button type="button" class="pal-toggle" data-act="pal-toggle" aria-expanded="${!!ui.palOpen}"><span class="chev" aria-hidden="true"></span>Map colors: ${esc(paletteById(st.palette).label)} ${palStrip(paletteById(st.palette))}</button>
+      ${
+        ui.palOpen
+          ? `<div class="seg pal-list" role="radiogroup" aria-label="Map colors">${PALETTES.map((p) => {
+              const on = p.id === paletteById(st.palette).id;
+              return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${palStrip(p)}</button>`;
+            }).join('')}</div>`
+          : ''
+      }
+    </div>
     <fieldset><legend>Opponents</legend>
-      ${st.bots
-        .map(
-          (b, i) => `<label>Bot ${i + 1} <select name="bot${i}">${BOT_LEVELS.map((l) => `<option value="${l.id}" ${l.id === b ? 'selected' : ''}>${l.label}</option>`).join('')}</select></label>`,
-        )
-        .join('')}
+      ${st.bots.map((b, i) => `<div class="field"><span>Bot ${i + 1}</span>${seg(`Bot ${i + 1} level`, 'set-bot', i, BOT_LEVELS, b)}</div>`).join('')}
       <div class="row">
         ${st.bots.length < 2 ? '<button data-act="add-bot" class="ghost">+ Add a bot</button>' : ''}
         ${st.bots.length > 1 ? '<button data-act="remove-bot" class="ghost">− Remove a bot</button>' : ''}
@@ -530,6 +577,11 @@ function renderGame(ui: UI): string {
       </div>
     </aside>
     ${s.end ? renderEnd(s) : ''}
+    ${ui.confirmLeave ? `<div class="overlay" data-act="backdrop"><div class="end" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
+      <h2 id="leave-t">Leave this game?</h2>
+      <p>Your current game will be lost.</p>
+      <div class="row"><button data-act="leave-no" class="primary">Keep playing</button><button data-act="leave-yes" class="ghost">Leave game</button></div>
+    </div></div>` : ''}
   </div>`;
 }
 
