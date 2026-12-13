@@ -125,6 +125,7 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('click', (e) => onClick(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
+  PORTRAIT.addEventListener('change', () => render(ui));
   document.title = TERMS.title;
   render(ui);
   maybeBot(ui);
@@ -865,9 +866,19 @@ function renderOrder(ui: UI, cl: Clickables): string {
 const CHIP_R = 11;
 const CHIP_GAP = 24;
 
+/** Phones held upright get the board turned a quarter turn, so a long map runs top to bottom. */
+const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
+
 function renderMap(ui: UI, cl: Clickables): string {
   const s = ui.state!;
   const m = s.map;
+  // Rotated: shapes turn clockwise (west ends up on top); text and pieces are placed at the
+  // turned positions but drawn upright, and pieces stack in columns instead of rows.
+  const rot = PORTRAIT.matches;
+  const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number);
+  const P = (x: number, y: number): [number, number] => (rot ? [vy + vh - y, x - vx] : [x, y]);
+  const R = rot ? 15 : CHIP_R;
+  const GAP = rot ? 32 : CHIP_GAP;
   const sel = ui.sel;
   const picked = new Set<string>();
   if (sel?.kind === 'shift' && sel.a) picked.add(chipKey(sel.a));
@@ -876,17 +887,20 @@ function renderMap(ui: UI, cl: Clickables): string {
   const nextRegion = next >= 0 ? s.order[next].region : -1;
   const fills = regionColors(m, paletteById(ui.setup.palette));
   const parts: string[] = [];
-  parts.push(`<rect width="100%" height="100%" fill="${m.water}"/>`);
+  // Turned, the top end needs headroom for the first region's name.
+  const box = rot ? [0, -22, vh, vw + 22] : [vx, vy, vw, vh];
+  parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}"/>`);
+  if (rot) parts.push(`<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
-  parts.push(
-    `<text x="${m.offshore.label.x}" y="${m.offshore.label.y}" class="offshore-name">${esc(m.offshore.name)}</text>`,
-  );
+  const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
+  const text: string[] = [];
+  text.push(`<text x="${ox}" y="${oy}" class="offshore-name">${esc(m.offshore.name)}</text>`);
   for (let i = 0; i < UNREST_LIMIT; i++) {
-    const x = m.offshore.label.x - 30 + i * 30;
-    const y = m.offshore.label.y + 22;
+    const x = ox - 30 + i * 30;
+    const y = oy + 22;
     const fa = flashAttrs(ui, `u:${i}`);
     const ping = fa.cls ? `<circle class="ping" cx="${x}" cy="${y}" r="10"/>` : '';
-    parts.push(`<g class="unrest-slot ${i < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>${ping}<circle cx="${x}" cy="${y}" r="10"/><text x="${x}" y="${y + 4}">✕</text></g>`);
+    text.push(`<g class="unrest-slot ${i < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>${ping}<circle cx="${x}" cy="${y}" r="10"/><text x="${x}" y="${y + 4}">✕</text></g>`);
   }
   // Draw pickable regions last so their highlight isn't painted over by neighbors.
   const regionOrder = m.regions.map((_, i) => i).sort((a, b) => Number(cl.regions.has(a)) - Number(cl.regions.has(b)));
@@ -903,16 +917,26 @@ function renderMap(ui: UI, cl: Clickables): string {
   if (nextRegion >= 0) {
     parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
   }
+  if (rot) parts.push('</g>');
+  parts.push(...text);
   const shown = shownOrder(ui);
+  const labels = rot ? placeRotatedLabels(ui, m, shown, P, R, GAP) : null;
   m.regions.forEach((r, i) => {
     const st = s.regions[i];
-    const { x, y } = r.label;
+    const [x, y] = P(r.label.x, r.label.y);
 
     const slot = shown.indexOf(i);
-    const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
-    parts.push(
-      `<text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)} <tspan class="rnum">#${slot + 1}</tspan></text>`,
-    );
+    if (labels) {
+      const l = labels[i];
+      parts.push(
+        `<text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle">${l.short ? '' : `${esc(r.name)} `}<tspan class="rnum">#${slot + 1}</tspan>${l.short ? `<title>${esc(r.name)}</title>` : ''}</text>`,
+      );
+    } else {
+      const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
+      parts.push(
+        `<text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)} <tspan class="rnum">#${slot + 1}</tspan></text>`,
+      );
+    }
     const mf = flashAttrs(ui, `m:${i}`);
     const mStyle = mf.style ? ` style="${mf.style}"` : '';
     if (st.marker === 'unrest') {
@@ -926,23 +950,63 @@ function renderMap(ui: UI, cl: Clickables): string {
       const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
       present.forEach((f, k) => {
         const n = st.followers[f];
-        const dx = (k - (present.length - 1) / 2) * CHIP_GAP;
-        const dy = 0;
+        const off = (k - (present.length - 1) / 2) * GAP;
+        const dx = rot ? 0 : off;
+        const dy = rot ? off : 0;
         const fd = m.factions[f];
         const key = `${i}:${f}`;
         const fa = flashAttrs(ui, `c:${i}:${f}`);
         const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', fa.cls].join(' ');
         const desc = `${n} ${fd.name} in ${r.name}`;
         const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
-        const ping = fa.cls ? `<circle class="ping" cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}"/>` : '';
+        const ping = fa.cls ? `<circle class="ping" cx="${x + dx}" cy="${y + dy}" r="${R}"/>` : '';
         parts.push(
-          `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${esc(desc)}</title></g>`,
+          `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${esc(desc)}</title></g>`,
         );
       });
     }
   });
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
-  return `<svg viewBox="${m.viewBox}" class="map ${choosing}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+  return `<svg viewBox="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+}
+
+/**
+ * Where to put each region's name on the turned board. Names sit upright above the region's
+ * column of pieces; one that would run into another name or another region's pieces drops
+ * to just its number (the order bar and a hover title still give the name).
+ */
+function placeRotatedLabels(ui: UI, m: MapDef, shown: number[], P: (x: number, y: number) => [number, number], R: number, GAP: number) {
+  const s = ui.state!;
+  type Box = { x0: number; x1: number; y0: number; y1: number };
+  const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const centers = m.regions.map((r) => P(r.label.x, r.label.y));
+  const pieceBox = m.regions.map((_, i) => {
+    const n = Math.max(1, s.regions[i].followers.filter((x) => x > 0).length);
+    const [x, y] = centers[i];
+    const half = ((n - 1) / 2) * GAP + R;
+    return { x0: x - R, x1: x + R, y0: y - half, y1: y + half };
+  });
+  const placed: Box[] = [];
+  return m.regions.map((r, i) => {
+    const [x] = centers[i];
+    const num = `#${shown.indexOf(i) + 1}`;
+    const label = (txt: string, y: number): Box => {
+      const w = txt.length * 6.4;
+      return { x0: x - w / 2, x1: x + w / 2, y0: y - 11, y1: y + 2 };
+    };
+    const clear = (b: Box) => !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b));
+    // Try above the pieces, then below; otherwise fall back to the number above.
+    for (const y of [pieceBox[i].y0 - 6, pieceBox[i].y1 + 15]) {
+      const b = label(`${r.name} ${num}`, y);
+      if (clear(b)) {
+        placed.push(b);
+        return { x, y, short: false };
+      }
+    }
+    const y = pieceBox[i].y0 - 6;
+    placed.push(label(num, y));
+    return { x, y, short: true };
+  });
 }
 
 function renderEnd(s: GameState): string {
