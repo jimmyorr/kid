@@ -21,6 +21,8 @@ export interface Setup {
   hints?: boolean;
   /** Draw the board as a schematic (equal tiles and links) instead of the real map. */
   schematic?: boolean;
+  /** Play subtle Web Audio sound effects. On unless turned off. */
+  sound?: boolean;
   name: string;
   bots: BotLevel[];
   /** Optional custom names for each bot slot (blank falls back to "Bot N (Level)"). */
@@ -30,7 +32,7 @@ export interface Setup {
 const VALID_BOTS = new Set<string>(BOT_LEVELS.map((b) => b.id));
 const VALID_THEMES = new Set<string>(THEMES.map((t) => t.id));
 const VALID_PALETTES = new Set<string>(PALETTES.map((p) => p.id));
-const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'hints', 'schematic']);
+const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'hints', 'schematic', 'sound']);
 const MAX_NAME = 20;
 const MAX_BOTS = 2;
 
@@ -108,6 +110,11 @@ function parseParams(qs: string, out: Partial<Setup>, bots: BotLevel[]) {
       case 'schematic': {
         const b = parseBool(val);
         if (b !== null) out.schematic = b;
+        break;
+      }
+      case 'sound': {
+        const b = parseBool(val);
+        if (b !== null) out.sound = b;
         break;
       }
     }

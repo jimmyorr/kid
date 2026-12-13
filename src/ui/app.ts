@@ -24,6 +24,7 @@ import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palet
 import { TERMS } from '../terms';
 import { mapDefs, pickCompassCorner, renderCoastBathymetry, renderCompassRose } from './cartography';
 import { parseSetupUrl, stripSetupUrl, THEMES, type Setup, type Theme } from './setupUrl';
+import { cueForTransition, playCue } from './sound';
 
 const HUMAN = 0;
 const SAVE_KEY = 'kid.save.v1';
@@ -197,6 +198,7 @@ function commit(ui: UI, move: Move) {
   const byHuman = before.current === HUMAN;
   if (byHuman && move.kind !== 'summon') ui.history.push(before);
   ui.state = applyMove(before, move);
+  playCue(cueForTransition(before, ui.state, move, HUMAN), ui.setup.sound !== false);
   noteChanges(ui, before, ui.state, byHuman);
   // Everything up to and including your own move counts as seen; bot moves after it show as new.
   if (byHuman) ui.logSeen = ui.state.log.length;
@@ -490,12 +492,16 @@ function onClick(ui: UI, e: Event) {
   const s = ui.state;
   if (act === 'start') return newGame(ui);
   const v = t.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic') {
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as BotLevel;
     if (act === 'set-palette') ui.setup.palette = v;
     if (act === 'set-hints') ui.setup.hints = v === 'on';
     if (act === 'set-schematic') ui.setup.schematic = v === 'on';
+    if (act === 'set-sound') {
+      ui.setup.sound = v === 'on';
+      if (ui.setup.sound) playCue('piece', true);
+    }
     if (act === 'set-theme') {
       ui.setup.theme = v as Theme;
       applyTheme(ui.setup.theme);
@@ -715,6 +721,7 @@ function renderSettings(ui: UI): string {
     <div class="field"><span>Theme</span>${seg('Theme', 'set-theme', 0, THEMES, ui.setup.theme ?? 'system')}</div>
     <div class="field" title="Show who leads each upcoming region and who would win if the game ended now"><span>Hints</span>${seg('Hints', 'set-hints', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.hints ? 'on' : 'off')}</div>
     <div class="field" title="Draw every region as an equal tile, with lines for borders"><span>Schematic</span>${seg('Schematic', 'set-schematic', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.schematic ? 'on' : 'off')}</div>
+    <div class="field" title="Play subtle tabletop sound effects on moves and showdowns"><span>Sound</span>${seg('Sound', 'set-sound', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.sound === false ? 'off' : 'on')}</div>
     <div class="field"><span>Map colors</span><div class="seg pal-list" role="radiogroup" aria-label="Map colors">${PALETTES.map((p) => {
       const on = p.id === current;
       return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
