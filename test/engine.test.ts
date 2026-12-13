@@ -6,6 +6,8 @@ import {
   invasionResult,
   isLegal,
   legalMoves,
+  passesToDecide,
+  projectedControl,
   rallyTargets,
   total,
   validateMap,
@@ -192,5 +194,34 @@ describe('log grammar', () => {
     let s = createGame(longIsland, { players: [{ name: 'Jimmy', bot: null }, { name: 'Bot', bot: 'easy' }], seed: 3 });
     s = applyMove(s, { kind: 'pass' });
     expect(s.log[s.log.length - 1]).toMatch(/ passes\.$/);
+  });
+});
+
+describe('forecast', () => {
+  it('projectedControl matches how the showdown actually resolves', () => {
+    const rng = makeRng(11);
+    for (let g = 0; g < 20; g++) {
+      let s = createGame(longIsland, { ...three, seed: 100 + g });
+      while (!s.end) {
+        const slot = s.order.findIndex((o) => !o.resolved);
+        const r = s.order[slot].region;
+        const expected = projectedControl(s, r);
+        const willDecide = s.phase === 'act' && passesToDecide(s) === 1;
+        const moves = legalMoves(s);
+        const m = willDecide ? ({ kind: 'pass' } as Move) : moves[Math.floor(rng() * moves.length)];
+        s = applyMove(s, m);
+        if (willDecide) expect(s.regions[r].marker).toBe(expected);
+      }
+    }
+  });
+
+  it('passesToDecide counts down with passes and resets on a card play', () => {
+    let s = createGame(longIsland, { ...three, seed: 5 });
+    expect(passesToDecide(s)).toBe(3);
+    s = applyMove(s, { kind: 'pass' });
+    expect(passesToDecide(s)).toBe(2);
+    const card = legalMoves(s).find((m) => m.kind !== 'pass')!;
+    s = applyMove(s, card);
+    expect(passesToDecide(s)).toBe(3);
   });
 });

@@ -503,18 +503,28 @@ function moveFollower(s: GameState, from: number, to: number, f: number) {
   s.regions[to].followers[f]++;
 }
 
+/** Who would take a region if it were decided right now: a faction index, or 'unrest' on a tie or an empty region. */
+export function projectedControl(s: GameState, r: number): number | 'unrest' {
+  const fc = s.regions[r].followers;
+  const max = Math.max(...fc);
+  const leaders = [0, 1, 2].filter((f) => fc[f] === max);
+  return max > 0 && leaders.length === 1 ? leaders[0] : 'unrest';
+}
+
+/** How many more passes in a row decide the next region (a card play starts the count over). */
+export const passesToDecide = (s: GameState) => s.players.length - s.consecutivePasses;
+
 function resolveShowdown(s: GameState, log: (l: string) => void) {
   const slot = nextSlot(s);
   if (slot < 0) return;
   const r = s.order[slot].region;
   const region = s.regions[r];
   const fc = region.followers;
-  const max = Math.max(...fc);
-  const leaders = [0, 1, 2].filter((f) => fc[f] === max);
-  if (max > 0 && leaders.length === 1) {
-    region.marker = leaders[0];
-    s.showdowns.push({ region: r, winner: leaders[0] });
-    log(`${regionName(s, r)} falls to ${factionName(s, leaders[0])}.`);
+  const winner = projectedControl(s, r);
+  if (winner !== 'unrest') {
+    region.marker = winner;
+    s.showdowns.push({ region: r, winner });
+    log(`${regionName(s, r)} falls to ${factionName(s, winner)}.`);
   } else {
     region.marker = 'unrest';
     s.unrest++;

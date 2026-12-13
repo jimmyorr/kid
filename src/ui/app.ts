@@ -2,9 +2,13 @@ import {
   applyMove,
   cardLabel,
   createGame,
+  crowningResult,
   factionName,
+  invasionResult,
   movesForCard,
   nextSlot,
+  passesToDecide,
+  projectedControl,
   regionName,
   summonMoves,
   total,
@@ -52,6 +56,10 @@ interface UI {
   confirmLeave?: boolean;
   /** In a game: the rules are showing. */
   showRules?: boolean;
+  /** Recently changed pieces (see noteChanges) and when they changed. */
+  flash: Map<string, number>;
+  /** Log lines before this index were there at (or before) your last move. */
+  logSeen: number;
 }
 
 /** A row of toggle buttons that acts as a single-choice control (radio group). */
@@ -106,6 +114,8 @@ export function startApp(root: HTMLElement) {
     requestId: 0,
     worker: new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' }),
     history: [],
+    flash: new Map(),
+    logSeen: saved.state?.log.length ?? 0,
   };
   ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
     if (e.data.id !== ui.requestId || !ui.state) return;
@@ -129,6 +139,8 @@ function newGame(ui: UI) {
   ui.state = createGame(map, { players });
   ui.sel = null;
   ui.history = [];
+  ui.flash.clear();
+  ui.logSeen = 0;
   ui.requestId++;
   ui.thinking = false;
   save(ui);
@@ -138,12 +150,72 @@ function newGame(ui: UI) {
 
 function commit(ui: UI, move: Move) {
   if (!ui.state) return;
-  if (ui.state.current === HUMAN && move.kind !== 'summon') ui.history.push(ui.state);
-  ui.state = applyMove(ui.state, move);
+  const before = ui.state;
+  const byHuman = before.current === HUMAN;
+  if (byHuman && move.kind !== 'summon') ui.history.push(before);
+  ui.state = applyMove(before, move);
+  noteChanges(ui, before, ui.state, byHuman);
+  // Everything up to and including your own move counts as seen; bot moves after it show as new.
+  if (byHuman) ui.logSeen = ui.state.log.length;
   ui.sel = null;
   save(ui);
   render(ui);
   maybeBot(ui);
+}
+
+// ---------------------------------------------------------------- change highlights
+
+/** How long a changed piece stays highlighted after a move. */
+const FLASH_MS = 1800;
+
+/**
+ * Records what a move changed so the board can flash it. Bot moves flash everything they
+ * touched; your own moves only flash regions being decided (you already know what you did).
+ * Keys: `r:region`, `c:region:faction` (chip), `m:region` (control marker), `s:slot`,
+ * `u:index` (unrest space), `p:player:faction` (court counter).
+ */
+function noteChanges(ui: UI, before: GameState, after: GameState, byHuman: boolean) {
+  const now = performance.now();
+  const add = (k: string) => ui.flash.set(k, now);
+  before.regions.forEach((rb, r) => {
+    const ra = after.regions[r];
+    if (rb.marker !== ra.marker) {
+      add(`m:${r}`);
+      add(`r:${r}`);
+      return;
+    }
+    if (byHuman) return;
+    let changed = false;
+    for (let f = 0; f < 3; f++) {
+      if (rb.followers[f] === ra.followers[f]) continue;
+      changed = true;
+      if (ra.followers[f] > 0) add(`c:${r}:${f}`);
+    }
+    if (changed) add(`r:${r}`);
+  });
+  after.order.forEach((o, i) => {
+    const b = before.order[i];
+    if (o.resolved !== b.resolved || (!byHuman && (o.region !== b.region || o.sealed !== b.sealed))) add(`s:${i}`);
+  });
+  for (let u = before.unrest; u < after.unrest; u++) add(`u:${u}`);
+  if (!byHuman) {
+    after.players.forEach((p, i) => p.court.forEach((n, f) => n !== before.players[i].court[f] && add(`p:${i}:${f}`)));
+  }
+}
+
+/** Milliseconds since `key` changed, or null if it isn't highlighted. */
+function flashAge(ui: UI, key: string): number | null {
+  const t = ui.flash.get(key);
+  return t === undefined ? null : Math.round(performance.now() - t);
+}
+
+/**
+ * Class and style for a highlighted element. The negative animation delay keeps the
+ * animation in step across re-renders instead of restarting it.
+ */
+function flashAttrs(ui: UI, key: string): { cls: string; style: string } {
+  const age = flashAge(ui, key);
+  return age === null ? { cls: '', style: '' } : { cls: 'flash', style: `--fd:-${age}ms;` };
 }
 
 function maybeBot(ui: UI) {
@@ -424,6 +496,8 @@ function onClick(ui: UI, e: Event) {
     if (prev) {
       ui.state = prev;
       ui.sel = null;
+      ui.flash.clear();
+      ui.logSeen = prev.log.length;
       ui.requestId++;
       ui.thinking = false;
       save(ui);
@@ -493,6 +567,8 @@ function onChange(ui: UI, e: Event) {
 // ---------------------------------------------------------------- rendering
 
 function render(ui: UI) {
+  const now = performance.now();
+  for (const [k, t] of ui.flash) if (now - t > FLASH_MS) ui.flash.delete(k);
   // Re-rendering replaces the DOM, so remember which control had focus and put it back.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, inMap: !!prev.closest('.map') } : null;
@@ -580,9 +656,69 @@ function cardHelp(s: GameState, c: Card): string {
   return c.kind === 'rally' ? TERMS.cardHelp.rally(factionName(s, c.faction!)) : TERMS.cardHelp[c.kind];
 }
 
-function factionDot(s: GameState, f: number, n?: number, cls = ''): string {
+function factionDot(s: GameState, f: number, n?: number, cls = '', opts: { title?: string; style?: string } = {}): string {
   const fd = s.map.factions[f];
-  return `<span class="dot ${cls}" style="--fc:${fd.color};--fi:${fd.ink}" title="${esc(fd.name)}">${n ?? ''}</span>`;
+  return `<span class="dot ${cls}" style="--fc:${fd.color};--fi:${fd.ink};${opts.style ?? ''}" title="${esc(opts.title ?? fd.name)}">${n ?? ''}</span>`;
+}
+
+/** "Red leads 3–1", "Red and Blue tied at 2", or "Empty". */
+function leadText(s: GameState, r: number): string {
+  const fc = s.regions[r].followers;
+  const ranked = [0, 1, 2].sort((a, b) => fc[b] - fc[a]);
+  const [a, b] = ranked;
+  if (fc[a] === 0) return 'Empty';
+  if (fc[a] === fc[b]) {
+    const tied = ranked.filter((f) => fc[f] === fc[a]).map((f) => factionName(s, f));
+    return `${tied.slice(0, -1).join(', ')} and ${tied[tied.length - 1]} tied at ${fc[a]}`;
+  }
+  return `${factionName(s, a)} leads ${fc[a]}–${fc[b]}`;
+}
+
+const whoList = (s: GameState, ids: number[]) => {
+  const names = ids.map((i) => s.players[i].name);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+};
+
+/** Where things stand: what the next pass decides, regions held, and who would win right now. */
+function renderStandings(ui: UI): string {
+  const s = ui.state!;
+  const slot = nextSlot(s);
+  if (slot < 0) return '';
+  const r = s.order[slot].region;
+  const proj = projectedControl(s, r);
+  const outcome =
+    proj === 'unrest'
+      ? `<span class="unrest-mark">✕</span> ${esc(TERMS.unrest)} (${s.unrest + 1}/${UNREST_LIMIT})${s.unrest + 1 >= UNREST_LIMIT ? ` <b class="warn">${esc(s.map.offshore.name)} invades!</b>` : ''}`
+      : `${factionDot(s, proj, undefined, 'small')}${esc(factionName(s, proj))} ${TERMS.control}${s.order.filter((o) => !o.resolved).length === 1 ? ' <b class="warn">Game ends.</b>' : ''}`;
+  const left = passesToDecide(s);
+  const pips = s.players.map((_, i) => `<i class="${i < s.consecutivePasses ? 'on' : ''}"></i>`).join('');
+  const passLine = left === 1 ? 'One more pass decides it.' : `${left} passes in a row decide it.`;
+
+  const held = [0, 1, 2].map((f) => s.showdowns.filter((sd) => sd.winner === f).length);
+  const anyHeld = held.some((n) => n > 0);
+  const me = (ids: number[]) => (ids.includes(HUMAN) ? 'me' : '');
+  let crowning = '<span class="muted">No faction holds a region yet.</span>';
+  if (anyHeld) {
+    const cr = crowningResult(s);
+    const top = cr.ranking![0];
+    crowning = `<b class="${me(cr.winners)}">${esc(whoList(s, cr.winners))}</b> <span class="muted">(most ${esc(factionName(s, top))}, the strongest)</span>`;
+  }
+  const inv = invasionResult(s);
+  const sets = Math.min(...s.players[inv.winners[0]].court);
+  const invasion = `<b class="${me(inv.winners)}">${esc(whoList(s, inv.winners))}</b> <span class="muted">(${sets} set${sets === 1 ? '' : 's'})</span>`;
+
+  return `<section class="standings" aria-label="Where things stand">
+    <div class="st-next">
+      <div class="st-label">Next to be decided</div>
+      <div><b>#${slot + 1} ${esc(regionName(s, r))}</b>: ${esc(leadText(s, r))} → ${outcome}</div>
+      <div class="st-passes"><span class="pips" aria-hidden="true">${pips}</span><span>${s.consecutivePasses} of ${s.players.length} passed. ${passLine}</span></div>
+    </div>
+    <div class="st-row"><span class="st-label">Regions held</span><span>${[0, 1, 2]
+      .map((f) => factionDot(s, f, held[f], 'small', { title: `${factionName(s, f)} holds ${held[f]}` }))
+      .join('')} <span class="muted">· ${TERMS.unrest} ${s.unrest}/${UNREST_LIMIT}</span></span></div>
+    <div class="st-row"><span class="st-label">If it ended now</span><span>${crowning}</span></div>
+    <div class="st-row"><span class="st-label">If ${esc(s.map.offshore.name)} invaded</span><span>${invasion}</span></div>
+  </section>`;
 }
 
 function renderGame(ui: UI): string {
@@ -610,14 +746,19 @@ function renderGame(ui: UI): string {
           .map(
             (p, i) => `<div class="player ${i === s.current && !s.end ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
               <div class="pname">${esc(p.name)}${i === s.current && !s.end && ui.thinking ? ' <span class="spinner"></span>' : ''}</div>
-              <div class="court">${TERMS.court}: ${[0, 1, 2].map((f) => factionDot(s, f, p.court[f])).join('')}</div>
+              <div class="court">${TERMS.court}: ${[0, 1, 2]
+                .map((f) => {
+                  const fa = flashAttrs(ui, `p:${i}:${f}`);
+                  return factionDot(s, f, p.court[f], fa.cls, { style: fa.style });
+                })
+                .join('')}</div>
               <div class="muted">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} left · sets: ${Math.min(...p.court)}</div>
             </div>`,
           )
           .join('')}
         <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
       </div>
-      <div class="log">${s.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div>
+      <div class="log">${s.log.map((l, i) => `<div class="${i >= ui.logSeen && !s.end ? 'new' : ''}">${esc(l)}</div>`).join('')}</div>
     </section>
     <aside class="side">
       ${
@@ -632,6 +773,7 @@ function renderGame(ui: UI): string {
           ${myTurn && s.phase === 'act' && !ui.sel ? '<button data-act="pass" class="primary">Pass</button>' : ''}
         </div>
       </div>
+      ${renderStandings(ui)}
       <div class="hand">
         <h2>Your cards</h2>
         <div class="cards">
@@ -692,15 +834,29 @@ function renderOrder(ui: UI, cl: Clickables): string {
       const ri = shown[i];
       const r = s.map.regions[ri];
       const mk = s.regions[ri].marker;
-      const result = o.resolved ? (mk === 'unrest' ? `<span class="unrest-mark" title="${TERMS.unrest}">✕</span>` : factionDot(s, mk as number, undefined, 'small')) : '';
+      let status = '';
+      let statusText = '';
+      if (o.resolved) {
+        status = mk === 'unrest' ? `<span class="unrest-mark" title="${TERMS.unrest}">✕</span>` : factionDot(s, mk as number, undefined, 'small');
+        statusText = mk === 'unrest' ? `, ${TERMS.unrest}` : `, ${factionName(s, mk as number)} ${TERMS.control}`;
+      } else {
+        // Faded forecast: who would take this region if it were decided right now.
+        const proj = projectedControl(s, ri);
+        statusText = proj === 'unrest' ? ', tied now' : `, ${factionName(s, proj)} leads`;
+        status =
+          proj === 'unrest'
+            ? `<span class="unrest-mark proj" title="No clear leader: ${TERMS.unrest} if decided now">✕</span>`
+            : factionDot(s, proj, undefined, 'small proj', { title: `${factionName(s, proj)} would take it if decided now` });
+      }
       // During Rally / Place 3 an upcoming slot can stand in for its region on the map.
       const pickRegion = !o.resolved && cl.regions.has(ri);
       const clickable = cl.slots.has(i) || pickRegion;
-      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', clickable ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : ''].join(' ');
+      const fa = flashAttrs(ui, `s:${i}`);
+      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', clickable ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fa.cls].join(' ');
       const sealed = o.sealed && !o.resolved;
-      const label = `#${i + 1} ${r.name}${sealed ? `, ${TERMS.seal}ed` : ''}${o.resolved ? ', decided' : ''}${i === next ? ', next' : ''}`;
-      return `<button class="${cls}" data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>
-        <span class="slot-top"><span class="num">${i + 1}</span><span class="swatch" style="background:${fills[ri]}"></span>${sealed ? `<span class="seal" title="${TERMS.seal}ed">🔒</span>` : ''}${result}</span>
+      const label = `#${i + 1} ${r.name}${sealed ? `, ${TERMS.seal}ed` : ''}${statusText}${i === next ? ', next' : ''}`;
+      return `<button class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>
+        <span class="slot-top"><span class="num">${i + 1}</span><span class="swatch" style="background:${fills[ri]}"></span><span class="slot-end">${sealed ? `<span class="seal" title="${TERMS.seal}ed">🔒</span>` : ''}${status}</span></span>
         <span class="rname">${esc(r.name)}</span></button>`;
     })
     .join('')}</nav>`;
@@ -728,7 +884,9 @@ function renderMap(ui: UI, cl: Clickables): string {
   for (let i = 0; i < UNREST_LIMIT; i++) {
     const x = m.offshore.label.x - 30 + i * 30;
     const y = m.offshore.label.y + 22;
-    parts.push(`<g class="unrest-slot ${i < s.unrest ? 'on' : ''}"><circle cx="${x}" cy="${y}" r="10"/><text x="${x}" y="${y + 4}">✕</text></g>`);
+    const fa = flashAttrs(ui, `u:${i}`);
+    const ping = fa.cls ? `<circle class="ping" cx="${x}" cy="${y}" r="10"/>` : '';
+    parts.push(`<g class="unrest-slot ${i < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>${ping}<circle cx="${x}" cy="${y}" r="10"/><text x="${x}" y="${y + 4}">✕</text></g>`);
   }
   // Draw pickable regions last so their highlight isn't painted over by neighbors.
   const regionOrder = m.regions.map((_, i) => i).sort((a, b) => Number(cl.regions.has(a)) - Number(cl.regions.has(b)));
@@ -736,9 +894,10 @@ function renderMap(ui: UI, cl: Clickables): string {
     const r = m.regions[i];
     const st = s.regions[i];
     const pickable = cl.regions.has(i);
-    const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : ''].join(' ');
+    const fa = flashAttrs(ui, `r:${i}`);
+    const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : '', fa.cls].join(' ');
     const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
-    parts.push(`<g class="${cls}" data-act="region" data-n="${i}"${a11y}>${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}</g>`);
+    parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}</g>`);
   }
   // The next region's outline goes on top, so it stays visible even when that region is highlighted.
   if (nextRegion >= 0) {
@@ -754,12 +913,14 @@ function renderMap(ui: UI, cl: Clickables): string {
     parts.push(
       `<text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)} <tspan class="rnum">#${slot + 1}</tspan></text>`,
     );
+    const mf = flashAttrs(ui, `m:${i}`);
+    const mStyle = mf.style ? ` style="${mf.style}"` : '';
     if (st.marker === 'unrest') {
-      parts.push(`<g class="marker unrest"><circle cx="${x}" cy="${y}" r="15"/><text x="${x}" y="${y + 5}">✕</text></g>`);
+      parts.push(`<g class="marker unrest ${mf.cls}"${mStyle}><circle cx="${x}" cy="${y}" r="15"/><text x="${x}" y="${y + 5}">✕</text></g>`);
     } else if (st.marker !== null) {
       const fd = m.factions[st.marker];
       parts.push(
-        `<g class="marker"><path d="M${x - 12},${y - 14} h24 v22 l-12,8 l-12,-8 z" fill="${fd.color}" stroke="#222" stroke-width="1.5"/><title>${esc(fd.name)} ${TERMS.control}</title></g>`,
+        `<g class="marker ${mf.cls}"${mStyle}><path d="M${x - 12},${y - 14} h24 v22 l-12,8 l-12,-8 z" fill="${fd.color}" stroke="#222" stroke-width="1.5"/><title>${esc(fd.name)} ${TERMS.control}</title></g>`,
       );
     } else {
       const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
@@ -769,11 +930,13 @@ function renderMap(ui: UI, cl: Clickables): string {
         const dy = 0;
         const fd = m.factions[f];
         const key = `${i}:${f}`;
-        const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : ''].join(' ');
+        const fa = flashAttrs(ui, `c:${i}:${f}`);
+        const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', fa.cls].join(' ');
         const desc = `${n} ${fd.name} in ${r.name}`;
         const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
+        const ping = fa.cls ? `<circle class="ping" cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}"/>` : '';
         parts.push(
-          `<g class="${ccls}" data-act="chip" data-n="${i}" data-f="${f}"${a11y}><circle cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${esc(desc)}</title></g>`,
+          `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${esc(desc)}</title></g>`,
         );
       });
     }
