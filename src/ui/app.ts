@@ -1512,14 +1512,15 @@ function renderGame(ui: UI): string {
   </div>`;
 }
 
-/** The invader and its unrest spaces. Shown on phones, where the board leaves the offshore name off. */
+/** The unrest track shown on phones, where the board leaves the offshore label off. Uses a short fixed label so it never truncates. */
 function renderTrack(ui: UI): string {
   const s = ui.state!;
+  const label = TERMS.unrest[0].toUpperCase() + TERMS.unrest.slice(1);
   const slots = Array.from({ length: UNREST_LIMIT }, (_, i) => {
     const fa = flashAttrs(ui, `u:${i}`);
     return `<i class="${i < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>✕</i>`;
   }).join('');
-  return `<div class="track" title="${esc(`${s.map.offshore.name} invades at ${UNREST_LIMIT} ${TERMS.unrest}`)}" aria-label="${esc(`${TERMS.unrest} ${s.unrest} of ${UNREST_LIMIT}`)}"><span class="track-name">${esc(s.map.offshore.name)}</span><span class="track-slots">${slots}</span></div>`;
+  return `<div class="track" title="${esc(`${s.map.offshore.name} invades at ${UNREST_LIMIT} ${TERMS.unrest}`)}" aria-label="${esc(`${TERMS.unrest} ${s.unrest} of ${UNREST_LIMIT}`)}"><span class="track-name">${esc(label)}</span><span class="track-slots">${slots}</span></div>`;
 }
 
 /** The game log. On portrait phones it shows only the latest moves until tapped. */

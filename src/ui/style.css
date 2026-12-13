@@ -447,10 +447,10 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .slot-end { order: 2; }
   .slot .num { min-width: 9px; }
 
-  .track { grid-area: track; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: italic 13px Georgia, serif; color: var(--muted); padding: 0 2px 0 7px; }
-  .track-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .track-slots { display: flex; gap: 4px; flex: none; }
-  .track i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed var(--offshore-line); font: normal 10px sans-serif; color: var(--line); }
+  .track { grid-area: track; display: flex; align-items: center; justify-content: space-between; gap: 4px; font: italic 12.5px Georgia, serif; color: var(--muted); padding: 0 2px 0 6px; min-width: 0; }
+  .track-name { flex: none; white-space: nowrap; }
+  .track-slots { display: flex; gap: 3px; flex: none; }
+  .track i { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; border: 1.5px dashed var(--offshore-line); font: normal 10px sans-serif; color: var(--line); }
   .track i.on { background: #2b2b2b; border: 1.5px solid #000; color: #fff; font-weight: 700; }
   .track i.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
 
