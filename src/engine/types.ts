@@ -36,6 +36,8 @@ export interface MapDef {
   otherRegions: RegionId[];
   /** The off-board place where unrest gathers (name only). */
   offshore: { name: string; shape: string[]; label: { x: number; y: number } };
+  /** Borders that cross water, drawn as dashed lines (an SVG path each). */
+  seaLanes?: { between: [RegionId, RegionId]; path: string }[];
   viewBox: string;
   /** Background color (water) for the schematic. */
   water: string;

@@ -1,6 +1,8 @@
 import type { MapDef } from '../engine/types';
+import { japan } from './japan';
 import { longIsland } from './longIsland';
+import { manhattan } from './manhattan';
 
 /** Every playable map. Add a new map by writing a MapDef file and listing it here.
  *  Factions are shared: a map picks only their homes, with factionsWithHomes(). */
-export const MAPS: MapDef[] = [longIsland];
+export const MAPS: MapDef[] = [longIsland, manhattan, japan];

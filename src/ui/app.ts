@@ -945,6 +945,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}" class="water"/>`);
   if (rot) parts.push(`<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
+  parts.push((m.seaLanes ?? []).map((l) => `<path d="${l.path}" class="sea-lane"/>`).join(''));
   const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
   const text: string[] = [];
   text.push(`<text x="${ox}" y="${oy}" class="offshore-name">${esc(m.offshore.name)}</text>`);

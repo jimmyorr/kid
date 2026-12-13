@@ -146,6 +146,7 @@ button.ghost { background: transparent; }
 .offshore-name { font: italic 15px Georgia, serif; text-anchor: middle; fill: var(--muted); }
 .unrest-slot circle { fill: var(--panel); stroke: #999; stroke-dasharray: 3 2; }
 .unrest-slot text { font-size: 11px; text-anchor: middle; fill: var(--line); }
+.sea-lane { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 4 3; stroke-linecap: round; }
 .unrest-slot.on circle { fill: #2b2b2b; stroke: #000; stroke-dasharray: none; }
 .unrest-slot.on text { fill: #fff; font-weight: 700; }
 .rlabel { font: 600 11.5px ui-sans-serif, system-ui, sans-serif; fill: #1d1d1d; paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-width: 3px; pointer-events: none; }

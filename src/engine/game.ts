@@ -31,6 +31,8 @@ export function validateMap(map: MapDef): string[] {
     if (!ids.has(a) || !ids.has(b)) errors.push(`border ${a}-${b} names an unknown region`);
     if (a === b) errors.push(`region ${a} borders itself`);
   }
+  for (const { between: [a, b] } of map.seaLanes ?? [])
+    if (!map.borders.some(([x, y]) => (x === a && y === b) || (x === b && y === a))) errors.push(`sea lane ${a}-${b} is not a border`);
   const homes = new Set<string>();
   for (const f of map.factions) {
     if (!ids.has(f.home)) errors.push(`faction ${f.id} has unknown home ${f.home}`);

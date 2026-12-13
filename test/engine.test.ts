@@ -12,7 +12,7 @@ import {
   total,
   validateMap,
 } from '../src/engine/game';
-import type { GameState, Move } from '../src/engine/types';
+import type { GameState, MapDef, Move } from '../src/engine/types';
 import { MAPS } from '../src/maps';
 import { longIsland } from '../src/maps/longIsland';
 import { makeRng } from '../src/engine/rng';
@@ -31,6 +31,19 @@ function idx(id: string) {
 describe('maps', () => {
   it('every map is valid', () => {
     for (const m of MAPS) expect(validateMap(m)).toEqual([]);
+  });
+
+  // Every map lists its regions in the same board order as Long Island, so the
+  // borders and homes must match Long Island's position for position.
+  it('every map keeps the Long Island border layout and homes', () => {
+    const shape = (m: MapDef) => {
+      const at = (id: string) => m.regions.findIndex((r) => r.id === id);
+      return {
+        borders: m.borders.map(([a, b]) => [at(a), at(b)].sort().join('-')).sort(),
+        homes: m.factions.map((f) => at(f.home)),
+      };
+    };
+    for (const m of MAPS) expect(shape(m)).toEqual(shape(longIsland));
   });
 });
 
