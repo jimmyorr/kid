@@ -33,10 +33,19 @@ type Sel =
   | { kind: 'shift'; card: number; a: Pick | null }
   | { kind: 'scheme'; card: number; a: Pick | null; region: number | null; b: number[] };
 
+type Theme = 'system' | 'light' | 'dark';
+const THEMES: { id: Theme; label: string }[] = [
+  { id: 'system', label: 'System' },
+  { id: 'light', label: 'Light' },
+  { id: 'dark', label: 'Dark' },
+];
+
 interface Setup {
   mapId: string;
   /** Region fill palette. Older saves don't have one. */
   palette?: string;
+  /** Color theme. Missing means follow the system setting. */
+  theme?: Theme;
   name: string;
   bots: BotLevel[];
 }
@@ -50,8 +59,8 @@ interface UI {
   requestId: number;
   worker: Worker;
   history: GameState[];
-  /** Setup screen: the palette list is open. */
-  palOpen?: boolean;
+  /** The settings dialog is showing (setup screen or in a game). */
+  showSettings?: boolean;
   /** In a game: the "leave this game?" dialog is showing. */
   confirmLeave?: boolean;
   /** In a game: the rules are showing. */
@@ -101,6 +110,16 @@ function load(): { state: GameState | null; setup: Setup | null } {
   }
 }
 
+// ---------------------------------------------------------------- theme
+
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+/** Sets data-theme on <html> to the theme actually in effect (index.html does the same before first paint). */
+function applyTheme(theme: Theme | undefined) {
+  const dark = theme === 'dark' || (theme !== 'light' && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+
 // ---------------------------------------------------------------- app
 
 export function startApp(root: HTMLElement) {
@@ -122,6 +141,8 @@ export function startApp(root: HTMLElement) {
     ui.thinking = false;
     commit(ui, e.data.move);
   };
+  applyTheme(ui.setup.theme);
+  darkQuery.addEventListener('change', () => applyTheme(ui.setup.theme));
   root.addEventListener('click', (e) => onClick(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
@@ -448,16 +469,30 @@ function onClick(ui: UI, e: Event) {
   const s = ui.state;
   if (act === 'start') return newGame(ui);
   const v = t.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'pal-toggle') {
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as BotLevel;
     if (act === 'set-palette') ui.setup.palette = v;
-    ui.palOpen = act === 'pal-toggle' ? !ui.palOpen : false;
+    if (act === 'set-theme') {
+      ui.setup.theme = v as Theme;
+      applyTheme(ui.setup.theme);
+    }
     save(ui);
     render(ui);
     // Keep keyboard focus on the control that was just used.
-    const sel = act === 'pal-toggle' || act === 'set-palette' ? '[data-act="pal-toggle"]' : `[data-act="${act}"][data-n="${n}"][data-v="${CSS.escape(v)}"]`;
-    (ui.root.querySelector(sel) as HTMLElement | null)?.focus();
+    (ui.root.querySelector(`[data-act="${act}"][data-n="${n}"][data-v="${CSS.escape(v)}"]`) as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'settings') {
+    ui.showSettings = true;
+    render(ui);
+    (ui.root.querySelector('.settings-modal [role="radio"][aria-checked="true"]') as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'settings-close' || (act === 'backdrop' && e.target === t && ui.showSettings)) {
+    ui.showSettings = false;
+    render(ui);
+    (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
   }
   if (act === 'menu' && s && !s.end) {
@@ -538,10 +573,15 @@ function onClick(ui: UI, e: Event) {
 }
 
 function onKey(ui: UI, e: KeyboardEvent) {
-  if (e.key === 'Escape' && (ui.confirmLeave || ui.palOpen || ui.showRules)) {
+  if (e.key === 'Escape' && ui.showSettings) {
+    ui.showSettings = false;
+    render(ui);
+    (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
+    return;
+  }
+  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules)) {
     ui.confirmLeave = false;
     ui.showRules = false;
-    ui.palOpen = false;
     return render(ui);
   }
   const t = e.target as HTMLElement;
@@ -572,14 +612,15 @@ function render(ui: UI) {
   for (const [k, t] of ui.flash) if (now - t > FLASH_MS) ui.flash.delete(k);
   // Re-rendering replaces the DOM, so remember which control had focus and put it back.
   const prev = document.activeElement as HTMLElement | null;
-  const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, inMap: !!prev.closest('.map') } : null;
-  ui.root.innerHTML = ui.state ? renderGame(ui) : renderSetup(ui);
+  const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
+  ui.root.innerHTML = (ui.state ? renderGame(ui) : renderSetup(ui)) + (ui.showSettings ? renderSettings(ui) : '');
   const log = ui.root.querySelector('.log');
   if (log) log.scrollTop = log.scrollHeight;
   if (hadFocus && !ui.confirmLeave && !ui.showRules) {
     let q = `[data-act="${hadFocus.act}"]`;
     if (hadFocus.n !== undefined) q += `[data-n="${hadFocus.n}"]`;
     if (hadFocus.f !== undefined) q += `[data-f="${hadFocus.f}"]`;
+    if (hadFocus.v !== undefined) q += `[data-v="${CSS.escape(hadFocus.v)}"]`;
     const same = ui.root.querySelector<HTMLElement | SVGElement>(`${q}:not([disabled])`);
     const focusable = (el: Element | null) => !!el && (el instanceof HTMLButtonElement || el instanceof HTMLInputElement ? el.tabIndex !== -1 : el.getAttribute('tabindex') === '0');
     const fallback = hadFocus.inMap ? ui.root.querySelector<SVGElement>('.map [tabindex="0"]') : null;
@@ -591,24 +632,12 @@ function render(ui: UI) {
 function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
-  const palStrip = (p: Palette) => `<span class="pal-strip">${regionColors(map, p).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
   return `
   <main class="setup">
-    <h1>${esc(TERMS.title)}</h1>
+    <div class="setup-head"><h1>${esc(TERMS.title)}</h1>${settingsButton()}</div>
     <p class="lede">A game of shifting loyalties for one human and some bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id)}</div>
-    <div class="palettes ${ui.palOpen ? 'open' : ''}">
-      <button type="button" class="pal-toggle" data-act="pal-toggle" aria-expanded="${!!ui.palOpen}"><span class="chev" aria-hidden="true"></span>Map colors: ${esc(paletteById(st.palette).label)} ${palStrip(paletteById(st.palette))}</button>
-      ${
-        ui.palOpen
-          ? `<div class="seg pal-list" role="radiogroup" aria-label="Map colors">${PALETTES.map((p) => {
-              const on = p.id === paletteById(st.palette).id;
-              return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${palStrip(p)}</button>`;
-            }).join('')}</div>`
-          : ''
-      }
-    </div>
     <fieldset><legend>Opponents</legend>
       ${st.bots.map((b, i) => `<div class="field"><span>Bot ${i + 1}</span>${seg(`Bot ${i + 1} level`, 'set-bot', i, BOT_LEVELS, b)}</div>`).join('')}
       <div class="row">
@@ -621,11 +650,30 @@ function renderSetup(ui: UI): string {
   </main>`;
 }
 
+const GEAR = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6a8 8 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.7a8 8 0 0 1 0 2.2l2 1.7-1.7 2.9-2.5-.9a8 8 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a8 8 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.7a8 8 0 0 1 0-2.2l-2-1.7 1.7-2.9 2.5.9a8 8 0 0 1 1.9-1.1zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg>`;
+
+const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="Settings" aria-label="Settings">${GEAR}</button>`;
+
+/** Settings dialog: theme and map colors. Reachable from the setup screen and during a game. */
+function renderSettings(ui: UI): string {
+  const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
+  const current = paletteById(ui.setup.palette).id;
+  const strip = (p: Palette) => `<span class="pal-strip">${regionColors(map, p).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
+  return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-t">
+    <div class="rules-head"><h2 id="settings-t">Settings</h2><button data-act="settings-close" class="ghost" aria-label="Close settings">✕</button></div>
+    <div class="field"><span>Theme</span>${seg('Theme', 'set-theme', 0, THEMES, ui.setup.theme ?? 'system')}</div>
+    <div class="field"><span>Map colors</span><div class="seg pal-list" role="radiogroup" aria-label="Map colors">${PALETTES.map((p) => {
+      const on = p.id === current;
+      return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
+    }).join('')}</div></div>
+  </div></div>`;
+}
+
 function rulesHtml(map: MapDef): string {
   const f = map.factions;
   return `
   <p>${map.regions.length} regions are decided one at a time, in the order shown on the order bar. Three factions compete: ${f
-    .map((x) => `<b style="color:${x.id === 'yellow' ? '#9a7a00' : x.color}">${esc(x.name)}</b> (home: ${esc(map.regions.find((r) => r.id === x.home)!.name)})`)
+    .map((x) => `<b class="fname fname-${x.id}">${esc(x.name)}</b> (home: ${esc(map.regions.find((r) => r.id === x.home)!.name)})`)
     .join(', ')}.</p>
   <p>On your turn, either <b>play a card</b> and then take any ${TERMS.follower} from the board into your ${TERMS.court}, or <b>pass</b>. Everyone has the same 8 cards and each card is used once.</p>
   <p>When every player passes in a row, the next region in the order is decided: the faction with the most ${TERMS.followers} there takes ${TERMS.control}. A tie (or an empty region) adds an <b>${TERMS.unrest}</b> marker instead. Either way the region's ${TERMS.followers} go back to the supply and the region is closed.</p>
@@ -737,6 +785,7 @@ function renderGame(ui: UI): string {
         <button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action">↶ Undo</button>
         <button data-act="rules" class="ghost">Help</button>
         <button data-act="menu" class="ghost">New game</button>
+        ${settingsButton()}
       </div>
     </header>
     ${renderOrder(ui, cl)}
@@ -812,7 +861,7 @@ function leadStripe(s: GameState, leads: Lead[]): string {
   return `<span class="lead-stripe" aria-hidden="true">${leads
     .map(({ faction, tied }) => {
       const c = s.map.factions[faction].color;
-      return `<i style="background:${tied ? `repeating-linear-gradient(${c} 0 7px, #fff 7px 11px)` : c}"></i>`;
+      return `<i style="background:${tied ? `repeating-linear-gradient(${c} 0 7px, var(--panel) 7px 11px)` : c}"></i>`;
     })
     .join('')}</span>`;
 }
@@ -889,7 +938,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   const parts: string[] = [];
   // Turned, the top end needs headroom for the first region's name.
   const box = rot ? [0, -22, vh, vw + 22] : [vx, vy, vw, vh];
-  parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}"/>`);
+  parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}" class="water"/>`);
   if (rot) parts.push(`<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
   const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
