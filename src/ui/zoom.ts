@@ -1,7 +1,7 @@
 // Pinch-to-zoom for the board. Zoom works by narrowing the SVG's viewBox, so the
 // board stays sharp. Two fingers pinch (or a trackpad pinch, which arrives as
 // ctrl+wheel); while zoomed, one finger or the mouse drags to pan, and a double
-// tap or double click goes back to the whole board. The zoom survives re-renders
+// tap or double click goes back to the whole board. A flick keeps gliding. The zoom survives re-renders
 // and resets when the map or its orientation changes.
 
 type Box = [number, number, number, number];
@@ -73,16 +73,45 @@ function panBy(svg: SVGSVGElement, dxScreen: number, dyScreen: number) {
   apply(svg);
 }
 
+let glide = 0; // requestAnimationFrame id of a running glide
+
+function stopGlide() {
+  if (glide) cancelAnimationFrame(glide);
+  glide = 0;
+}
+
+/** After a flick, keep panning and slow down, like a map app. vx, vy in px per ms. */
+function startGlide(root: HTMLElement, vx: number, vy: number) {
+  stopGlide();
+  if (Math.hypot(vx, vy) < 0.15) return;
+  let last = performance.now();
+  const step = (now: number) => {
+    const dt = Math.min(now - last, 32);
+    last = now;
+    const svg = svgOf(root);
+    if (!svg || !view) return void (glide = 0);
+    panBy(svg, vx * dt, vy * dt);
+    const decay = Math.pow(0.995, dt); // about a third of a second to slow right down
+    vx *= decay;
+    vy *= decay;
+    glide = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+  };
+  glide = requestAnimationFrame(step);
+}
+
 export function initZoom(root: HTMLElement) {
   const pts = new Map<number, { x: number; y: number }>();
   let moved = 0;
   let lastTap = 0;
+  // Recent single-finger moves, to measure how fast the board was flicked.
+  let trail: { t: number; x: number; y: number }[] = [];
 
   root.addEventListener(
     'wheel',
     (e) => {
       const svg = (e.target as Element).closest?.('svg.map') as SVGSVGElement | null;
       if (!svg || !base) return;
+      stopGlide();
       if (e.ctrlKey) {
         e.preventDefault();
         // Trackpad pinches send small deltas; a mouse wheel notch is ~100, so cap it.
@@ -114,8 +143,10 @@ export function initZoom(root: HTMLElement) {
   root.addEventListener('pointerdown', (e) => {
     const svg = (e.target as Element).closest?.('svg.map') as SVGSVGElement | null;
     if (!svg) return;
+    stopGlide();
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 1) moved = 0;
+    trail = [];
   });
 
   root.addEventListener('pointermove', (e) => {
@@ -138,10 +169,20 @@ export function initZoom(root: HTMLElement) {
     if (!view) return;
     moved += Math.abs(dx) + Math.abs(dy);
     if (moved > 6) panBy(svg, dx, dy);
+    const now = performance.now();
+    trail.push({ t: now, x: e.clientX, y: e.clientY });
+    trail = trail.filter((q) => now - q.t < 100);
   });
 
   const end = (e: PointerEvent) => {
+    const wasPan = pts.size === 1 && moved > 6;
     if (!pts.delete(e.pointerId)) return;
+    if (wasPan && e.type === 'pointerup' && trail.length > 1 && performance.now() - trail[trail.length - 1].t < 60) {
+      const a = trail[0], b = trail[trail.length - 1];
+      const dt = Math.max(b.t - a.t, 1);
+      startGlide(root, (b.x - a.x) / dt, (b.y - a.y) / dt);
+    }
+    if (pts.size === 1) trail = []; // lifting one finger of a pinch is not a flick
     if (moved > 6) {
       suppressClick = true;
       setTimeout(() => (suppressClick = false), 0);
@@ -172,6 +213,7 @@ export function initZoom(root: HTMLElement) {
 }
 
 function reset(root: HTMLElement) {
+  stopGlide();
   view = null;
   const svg = svgOf(root);
   if (svg) apply(svg);
