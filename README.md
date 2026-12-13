@@ -41,7 +41,7 @@ The factions (Red, Blue and Yellow) are the same on every map and live in
 `factionsWithHomes([redHome, blueHome, yellowHome])`.
 
 Region colors come from the palette picked on the setup screen (`src/maps/palettes.ts`:
-Pastel, Vintage, Accessible and Vaporwave, from
+Bold (the default, lightened), Pastel, Vintage and Accessible, from
 [jimmyorr/counters](https://github.com/jimmyorr/counters)). Each home always takes the
 palette's color in its faction's family, and a map's `otherRegions` lists its other
 five regions in the order they take the remaining colors (roughly green, purple,

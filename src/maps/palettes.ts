@@ -1,6 +1,6 @@
 import type { MapDef } from '../engine/types';
 
-// Region fill palettes, borrowed from the light palettes in jimmyorr/counters.
+// Region fill palettes, borrowed from jimmyorr/counters.
 // Each faction's home region always takes the palette's color in that faction's
 // family (red, blue, yellow). The other five colors go to a map's other regions
 // in the order the map lists them in `otherRegions`.
@@ -14,6 +14,15 @@ export interface Palette {
 }
 
 export const PALETTES: Palette[] = [
+  {
+    // counters' Bold, mixed halfway toward white so pieces and labels read on it.
+    // Its amber comes out tan at that strength, so the yellow home is a golden
+    // yellow in the same spirit instead.
+    id: 'bold',
+    label: 'Bold',
+    homes: { red: '#e39a88', blue: '#85aaee', yellow: '#e9c46a' }, // red-orange, royal blue, gold
+    others: ['#adc089', '#d58ce7', '#e48cbb', '#8ac0c3', '#bf9bfc'], // grass green, purple, magenta, teal, violet
+  },
   {
     id: 'pastel',
     label: 'Pastel',
@@ -32,17 +41,12 @@ export const PALETTES: Palette[] = [
     homes: { red: '#f6a696', blue: '#85e1f8', yellow: '#d4db4c' }, // salmon, sky, citron
     others: ['#bcfbbb', '#9b72ef', '#c37d31', '#94b4f4', '#349984'], // mint, violet, caramel, periwinkle, teal
   },
-  {
-    id: 'vaporwave',
-    label: 'Vaporwave',
-    homes: { red: '#fd7f82', blue: '#01cdfe', yellow: '#fffb96' }, // coral, cyan, lemon
-    others: ['#05ffa1', '#b967ff', '#fda573', '#ff71ce', '#8c9cfb'], // mint, purple, sunset orange, hot pink, periwinkle
-  },
 ];
 
-export const DEFAULT_PALETTE = 'pastel';
+export const DEFAULT_PALETTE = 'bold';
 
-export const paletteById = (id: string | undefined): Palette => PALETTES.find((p) => p.id === id) ?? PALETTES[0];
+export const paletteById = (id: string | undefined): Palette =>
+  PALETTES.find((p) => p.id === id) ?? PALETTES.find((p) => p.id === DEFAULT_PALETTE)!;
 
 /** Fill color for every region of `map`, by region index. */
 export function regionColors(map: MapDef, palette: Palette): string[] {
