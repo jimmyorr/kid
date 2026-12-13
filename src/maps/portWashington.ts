@@ -10,6 +10,7 @@ import { factionsWithHomes } from './factions';
 export const portWashington: MapDef = {
   id: 'port-washington',
   name: 'Port Washington',
+  shortName: 'PW',
   viewBox: '0 0 640 500',
   water: '#e3faff',
   portraitTurn: 'none',

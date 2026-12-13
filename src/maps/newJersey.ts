@@ -9,6 +9,7 @@ import { factionsWithHomes } from './factions';
 export const newJersey: MapDef = {
   id: 'new-jersey',
   name: 'New Jersey',
+  shortName: 'NJ',
   viewBox: '0 0 580 560',
   water: '#e3faff',
   portraitTurn: 'none',

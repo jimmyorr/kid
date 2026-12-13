@@ -165,6 +165,7 @@ button.ghost { background: transparent; }
 .game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px; padding: 10px; height: 100vh; }
 .game header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
 .game header h1 { font-size: 22px; }
+.title-short { display: none; }
 .hdr-actions { display: flex; gap: 8px; }
 .hdr-actions button { display: inline-flex; align-items: center; gap: 6px; }
 .hdr-actions .ico { width: 16px; height: 16px; }
@@ -395,6 +396,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .game { padding: 8px; gap: 8px; }
   .game header { flex-wrap: wrap; gap: 6px; }
   .game header h1 { font-size: 19px; }
+  .title-full { display: none; }
+  .title-short { display: inline; }
   .hdr-actions { gap: 4px; }
   .hdr-actions button { padding: 6px 9px; min-height: 36px; }
   /* Order bar: one row that scrolls sideways. */
@@ -428,6 +431,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .status { flex-direction: row; }
   .map { height: 100%; }
   .game header h1 { font-size: 17px; }
+  .title-full { display: none; }
+  .title-short { display: inline; }
   .order { display: flex; overflow-x: auto; }
   .order .slot { flex: 0 0 96px; font-size: 11px; padding: 2px 4px; }
   .hand h2 { display: none; }

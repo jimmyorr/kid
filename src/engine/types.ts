@@ -27,6 +27,8 @@ export interface FactionDef {
 export interface MapDef {
   id: string;
   name: string;
+  /** Short abbreviation used in compact headers (e.g. 'LI', 'PW', 'NYC', 'UK'). Falls back to `name`. */
+  shortName?: string;
   regions: RegionDef[];
   /** Undirected borders. */
   borders: [RegionId, RegionId][];

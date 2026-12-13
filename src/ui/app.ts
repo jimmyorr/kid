@@ -1428,11 +1428,13 @@ function renderGame(ui: UI): string {
     : ui.dailyDate
       ? `<span class="daily-badge" title="Daily Challenge ${esc(ui.dailyDate)}">Daily</span>`
       : '';
+  const fullTitle = TERMS.title(s.map.name);
+  const shortTitle = TERMS.title(s.map.shortName ?? s.map.name);
   const handTitle = !me ? 'Spectating' : passPlay && me.name !== 'You' ? `${me.name}'s cards` : 'Your cards';
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
-      <div class="hdr-title"><h1>${esc(TERMS.title(s.map.name))}</h1>${mpBadge}</div>
+      <div class="hdr-title"><h1 title="${esc(fullTitle)}" aria-label="${esc(fullTitle)}"><span class="title-full">${esc(fullTitle)}</span><span class="title-short" aria-hidden="true">${esc(shortTitle)}</span></h1>${mpBadge}</div>
       <div class="hdr-actions">
         ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>`}
         <button data-act="rules" class="ghost" title="How to play" aria-label="Help">${ICONS.help}<span class="lbl">Help</span></button>

@@ -13,6 +13,7 @@ import { factionsWithHomes } from './factions';
 export const manhattan: MapDef = {
   id: 'manhattan',
   name: 'Manhattan',
+  shortName: 'NYC',
   viewBox: '0 0 940 359',
   water: '#e3faff',
   // On an upright phone, turn so north is on top.

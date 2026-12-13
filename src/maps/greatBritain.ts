@@ -10,6 +10,7 @@ import { factionsWithHomes } from './factions';
 export const greatBritain: MapDef = {
   id: 'great-britain',
   name: 'Great Britain',
+  shortName: 'UK',
   viewBox: '0 0 940 440',
   water: '#e3faff',
   portraitTurn: 'ccw',
