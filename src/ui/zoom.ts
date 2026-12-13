@@ -39,7 +39,7 @@ function apply(svg: SVGSVGElement) {
 export function applyZoom(root: HTMLElement) {
   const svg = svgOf(root);
   if (!svg) return;
-  const key = svg.getAttribute('aria-label') + '|' + svg.classList.contains('rot');
+  const key = svg.getAttribute('aria-label') + '|' + svg.classList.contains('rot') + '|' + svg.classList.contains('schem');
   const b = svg.getAttribute('viewBox')!.split(/[\s,]+/).map(Number) as Box;
   if (key !== baseKey) view = null;
   base = b;

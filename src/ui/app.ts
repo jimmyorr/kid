@@ -18,6 +18,7 @@ import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/ty
 import { BOT_LEVELS } from '../bots/bots';
 import { MAPS } from '../maps';
 import { applyZoom, initZoom } from './zoom';
+import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schematic';
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
@@ -49,6 +50,8 @@ interface Setup {
   theme?: Theme;
   /** Show the standings panel and forecast badges. Off unless turned on. */
   hints?: boolean;
+  /** Draw the board as a schematic (equal tiles and links) instead of the real map. */
+  schematic?: boolean;
   name: string;
   bots: BotLevel[];
 }
@@ -477,11 +480,12 @@ function onClick(ui: UI, e: Event) {
   const s = ui.state;
   if (act === 'start') return newGame(ui);
   const v = t.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints') {
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as BotLevel;
     if (act === 'set-palette') ui.setup.palette = v;
     if (act === 'set-hints') ui.setup.hints = v === 'on';
+    if (act === 'set-schematic') ui.setup.schematic = v === 'on';
     if (act === 'set-theme') {
       ui.setup.theme = v as Theme;
       applyTheme(ui.setup.theme);
@@ -687,6 +691,7 @@ function renderSettings(ui: UI): string {
     <div class="rules-head"><h2 id="settings-t">Settings</h2><button data-act="settings-close" class="ghost" aria-label="Close settings">✕</button></div>
     <div class="field"><span>Theme</span>${seg('Theme', 'set-theme', 0, THEMES, ui.setup.theme ?? 'system')}</div>
     <div class="field" title="Show who leads each upcoming region and who would win if the game ended now"><span>Hints</span>${seg('Hints', 'set-hints', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.hints ? 'on' : 'off')}</div>
+    <div class="field" title="Draw every region as an equal tile, with lines for borders"><span>Schematic</span>${seg('Schematic', 'set-schematic', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.schematic ? 'on' : 'off')}</div>
     <div class="field"><span>Map colors</span><div class="seg pal-list" role="radiogroup" aria-label="Map colors">${PALETTES.map((p) => {
       const on = p.id === current;
       return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
@@ -1164,7 +1169,6 @@ function renderMap(ui: UI, cl: Clickables): string {
   const R = rot ? rs.R : CHIP_R;
   const GAP = rot ? rs.GAP : CHIP_GAP;
   const K = rot ? rs.K : 1;
-  const fs = (px: number) => (rot ? ` style="font-size:${(px * K).toFixed(1)}px"` : '');
   const sel = ui.sel;
   const picked = new Set<string>();
   if (sel?.kind === 'shift' && sel.a) picked.add(chipKey(sel.a));
@@ -1172,6 +1176,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   const next = s.end ? -1 : nextSlot(s);
   const nextRegion = next >= 0 ? s.order[next].region : -1;
   const fills = regionColors(m, paletteById(ui.setup.palette));
+  if (ui.setup.schematic) return renderSchematic(ui, cl, rot, P, picked, nextRegion, fills);
   const parts: string[] = [];
   // Turned, the board is cropped to the regions (the empty water and mainland beside them go), with headroom at the
   // top for the first region's name. The offshore name and unrest spaces move off the board (see renderTrack).
@@ -1210,7 +1215,6 @@ function renderMap(ui: UI, cl: Clickables): string {
   const pieces = rot ? layoutPieces(s, P, R) : null;
   const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
   m.regions.forEach((r, i) => {
-    const st = s.regions[i];
     const [x, y] = P(r.label.x, r.label.y);
 
     // Name and pieces sit in one group that shrinks back toward the region's anchor when zoomed.
@@ -1223,38 +1227,125 @@ function renderMap(ui: UI, cl: Clickables): string {
       const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
       parts.push(`<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)}</text></g>`);
     }
-    const mf = flashAttrs(ui, `m:${i}`);
-    const mStyle = mf.style ? ` style="${mf.style}"` : '';
-    if (st.marker === 'unrest') {
-      parts.push(`<g class="marker unrest ${mf.cls}"${mStyle}><circle cx="${x}" cy="${y}" r="${15 * K}"/><text x="${x}" y="${y + 5 * K}"${fs(15)}>✕</text></g>`);
-    } else if (st.marker !== null) {
-      const fd = m.factions[st.marker];
-      parts.push(
-        `<g class="marker ${mf.cls}"${mStyle}><path d="M${x - 12 * K},${y - 14 * K} h${24 * K} v${22 * K} l${-12 * K},${8 * K} l${-12 * K},${-8 * K} z" fill="${fd.color}" stroke="#222" stroke-width="1.5"/><title>${esc(fd.name)} ${TERMS.control}</title></g>`,
-      );
-    } else {
-      const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
-      present.forEach((f, k) => {
-        const n = st.followers[f];
-        const off = (k - (present.length - 1) / 2) * GAP;
-        // Turned: offsets from the region's anchor to where layoutPieces put this piece.
-        const [dx, dy]: [number, number] = pieces ? [pieces[i].c[0] - x + pieces[i].offs[k][0], pieces[i].c[1] - y + pieces[i].offs[k][1]] : [off, 0];
-        const fd = m.factions[f];
-        const key = `${i}:${f}`;
-        const fa = flashAttrs(ui, `c:${i}:${f}`);
-        const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', fa.cls].join(' ');
-        const desc = `${n} ${fd.name} in ${r.name}`;
-        const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
-        const ping = fa.cls ? `<circle class="ping" cx="${x + dx}" cy="${y + dy}" r="${R}"/>` : '';
-        parts.push(
-          `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5 * K}" fill="${fd.ink}"${fs(15)}>${n}</text><title>${esc(desc)}</title></g>`,
-        );
-      });
-    }
+    const offs = (present: number[]) =>
+      present.map((_, k): [number, number] => (pieces ? [pieces[i].c[0] - x + pieces[i].offs[k][0], pieces[i].c[1] - y + pieces[i].offs[k][1]] : [(k - (present.length - 1) / 2) * GAP, 0]));
+    parts.push(regionPieces(ui, cl, i, x, y, offs, R, K, picked, rot));
     parts.push('</g>');
   });
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
   return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+}
+
+/**
+ * The schematic board: each region an equal tile, borders as links between tiles (see schematic.ts). Upright
+ * phones get a tall grid instead of a turned one, and the invader stays off the board, as on the real map.
+ */
+function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y: number) => [number, number], picked: Set<string>, nextRegion: number, fills: string[]): string {
+  const s = ui.state!;
+  const m = s.map;
+  const sc = layoutSchematic(m, rot, (i) => P(m.regions[i].label.x, m.regions[i].label.y));
+  const { box, tiles } = sc;
+  const R = rot ? 10.5 : CHIP_R;
+  const LF0 = rot ? 10 : 12.5;
+  const mid = (t: Tile): [number, number] => [t.x + t.w / 2, t.y + t.h / 2];
+  const parts: string[] = [];
+  parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" class="schem-bg"/>`);
+  parts.push(
+    SCHEMATIC_BORDERS.map(([a, b]) => {
+      const [x1, y1] = mid(tiles[a]), [x2, y2] = mid(tiles[b]);
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="link"/>`;
+    }).join(''),
+  );
+  if (sc.offshore) {
+    const o = sc.offshore;
+    const [ox, oy] = mid(o);
+    parts.push(`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="10" class="offshore tile-off"/>`);
+    parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px"><text x="${ox}" y="${oy - 8}" class="offshore-name">${esc(m.offshore.name)}</text>`);
+    for (let k = 0; k < UNREST_LIMIT; k++) {
+      const x = ox + (k - (UNREST_LIMIT - 1) / 2) * 30;
+      const y = oy + 16;
+      const fa = flashAttrs(ui, `u:${k}`);
+      const ping = fa.cls ? `<circle class="ping" cx="${x}" cy="${y}" r="10"/>` : '';
+      parts.push(`<g class="unrest-slot ${k < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>${ping}<circle cx="${x}" cy="${y}" r="10"/><text x="${x}" y="${y + 4}">✕</text></g>`);
+    }
+    parts.push('</g>');
+  }
+  const regionOrder = m.regions.map((_, i) => i).sort((a, b) => Number(cl.regions.has(a)) - Number(cl.regions.has(b)));
+  const rect = (t: Tile) => `<rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="10"`;
+  for (const i of regionOrder) {
+    const r = m.regions[i];
+    const st = s.regions[i];
+    const pickable = cl.regions.has(i);
+    const fa = flashAttrs(ui, `r:${i}`);
+    const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : '', fa.cls].join(' ');
+    const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
+    parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${rect(tiles[i])} fill="${fills[i]}"/></g>`);
+  }
+  if (nextRegion >= 0) parts.push(`<g class="next-outline" aria-hidden="true">${rect(tiles[nextRegion])}/></g>`);
+  m.regions.forEach((r, i) => {
+    const t = tiles[i];
+    // The name along the top of the tile (two lines if it's long on a phone), the pieces centered below it.
+    const lines = wrapName(r.name, rot ? 11 : 20);
+    // A long single word shrinks to fit the tile.
+    const LF = Math.min(LF0, (t.w - 8) / (0.6 * Math.max(...lines.map((l) => l.length))));
+    const nameH = lines.length * LF * 1.1;
+    const x = t.x + t.w / 2;
+    const top = t.y + 5;
+    const y = top + nameH + (t.h - 5 - nameH) / 2;
+    parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
+    parts.push(
+      `<text class="tlabel" x="${x}" y="${top + LF}" style="font-size:${LF.toFixed(1)}px">${lines.map((l, k) => `<tspan x="${x}" dy="${k ? LF * 1.1 : 0}">${esc(l)}</tspan>`).join('')}</text>`,
+    );
+    const h = 1.05 * R;
+    const offs = (present: number[]): [number, number][] => {
+      const n = present.length;
+      if (!rot) return present.map((_, k) => [(k - (n - 1) / 2) * CHIP_GAP, 0]);
+      // Phones: two side by side, three in a triangle.
+      return n <= 1 ? [[0, 0]] : n === 2 ? [[-h, 0], [h, 0]] : [[-h, -0.92 * R], [h, -0.92 * R], [0, 0.92 * R]];
+    };
+    parts.push(regionPieces(ui, cl, i, x, y, offs, R, rot ? R / 13 : 1, picked, rot));
+    parts.push('</g>');
+  });
+  const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
+  return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map schem ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+}
+
+/** A region's control marker, or its pieces at `offs(present factions)` from (x, y). */
+function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, offs: (present: number[]) => [number, number][], R: number, K: number, picked: Set<string>, sized: boolean): string {
+  const s = ui.state!;
+  const m = s.map;
+  const r = m.regions[i];
+  const st = s.regions[i];
+  const fs = (px: number) => (sized ? ` style="font-size:${(px * K).toFixed(1)}px"` : '');
+  const parts: string[] = [];
+  const mf = flashAttrs(ui, `m:${i}`);
+  const mStyle = mf.style ? ` style="${mf.style}"` : '';
+  if (st.marker === 'unrest') {
+    parts.push(`<g class="marker unrest ${mf.cls}"${mStyle}><circle cx="${x}" cy="${y}" r="${15 * K}"/><text x="${x}" y="${y + 5 * K}"${fs(15)}>✕</text></g>`);
+  } else if (st.marker !== null) {
+    const fd = m.factions[st.marker];
+    parts.push(
+      `<g class="marker ${mf.cls}"${mStyle}><path d="M${x - 12 * K},${y - 14 * K} h${24 * K} v${22 * K} l${-12 * K},${8 * K} l${-12 * K},${-8 * K} z" fill="${fd.color}" stroke="#222" stroke-width="1.5"/><title>${esc(fd.name)} ${TERMS.control}</title></g>`,
+    );
+  } else {
+    const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
+    const at = offs(present);
+    present.forEach((f, k) => {
+      const n = st.followers[f];
+      const [dx, dy] = at[k];
+      const fd = m.factions[f];
+      const key = `${i}:${f}`;
+      const fa = flashAttrs(ui, `c:${i}:${f}`);
+      const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', fa.cls].join(' ');
+      const desc = `${n} ${fd.name} in ${r.name}`;
+      const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
+      const ping = fa.cls ? `<circle class="ping" cx="${x + dx}" cy="${y + dy}" r="${R}"/>` : '';
+      parts.push(
+        `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5 * K}" fill="${fd.ink}"${fs(15)}>${n}</text><title>${esc(desc)}</title></g>`,
+      );
+    });
+  }
+  return parts.join('');
 }
 
 /**
