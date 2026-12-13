@@ -12,6 +12,7 @@ import {
 import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
 import { BOT_LEVELS } from '../bots/bots';
 import { MAPS } from '../maps';
+import { PALETTES, paletteById, regionColors } from '../maps/palettes';
 import { TERMS } from '../terms';
 
 const HUMAN = 0;
@@ -28,6 +29,8 @@ type Sel =
 
 interface Setup {
   mapId: string;
+  /** Region fill palette. Older saves don't have one. */
+  palette?: string;
   name: string;
   bots: BotLevel[];
 }
@@ -390,6 +393,11 @@ function onChange(ui: UI, e: Event) {
   const t = e.target as HTMLInputElement | HTMLSelectElement;
   if (t.name === 'name') ui.setup.name = t.value;
   if (t.name === 'map') ui.setup.mapId = t.value;
+  if (t.name === 'palette') {
+    ui.setup.palette = t.value;
+    save(ui);
+    return render(ui);
+  }
   if (t.name.startsWith('bot')) ui.setup.bots[Number(t.name.slice(3))] = t.value as BotLevel;
   save(ui);
 }
@@ -410,6 +418,12 @@ function renderSetup(ui: UI): string {
     <p class="lede">A game of shifting loyalties for one human and some bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
     <label>Map <select name="map">${MAPS.map((m) => `<option value="${m.id}" ${m.id === st.mapId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <fieldset class="palettes"><legend>Map colors</legend>
+      ${PALETTES.map((p) => {
+        const sw = regionColors(MAPS.find((m) => m.id === st.mapId) ?? MAPS[0], p);
+        return `<label class="palette-opt"><input type="radio" name="palette" value="${p.id}" ${p.id === paletteById(st.palette).id ? 'checked' : ''}> <span class="pal-name">${esc(p.label)}</span> <span class="pal-strip">${sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span></label>`;
+      }).join('')}
+    </fieldset>
     <fieldset><legend>Opponents</legend>
       ${st.bots
         .map(
@@ -521,13 +535,14 @@ function renderOrder(ui: UI, cl: Clickables): string {
   const s = ui.state!;
   const next = nextSlot(s);
   const sel = ui.sel?.kind === 'bargain' ? ui.sel.slots : [];
+  const fills = regionColors(s.map, paletteById(ui.setup.palette));
   return `<nav class="order">${s.order
     .map((o, i) => {
       const r = s.map.regions[o.region];
       const mk = s.regions[o.region].marker;
       const result = o.resolved ? (mk === 'unrest' ? `<span class="unrest-mark" title="${TERMS.unrest}">✕</span>` : factionDot(s, mk as number, undefined, 'small')) : '';
       return `<button class="slot ${o.resolved ? 'done' : ''} ${i === next ? 'next' : ''} ${cl.slots.has(i) ? 'clickable' : ''} ${sel.includes(i) ? 'picked' : ''}" data-act="slot" data-n="${i}">
-        <span class="num">${i + 1}</span><span class="swatch" style="background:${r.color}"></span><span class="rname">${esc(r.name)}</span>
+        <span class="num">${i + 1}</span><span class="swatch" style="background:${fills[o.region]}"></span><span class="rname">${esc(r.name)}</span>
         ${o.sealed && !o.resolved ? `<span class="seal" title="${TERMS.seal}ed">🔒</span>` : ''}${result}</button>`;
     })
     .join('')}</nav>`;
@@ -545,6 +560,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   if (sel?.kind === 'scheme' && sel.a) picked.add(chipKey(sel.a));
   const next = nextSlot(s);
   const nextRegion = next >= 0 ? s.order[next].region : -1;
+  const fills = regionColors(m, paletteById(ui.setup.palette));
   const parts: string[] = [];
   parts.push(`<rect width="100%" height="100%" fill="${m.water}"/>`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
@@ -559,7 +575,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   m.regions.forEach((r, i) => {
     const st = s.regions[i];
     const cls = ['region', cl.regions.has(i) ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : ''].join(' ');
-    parts.push(`<g class="${cls}" data-act="region" data-n="${i}">${r.shape.map((p) => `<polygon points="${p}" fill="${r.color}"/>`).join('')}</g>`);
+    parts.push(`<g class="${cls}" data-act="region" data-n="${i}">${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}</g>`);
   });
   m.regions.forEach((r, i) => {
     const st = s.regions[i];

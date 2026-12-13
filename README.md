@@ -28,7 +28,7 @@ Levels are `easy`, `normal`, `hard`, plus `random` and `passive` for testing.
 | Path | What it is |
 |---|---|
 | `src/engine/` | Rules engine. Pure functions over a `GameState`, with no DOM. `legalMoves` and `applyMove` are the whole API. |
-| `src/maps/` | Map data. Each map lists its regions (name, color, SVG shape), borders, a home region for each faction, and the off-board space where unrest piles up. |
+| `src/maps/` | Map data. Each map lists its regions (name, SVG shape), borders, a home region for each faction, and the off-board space where unrest piles up. |
 | `src/terms.ts` | All player-facing vocabulary (card names, piece names, title) in one place. |
 | `src/bots/` | Bots. Easy and Normal are one-step greedy players over a board evaluation. Hard is a Monte Carlo tree search. Bots run in a Web Worker. |
 | `src/ui/` | Plain TypeScript and SVG front end. No framework. |
@@ -39,6 +39,13 @@ Write a `MapDef` in `src/maps/<name>.ts` and add it to `MAPS` in `src/maps/index
 The factions (Red, Blue and Yellow) are the same on every map and live in
 `src/maps/factions.ts`: a map only picks their homes, with
 `factionsWithHomes([redHome, blueHome, yellowHome])`.
+
+Region colors come from the palette picked on the setup screen (`src/maps/palettes.ts`:
+Pastel, Vintage, Accessible and Vaporwave, from
+[jimmyorr/counters](https://github.com/jimmyorr/counters)). Each home always takes the
+palette's color in its faction's family, and a map's `otherRegions` lists its other
+five regions in the order they take the remaining colors (roughly green, purple,
+warm, then two more), so pick that order to keep look-alike colors apart.
 `validateMap` (run by the tests) checks that borders name real regions, that the map
 is connected, and that each of the three factions has its own home region.
 

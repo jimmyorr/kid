@@ -37,6 +37,10 @@ export function validateMap(map: MapDef): string[] {
     if (homes.has(f.home)) errors.push(`two factions share home ${f.home}`);
     homes.add(f.home);
   }
+  const others = map.regions.filter((r) => !homes.has(r.id)).map((r) => r.id);
+  if (others.length > 5) errors.push('palettes color at most 5 non-home regions');
+  if (map.otherRegions.length !== others.length || new Set(map.otherRegions).size !== others.length || others.some((id) => !map.otherRegions.includes(id)))
+    errors.push('otherRegions must list every non-home region exactly once');
   // Connectivity check.
   if (map.regions.length) {
     const adj = buildAdjacency(map);

@@ -7,8 +7,6 @@ export type FactionId = string;
 export interface RegionDef {
   id: RegionId;
   name: string;
-  /** Fill color for the schematic map. */
-  color: string;
   /** One or more SVG polygons (points strings) in the map's viewBox. */
   shape: string[];
   /** Where to draw the follower counters (centre of a row of three). */
@@ -34,6 +32,8 @@ export interface MapDef {
   borders: [RegionId, RegionId][];
   /** Exactly three factions. */
   factions: FactionDef[];
+  /** The five non-home regions, in the order they take a palette's `others` colors. */
+  otherRegions: RegionId[];
   /** The off-board place where unrest gathers (name only). */
   offshore: { name: string; shape: string[]; label: { x: number; y: number } };
   viewBox: string;

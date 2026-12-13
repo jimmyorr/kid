@@ -17,7 +17,6 @@ export const longIsland: MapDef = {
     {
       id: 'gravesend',
       name: 'Gravesend',
-      color: '#7e9caf',
       label: { x: 140, y: 354 },
       nameAt: { x: 140, y: 334, anchor: 'middle' },
       shape: [
@@ -27,7 +26,6 @@ export const longIsland: MapDef = {
     {
       id: 'rockaway',
       name: 'Rockaway',
-      color: '#c3945f',
       label: { x: 216, y: 302 },
       nameAt: { x: 214, y: 284, anchor: 'middle' },
       shape: [
@@ -37,7 +35,6 @@ export const longIsland: MapDef = {
     {
       id: 'south-shore',
       name: 'South Shore',
-      color: '#deae3b',
       label: { x: 345, y: 332 },
       nameAt: { x: 345, y: 312, anchor: 'middle' },
       shape: [
@@ -48,7 +45,6 @@ export const longIsland: MapDef = {
     {
       id: 'gold-coast',
       name: 'Gold Coast',
-      color: '#ffd424',
       label: { x: 345, y: 258 },
       nameAt: { x: 345, y: 238, anchor: 'middle' },
       shape: [
@@ -59,7 +55,6 @@ export const longIsland: MapDef = {
     {
       id: 'westhampton',
       name: 'Westhampton',
-      color: '#00b3e0',
       label: { x: 600, y: 270 },
       nameAt: { x: 466, y: 280, anchor: 'start' },
       shape: [
@@ -69,7 +64,6 @@ export const longIsland: MapDef = {
     {
       id: 'pine-barrens',
       name: 'Pine Barrens',
-      color: '#a3d671',
       label: { x: 590, y: 236 },
       nameAt: { x: 462, y: 242, anchor: 'start' },
       shape: [
@@ -79,7 +73,6 @@ export const longIsland: MapDef = {
     {
       id: 'the-bluffs',
       name: 'The Bluffs',
-      color: '#bfa3ff',
       label: { x: 585, y: 203 },
       nameAt: { x: 462, y: 207, anchor: 'start' },
       shape: [
@@ -89,7 +82,6 @@ export const longIsland: MapDef = {
     {
       id: 'east-end',
       name: 'East End',
-      color: '#ffd0b9',
       label: { x: 760, y: 200 },
       nameAt: { x: 760, y: 180, anchor: 'middle' },
       shape: [
@@ -114,6 +106,8 @@ export const longIsland: MapDef = {
     ['the-bluffs', 'east-end'],
   ],
   factions: factionsWithHomes(['gravesend', 'westhampton', 'the-bluffs']),
+  // Palettes list their other colors roughly as green, purple, warm, then two more. Pine Barrens gets the green.
+  otherRegions: ['pine-barrens', 'east-end', 'south-shore', 'gold-coast', 'rockaway'],
   offshore: {
     name: 'Connecticut',
     label: { x: 640, y: 52 },

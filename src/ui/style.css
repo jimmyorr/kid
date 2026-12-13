@@ -28,6 +28,11 @@ button.ghost { background: transparent; }
 .setup label { display: grid; gap: 4px; font-size: 14px; }
 .setup input, .setup select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .setup fieldset { border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; }
+.palettes { gap: 6px; }
+.palette-opt { display: flex !important; align-items: center; gap: 8px; cursor: pointer; }
+.pal-name { width: 84px; }
+.pal-strip { display: flex; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.2); }
+.pal-strip i { width: 22px; height: 16px; }
 .rules { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 14px; line-height: 1.45; }
 .rules summary { cursor: pointer; font-weight: 600; }
 
@@ -78,7 +83,7 @@ button.ghost { background: transparent; }
 .unrest-slot.on text { fill: #fff; font-weight: 700; }
 .rlabel { font: 600 11.5px ui-sans-serif, system-ui, sans-serif; fill: #1d1d1d; paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-width: 3px; pointer-events: none; }
 .rnum { fill: #555; font-weight: 400; }
-.chip circle { stroke: #1d1d1d; stroke-width: 1.2; }
+.chip circle { stroke: #1d1d1d; stroke-width: 1.8; }
 .chip text { font: 700 13px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
 .chip.clickable { cursor: pointer; }
 .chip.clickable circle { stroke: var(--hl); stroke-width: 3; }
