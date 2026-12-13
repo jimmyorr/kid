@@ -28,6 +28,7 @@ import { cueForTransition, playCue } from './sound';
 import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
 import { dailyShareText, dailySpec, loadDailyRecord, recordDailyResult, todayKey } from './daily';
+import { renderWinGraph } from './replay';
 
 const SAVE_KEY = 'kid.save.v1';
 const SETUP_KEY = 'kid.setup.v1';
@@ -58,6 +59,10 @@ interface UI {
   requestId: number;
   worker: Worker;
   history: GameState[];
+  /** Every GameState snapshot recorded in the current game, for post-game replay & win graph. */
+  timeline: GameState[];
+  /** When scrubbing a finished game, index into `timeline` (null shows the final board). */
+  replayAt: number | null;
   /** Active online multiplayer room, or null for local play. */
   mp: OnlineState | null;
   /** Draft room code typed in the setup screen's Join box. */
@@ -198,6 +203,8 @@ function leaveOnlineRoom(ui: UI) {
     ui.mp = null;
   }
   ui.state = null;
+  ui.timeline = [];
+  ui.replayAt = null;
   ui.sel = null;
   ui.confirmLeave = false;
   ui.showRules = false;
@@ -219,6 +226,8 @@ function connectOnlineRoom(ui: UI, code: string) {
   if (ui.mp) ui.mp.conn.close();
   ui.mpError = null;
   ui.state = null;
+  ui.timeline = [];
+  ui.replayAt = null;
   ui.sel = null;
   ui.history = [];
   ui.flash.clear();
@@ -249,21 +258,28 @@ function connectOnlineRoom(ui: UI, code: string) {
         if (room.state) {
           const nextState = deserializeState(room.state);
           if (nextState) {
-            if (!before) {
+            if (!before || (before.end && !nextState.end)) {
               resetZoom(ui.root);
               ui.logSeen = 0;
               ui.flash.clear();
-            } else if (prevRoom && prevRoom.seq !== room.seq && room.lastMove) {
-              const byMe = room.mySeat !== null && before.current === room.mySeat;
-              playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
-              noteChanges(ui, before, nextState, byMe);
-              if (byMe) ui.logSeen = nextState.log.length;
+              ui.timeline = [nextState];
+              ui.replayAt = null;
+            } else if (prevRoom && prevRoom.seq !== room.seq) {
+              ui.timeline.push(nextState);
+              if (room.lastMove) {
+                const byMe = room.mySeat !== null && before.current === room.mySeat;
+                playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
+                noteChanges(ui, before, nextState, byMe);
+                if (byMe) ui.logSeen = nextState.log.length;
+              }
             }
             ui.state = nextState;
             if (prevRoom && prevRoom.seq !== room.seq) ui.sel = null;
           }
         } else {
           ui.state = null;
+          ui.timeline = [];
+          ui.replayAt = null;
           ui.sel = null;
         }
         render(ui);
@@ -331,6 +347,8 @@ export function startApp(root: HTMLElement) {
     requestId: 0,
     worker: new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' }),
     history: [],
+    timeline: !fromUrl && !roomLink && saved.state ? [saved.state] : [],
+    replayAt: null,
     mp: null,
     joinCode: roomLink?.room ?? '',
     mpError: null,
@@ -360,6 +378,8 @@ export function startApp(root: HTMLElement) {
     }
     ui.setup = { ...ui.setup, ...next };
     ui.state = null;
+    ui.timeline = [];
+    ui.replayAt = null;
     ui.dailyDate = null;
     ui.sel = null;
     ui.confirmLeave = false;
@@ -409,6 +429,8 @@ function newGame(ui: UI) {
     })),
   ];
   ui.state = createGame(map, { players });
+  ui.timeline = [ui.state];
+  ui.replayAt = null;
   ui.dailyDate = null;
   ui.dailyCopied = false;
   ui.sel = null;
@@ -444,6 +466,8 @@ function startDaily(ui: UI) {
     })),
   ];
   ui.state = createGame(spec.map, { players, seed: spec.seed, startPlayer: spec.startPlayer });
+  ui.timeline = [ui.state];
+  ui.replayAt = null;
   ui.dailyDate = spec.dateKey;
   ui.dailyCopied = false;
   ui.sel = null;
@@ -477,6 +501,8 @@ function commit(ui: UI, move: Move) {
   const byHuman = before.players[before.current].bot === null;
   if (byHuman && move.kind !== 'summon') ui.history.push(before);
   ui.state = applyMove(before, move);
+  ui.timeline.push(ui.state);
+  ui.replayAt = null;
   if (!before.end && ui.state.end && ui.dailyDate) {
     recordDailyResult(ui.dailyDate, ui.state.end.winners.includes(0));
   }
@@ -922,12 +948,19 @@ function onClick(ui: UI, e: Event) {
     ui.logOpen = !ui.logOpen;
     return render(ui);
   }
+  if (act === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
+    const cur = ui.replayAt ?? ui.timeline.length - 1;
+    ui.replayAt = Math.max(0, Math.min(ui.timeline.length - 1, cur + n));
+    return render(ui);
+  }
   if (!s || s.end) return;
   if (act === 'undo') {
     if (ui.mp) return;
     const prev = ui.history.pop();
     if (prev) {
       ui.state = prev;
+      const idx = ui.timeline.lastIndexOf(prev);
+      if (idx >= 0) ui.timeline.length = idx + 1;
       ui.sel = null;
       ui.flash.clear();
       ui.logSeen = prev.log.length;
@@ -1017,6 +1050,11 @@ function onChange(ui: UI, e: Event) {
   if (t.name === 'join-code') {
     ui.joinCode = t.value.toUpperCase();
     ui.mpError = null;
+    return;
+  }
+  if (t.name === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
+    ui.replayAt = Math.max(0, Math.min(ui.timeline.length - 1, Number(t.value)));
+    render(ui);
     return;
   }
   if (t.name === 'mp-server') {
@@ -1344,12 +1382,15 @@ function renderStandings(ui: UI): string {
 }
 
 function renderGame(ui: UI): string {
-  const s = ui.state!;
+  const live = ui.state!;
+  const scrubbing = !!live.end && ui.replayAt !== null && ui.timeline[ui.replayAt] !== undefined;
+  const s = scrubbing ? ui.timeline[ui.replayAt!] : live;
+  const viewUi = scrubbing ? { ...ui, state: s } : ui;
   const leads = courtLeads(s.players.map((p) => p.court));
-  const cl = clickables(ui);
+  const cl = scrubbing ? { regions: new Set<number>(), chips: new Set<string>(), slots: new Set<number>(), prompt: '' } : clickables(ui);
   const seat = viewerSeat(ui);
   const me = seat !== null ? s.players[seat] : null;
-  const myTurn = canAct(ui);
+  const myTurn = !scrubbing && canAct(ui);
   const passPlay = !ui.mp && isPassAndPlay(s);
   const selCard = ui.sel?.card;
   const portrait = PORTRAIT.matches;
@@ -1364,22 +1405,22 @@ function renderGame(ui: UI): string {
     <header>
       <div class="hdr-title"><h1>${esc(TERMS.title(s.map.name))}</h1>${mpBadge}</div>
       <div class="hdr-actions">
-        ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>`}
+        ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>`}
         <button data-act="rules" class="ghost" title="How to play" aria-label="Help">${ICONS.help}<span class="lbl">Help</span></button>
         <button data-act="menu" class="ghost" title="${ui.mp ? 'Leave room' : 'New game'}" aria-label="${ui.mp ? 'Leave room' : 'New game'}">${ICONS.newGame}<span class="lbl">${ui.mp ? 'Leave' : 'New game'}</span></button>
         ${settingsButton()}
       </div>
     </header>
-    ${renderOrder(ui, cl)}
-    ${renderTrack(ui)}
-    <section class="board">${renderMap(ui, cl)}</section>
+    ${renderOrder(viewUi, cl)}
+    ${renderTrack(viewUi)}
+    <section class="board">${renderMap(viewUi, cl)}</section>
     <section class="status">
       <div class="players">
         ${s.players
           .map((p, i) => {
             const seatInfo = ui.mp?.room?.seats[i];
             const connDot = seatInfo && seatInfo.kind === 'human' ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${seatInfo.connected ? 'Online' : 'Away'}"></span>` : '';
-            const spin = i === s.current && !s.end && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
+            const spin = i === s.current && !s.end && !scrubbing && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
             return `<div class="player ${i === s.current && !s.end ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
               <div class="pname">${connDot}${esc(p.name)}${ui.mp && seat === i ? ' <span class="muted">(you)</span>' : ''}${spin}</div>
               <div class="court"><span class="court-lbl">${TERMS.court}:</span> ${[0, 1, 2]
@@ -1393,13 +1434,13 @@ function renderGame(ui: UI): string {
           })
           .join('')}
         <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
-        ${portrait && ui.setup.hints && !s.end ? renderStandings(ui) : ''}
+        ${portrait && ui.setup.hints && !live.end ? renderStandings(ui) : ''}
       </div>
-      ${renderLog(ui)}
+      ${renderLog(viewUi)}
     </section>
     <aside class="side">
       ${
-        s.end
+        live.end
           ? renderEnd(ui)
           : `<div class="prompt ${myTurn ? 'mine' : ''}">
         <div class="prompt-text" aria-live="polite">${esc(cl.prompt)}</div>
@@ -2053,9 +2094,11 @@ function renderEnd(ui: UI): string {
     : ui.dailyDate
       ? `<div class="row"><button data-act="daily-share" class="primary">${ui.dailyCopied ? 'Copied!' : 'Share result'}</button><button data-act="daily-start" class="ghost">Replay daily</button><button data-act="menu" class="ghost">Menu</button></div>`
       : `<div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>`;
+  const cursor = ui.replayAt ?? Math.max(0, ui.timeline.length - 1);
   return `<section class="result" role="status" aria-live="polite">
     <h2>${esc(title)}</h2>
     ${end.explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
+    ${ui.timeline.length > 1 ? renderWinGraph(ui.timeline, cursor, esc) : ''}
     ${actions}
   </section>`;
 }

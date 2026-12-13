@@ -294,6 +294,18 @@ button.ghost { background: transparent; }
 .result h2 { font-size: 26px; margin-bottom: 6px; }
 .result p { margin: 4px 0; }
 .result .row { margin-top: 12px; }
+.replay-box { margin-top: 12px; padding-top: 10px; border-top: 1px dotted var(--line); display: grid; gap: 6px; }
+.wg-head { display: flex; justify-content: space-between; align-items: baseline; }
+.wg-svg { width: 100%; height: auto; display: block; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
+.wg-mid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
+.wg-sd { stroke: var(--line); stroke-width: 1; opacity: 0.7; }
+.wg-cur { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 2 2; }
+.wg-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.wg-key { display: inline-flex; align-items: center; gap: 4px; }
+.wg-key i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.replay-ctrl { display: flex; align-items: center; gap: 6px; }
+.replay-ctrl input[type='range'] { flex: 1; accent-color: var(--accent); }
+.replay-ctrl button { padding: 3px 9px; font-size: 12px; min-height: 30px; }
 @keyframes result-in { from { transform: translateY(-6px); opacity: 0; } }
 /* Once the game is over, show every region in full color. */
 .map.over .region.closed :is(polygon, rect) { filter: none; }
