@@ -1066,21 +1066,44 @@ function onChange(ui: UI, e: Event) {
 
 // ---------------------------------------------------------------- rendering
 
+let scrollLocked = false;
+let savedScrollY = 0;
+
+/** Locks page scroll behind any open modal without jumping scroll position (including on iOS Safari). */
+function syncModalScrollLock(open: boolean) {
+  if (open === scrollLocked) return;
+  scrollLocked = open;
+  const html = document.documentElement;
+  if (open) {
+    savedScrollY = window.scrollY;
+    html.style.setProperty('--lock-top', `-${savedScrollY}px`);
+    html.classList.add('modal-open');
+  } else {
+    html.classList.remove('modal-open');
+    html.style.removeProperty('--lock-top');
+    window.scrollTo(0, savedScrollY);
+  }
+}
+
 function render(ui: UI, refit = true) {
   const now = performance.now();
   for (const [k, t] of ui.flash) if (now - t > FLASH_MS) ui.flash.delete(k);
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = TERMS.title(activeMap.name);
-  // Re-rendering replaces the DOM, so remember which control had focus and put it back.
+  syncModalScrollLock(Boolean(ui.showSettings || ui.showRules || ui.confirmLeave));
+  // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
+  const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-modal')?.scrollTop ?? 0;
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
   ui.root.innerHTML = body + (ui.showSettings ? renderSettings(ui) : '');
   // If the board came out at a different scale than its pieces were sized for, draw it once more.
   if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
   decorateLabels(ui.root);
+  const settingsModal = ui.root.querySelector<HTMLElement>('.settings-modal');
+  if (settingsModal && prevSettingsScroll) settingsModal.scrollTop = prevSettingsScroll;
   const log = ui.root.querySelector('.log');
   if (log) log.scrollTop = log.scrollHeight;
   if (hadFocus && !ui.confirmLeave && !ui.showRules) {
