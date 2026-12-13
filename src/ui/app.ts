@@ -1156,6 +1156,48 @@ function cardHelp(s: GameState, c: Card): string {
   return c.kind === 'rally' ? TERMS.cardHelp.rally(factionName(s, c.faction!)) : TERMS.cardHelp[c.kind];
 }
 
+/** Compact SVG diagram illustrating a card's action so cards read at a glance. */
+function cardIcon(s: GameState, c: Card): string {
+  const wrap = (inner: string) => `<svg viewBox="0 0 28 18" class="card-ico" aria-hidden="true">${inner}</svg>`;
+  switch (c.kind) {
+    case 'rally': {
+      const col = s.map.factions[c.faction!].color;
+      return wrap(
+        `<path d="M4 9h4M6 7v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>` +
+          `<circle cx="14.5" cy="9" r="3.6" fill="${col}" stroke="#1d1d1d" stroke-width="1"/>` +
+          `<circle cx="22.5" cy="9" r="3.6" fill="${col}" stroke="#1d1d1d" stroke-width="1"/>`,
+      );
+    }
+    case 'gather': {
+      const [c0, c1, c2] = s.map.factions.map((f) => f.color);
+      return wrap(
+        `<circle cx="6.5" cy="9" r="3.4" fill="${c0}" stroke="#1d1d1d" stroke-width="1"/>` +
+          `<circle cx="14" cy="9" r="3.4" fill="${c1}" stroke="#1d1d1d" stroke-width="1"/>` +
+          `<circle cx="21.5" cy="9" r="3.4" fill="${c2}" stroke="#1d1d1d" stroke-width="1"/>`,
+      );
+    }
+    case 'bargain':
+      return wrap(
+        `<rect x="1.5" y="4" width="7.5" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+          `<rect x="19" y="4" width="7.5" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+          `<path d="M11 6.5h6m-2-2 2 2-2 2M17 11.5h-6m2-2-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+      );
+    case 'shift':
+      return wrap(
+        `<circle cx="5.5" cy="9" r="3.4" fill="currentColor" opacity="0.85"/>` +
+          `<circle cx="22.5" cy="9" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/>` +
+          `<path d="M11 6.5h6m-2-2 2 2-2 2M17 11.5h-6m2-2-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+      );
+    case 'scheme':
+      return wrap(
+        `<circle cx="5" cy="9" r="3.3" fill="currentColor" opacity="0.85"/>` +
+          `<path d="M10.5 6.5h5.5m-1.8-2 1.8 2-1.8 2M16 11.5h-5.5m1.8-2-1.8 2 1.8 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+          `<circle cx="22.5" cy="5.2" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+          `<circle cx="22.5" cy="12.8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/>`,
+      );
+  }
+}
+
 function factionDot(s: GameState, f: number, n?: number, cls = '', opts: { title?: string; style?: string } = {}): string {
   const fd = s.map.factions[f];
   return `<span class="dot ${cls}" style="--fc:${fd.color};--fi:${fd.ink};${opts.style ?? ''}" title="${esc(opts.title ?? fd.name)}">${n ?? ''}</span>`;
@@ -1300,7 +1342,7 @@ function renderGame(ui: UI): string {
               const usable = myTurn && s.phase === 'act';
               // aria-disabled rather than disabled, so a long press can still show the card's text on an opponent's turn.
               return `<button class="card ${selCard === i ? 'selected' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
-                <span class="card-name">${esc(cardLabel(s, c)).replace(/-/g, '\u2011')}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
+                <span class="card-head"><span class="card-name">${esc(cardLabel(s, c)).replace(/-/g, '\u2011')}</span>${cardIcon(s, c)}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
             .join('') || '<p class="muted">No cards left.</p>'}
         </div>`
