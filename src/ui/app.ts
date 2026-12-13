@@ -17,6 +17,7 @@ import {
 import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
 import { BOT_LEVELS } from '../bots/bots';
 import { MAPS } from '../maps';
+import { applyZoom, initZoom } from './zoom';
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
@@ -145,6 +146,7 @@ export function startApp(root: HTMLElement) {
   };
   applyTheme(ui.setup.theme);
   darkQuery.addEventListener('change', () => applyTheme(ui.setup.theme));
+  initZoom(root);
   root.addEventListener('click', (e) => onClick(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
@@ -617,6 +619,7 @@ function render(ui: UI) {
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
   ui.root.innerHTML = (ui.state ? renderGame(ui) : renderSetup(ui)) + (ui.showSettings ? renderSettings(ui) : '');
+  applyZoom(ui.root);
   const log = ui.root.querySelector('.log');
   if (log) log.scrollTop = log.scrollHeight;
   if (hadFocus && !ui.confirmLeave && !ui.showRules) {
