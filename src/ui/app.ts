@@ -979,7 +979,7 @@ function renderMap(ui: UI, cl: Clickables): string {
     parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
   }
   if (rot) parts.push('</g>');
-  parts.push(...text);
+  parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
   const shown = shownOrder(ui);
   const labels = rot ? placeRotatedLabels(ui, m, shown, P, R, GAP) : null;
   m.regions.forEach((r, i) => {
@@ -987,6 +987,8 @@ function renderMap(ui: UI, cl: Clickables): string {
     const [x, y] = P(r.label.x, r.label.y);
 
     const slot = shown.indexOf(i);
+    // Name and pieces sit in one group that shrinks back toward the region's anchor when zoomed.
+    parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
     if (labels) {
       const l = labels[i];
       parts.push(
@@ -1026,6 +1028,7 @@ function renderMap(ui: UI, cl: Clickables): string {
         );
       });
     }
+    parts.push('</g>');
   });
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
   return `<svg viewBox="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
