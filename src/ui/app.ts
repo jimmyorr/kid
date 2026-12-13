@@ -620,7 +620,10 @@ function renderGame(ui: UI): string {
       <div class="log">${s.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div>
     </section>
     <aside class="side">
-      <div class="prompt ${myTurn ? 'mine' : ''}">
+      ${
+        s.end
+          ? renderEnd(s)
+          : `<div class="prompt ${myTurn ? 'mine' : ''}">
         <div aria-live="polite">${esc(cl.prompt)}</div>
         <div class="row">
           ${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}
@@ -641,9 +644,9 @@ function renderGame(ui: UI): string {
             })
             .join('') || '<p class="muted">No cards left.</p>'}
         </div>
-      </div>
+      </div>`
+      }
     </aside>
-    ${s.end ? renderEnd(s) : ''}
     ${
       ui.showRules
         ? `<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
@@ -775,7 +778,7 @@ function renderMap(ui: UI, cl: Clickables): string {
       });
     }
   });
-  const choosing = cl.regions.size > 0 ? 'choosing' : '';
+  const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
   return `<svg viewBox="${m.viewBox}" class="map ${choosing}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
 }
 
@@ -785,10 +788,10 @@ function renderEnd(s: GameState): string {
   const names = w.map((i) => (i === HUMAN ? 'You' : s.players[i].name));
   const title =
     w.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} share the win` : w[0] === HUMAN ? 'You win!' : `${s.players[w[0]].name} wins`;
-  return `<div class="overlay"><div class="end">
+  return `<section class="result" role="status" aria-live="polite">
     <h2>${esc(title)}</h2>
     ${end.explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
     <div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>
-  </div></div>`;
+  </section>`;
 }
 

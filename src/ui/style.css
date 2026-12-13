@@ -148,6 +148,14 @@ button.ghost { background: transparent; }
 .end h2 { font-size: 26px; margin-bottom: 8px; }
 .end p { margin: 4px 0; }
 .end .row { margin-top: 14px; }
+/* Game result lives in the side panel so the final board stays visible. */
+.result { background: var(--panel); border: 2px solid var(--accent); border-radius: 12px; padding: 16px 18px; font-size: 14px; line-height: 1.45; animation: result-in 0.4s ease-out; }
+.result h2 { font-size: 26px; margin-bottom: 6px; }
+.result p { margin: 4px 0; }
+.result .row { margin-top: 12px; }
+@keyframes result-in { from { transform: translateY(-6px); opacity: 0; } }
+/* Once the game is over, show every region in full color. */
+.map.over .region.closed polygon { filter: none; }
 .rules-modal { max-width: 640px; width: calc(100vw - 32px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; padding: 18px 22px; }
 .rules-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .rules-head button { min-width: 44px; min-height: 44px; font-size: 16px; border: 0; border-radius: 50%; margin-right: -10px; color: var(--muted); }
