@@ -463,7 +463,7 @@ function renderGame(ui: UI): string {
   return `
   <div class="game">
     <header>
-      <h1>${esc(TERMS.title)} <span class="mapname">· ${esc(s.map.name)}</span></h1>
+      <h1>${esc(TERMS.title)}${MAPS.length > 1 ? ` <span class="mapname">· ${esc(s.map.name)}</span>` : ''}</h1>
       <div class="hdr-actions">
         <button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action">↶ Undo</button>
         <button data-act="menu" class="ghost">New game</button>
