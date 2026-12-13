@@ -22,6 +22,7 @@ import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schem
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
+import { mapDefs, pickCompassCorner, renderCoastBathymetry, renderCompassRose } from './cartography';
 import { parseSetupUrl, stripSetupUrl, THEMES, type Setup, type Theme } from './setupUrl';
 
 const HUMAN = 0;
@@ -1223,11 +1224,26 @@ function renderMap(ui: UI, cl: Clickables): string {
   const parts: string[] = [];
   // Turned, the board is cropped to the regions (the empty water and mainland beside them go), with headroom at the
   // top for the first region's name. The offshore name and unrest spaces move off the board (see renderTrack).
-  const box = rot ? rotatedBox(m, P, R) : [vx, vy, vw, vh];
-  parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}" class="water"/>`);
+  const box: [number, number, number, number] = rot ? rotatedBox(m, P, R) : [vx, vy, vw, vh];
+  // Oversize water & ocean patterns so letterboxing around the viewBox still shows seamless ocean & graticule.
+  const pad = Math.max(box[2], box[3]);
+  const wRect = `x="${box[0] - pad}" y="${box[1] - pad}" width="${box[2] + 2 * pad}" height="${box[3] + 2 * pad}"`;
+  parts.push(mapDefs('kid'));
+  parts.push(`<rect ${wRect} fill="url(#kid-ocean)" class="water"/>`);
+  parts.push(`<rect ${wRect} fill="url(#kid-graticule)" class="water-decor" aria-hidden="true"/>`);
+  parts.push(`<rect ${wRect} fill="url(#kid-waves)" class="water-decor" aria-hidden="true"/>`);
   if (turn !== 'none') parts.push(turn === 'ccw' ? `<g transform="matrix(0 -1 1 0 ${-vy} ${vx + vw})">` : `<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
-  parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
-  parts.push((m.seaLanes ?? []).map((l) => `<path d="${l.path}" class="sea-lane"/>`).join(''));
+  parts.push(renderCoastBathymetry(m));
+  parts.push(
+    `<g class="offshore-g">${m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join('')}${m.offshore.shape
+      .map((p) => `<polygon points="${p}" fill="url(#kid-hatch)" class="offshore-hatch" aria-hidden="true"/>`)
+      .join('')}</g>`,
+  );
+  parts.push(
+    (m.seaLanes ?? [])
+      .map((l) => `<g class="sea-lane-g"><path d="${l.path}" class="sea-lane-halo"/><path d="${l.path}" class="sea-lane"/></g>`)
+      .join(''),
+  );
   const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
   const text: string[] = [];
   text.push(`<text x="${ox}" y="${oy}" class="offshore-name">${esc(m.offshore.name)}</text>`);
@@ -1249,26 +1265,40 @@ function renderMap(ui: UI, cl: Clickables): string {
     const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
     parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}<title>${esc(r.name)}</title></g>`);
   }
+  // Subtle matte board-stock paper weave + directional relief over the playable landmass.
+  parts.push(
+    `<clipPath id="kid-land-clip">${m.regions.flatMap((r) => r.shape).map((p) => `<polygon points="${p}"/>`).join('')}</clipPath>` +
+      `<g class="land-finish" clip-path="url(#kid-land-clip)" aria-hidden="true">` +
+      `<rect x="${vx - 40}" y="${vy - 40}" width="${vw + 80}" height="${vh + 80}" fill="url(#kid-paper)"/>` +
+      `<rect x="${vx - 40}" y="${vy - 40}" width="${vw + 80}" height="${vh + 80}" fill="url(#kid-land-light)"/>` +
+      `</g>`,
+  );
   // The next region's outline goes on top, so it stays visible even when that region is highlighted.
   if (nextRegion >= 0) {
     parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
   }
   if (turn !== 'none') parts.push('</g>');
-  if (!rot) parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
+  if (!rot) {
+    const compass = pickCompassCorner(m, box);
+    if (compass) parts.push(renderCompassRose(compass.x, compass.y, compass.r));
+    parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
+  }
   const pieces = rot ? layoutPieces(s, P, R) : null;
   const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
   m.regions.forEach((r, i) => {
     const [x, y] = P(r.label.x, r.label.y);
+    const homeFaction = m.factions.find((f) => f.home === r.id);
+    const homeDot = homeFaction ? `<tspan class="home-mark" fill="${homeFaction.color}">◆ </tspan>` : '';
 
     // Name and pieces sit in one group that shrinks back toward the region's anchor when zoomed.
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
     // Region name (the order bar has the sequence); decorateLabels adds its backdrop once it's on the page.
     if (labels) {
       const l = labels[i];
-      if (l) parts.push(`<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${l.size.toFixed(1)}px">${esc(r.name)}</text></g>`);
+      if (l) parts.push(`<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${l.size.toFixed(1)}px">${homeDot}${esc(r.name)}</text></g>`);
     } else {
       const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
-      parts.push(`<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)}</text></g>`);
+      parts.push(`<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${homeDot}${esc(r.name)}</text></g>`);
     }
     const offs = (present: number[]) =>
       present.map((_, k): [number, number] => (pieces ? [pieces[i].c[0] - x + pieces[i].offs[k][0], pieces[i].c[1] - y + pieces[i].offs[k][1]] : [(k - (present.length - 1) / 2) * GAP, 0]));
@@ -1292,6 +1322,7 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
   const LF0 = rot ? 9.5 : 12.5;
   const mid = (t: Tile): [number, number] => [t.x + t.w / 2, t.y + t.h / 2];
   const parts: string[] = [];
+  parts.push(mapDefs('kid'));
   parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" class="schem-bg"/>`);
   parts.push(
     SCHEMATIC_BORDERS.map(([a, b]) => {
@@ -1365,11 +1396,27 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
   const mf = flashAttrs(ui, `m:${i}`);
   const mStyle = mf.style ? ` style="${mf.style}"` : '';
   if (st.marker === 'unrest') {
-    parts.push(`<g class="marker unrest ${mf.cls}"${mStyle}><circle cx="${x}" cy="${y}" r="${15 * K}"/><text x="${x}" y="${y + 5 * K}"${fs(15)}>✕</text></g>`);
+    parts.push(
+      `<g class="marker unrest ${mf.cls}"${mStyle}>` +
+        `<circle class="chip-drop" cx="${x}" cy="${y + 1.8 * K}" r="${15 * K}"/>` +
+        `<circle class="unrest-seal" cx="${x}" cy="${y}" r="${15 * K}"/>` +
+        `<circle class="unrest-ring" cx="${x}" cy="${y}" r="${12 * K}"/>` +
+        `<text x="${x}" y="${y + 5 * K}"${fs(15)}>✕</text></g>`,
+    );
   } else if (st.marker !== null) {
     const fd = m.factions[st.marker];
+    const banner = (dy: number) => `M${x - 12 * K},${y - 14 * K + dy} h${24 * K} v${21 * K} l${-12 * K},${8 * K} l${-12 * K},${-8 * K} z`;
+    const inner = `M${x - 9.5 * K},${y - 11.5 * K} h${19 * K} v${16.8 * K} l${-9.5 * K},${6.2 * K} l${-9.5 * K},${-6.2 * K} z`;
+    // Small 3-point crown emblem centered on the banner.
+    const cr = `M${x - 6 * K},${y + 3 * K} L${x - 7 * K},${y - 4 * K} L${x - 3 * K},${y - 1 * K} L${x},${y - 6.5 * K} L${x + 3 * K},${y - 1 * K} L${x + 7 * K},${y - 4 * K} L${x + 6 * K},${y + 3 * K} Z`;
     parts.push(
-      `<g class="marker ${mf.cls}"${mStyle}><path d="M${x - 12 * K},${y - 14 * K} h${24 * K} v${22 * K} l${-12 * K},${8 * K} l${-12 * K},${-8 * K} z" fill="${fd.color}" stroke="#222" stroke-width="1.5"/><title>${esc(fd.name)} ${TERMS.control}</title></g>`,
+      `<g class="marker ${mf.cls}"${mStyle}>` +
+        `<path d="${banner(2 * K)}" class="chip-drop"/>` +
+        `<path d="${banner(0)}" fill="${fd.color}" stroke="#1d1d1d" stroke-width="1.6" stroke-linejoin="round"/>` +
+        `<path d="${banner(0)}" fill="url(#kid-chip-sheen)" class="chip-sheen"/>` +
+        `<path d="${inner}" fill="none" stroke="${fd.ink}" stroke-opacity="0.38" stroke-width="1" stroke-linejoin="round"/>` +
+        `<path d="${cr}" fill="${fd.ink}" fill-opacity="0.9"/>` +
+        `<title>${esc(fd.name)} ${TERMS.control}</title></g>`,
     );
   } else {
     const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
@@ -1377,15 +1424,21 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
     present.forEach((f, k) => {
       const n = st.followers[f];
       const [dx, dy] = at[k];
+      const cx = x + dx;
+      const cy = y + dy;
       const fd = m.factions[f];
       const key = `${i}:${f}`;
       const fa = flashAttrs(ui, `c:${i}:${f}`);
       const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', fa.cls].join(' ');
       const desc = `${n} ${fd.name} in ${r.name}`;
       const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
-      const ping = fa.cls ? `<circle class="ping" cx="${x + dx}" cy="${y + dy}" r="${R}"/>` : '';
+      const ping = fa.cls ? `<circle class="ping" cx="${cx}" cy="${cy}" r="${R}"/>` : '';
       parts.push(
-        `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5 * K}" fill="${fd.ink}"${fs(15)}>${n}</text><title>${esc(desc)}</title></g>`,
+        `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}` +
+          `<circle class="chip-drop" cx="${cx}" cy="${cy + 1.4 * K}" r="${R}"/>` +
+          `<circle class="chip-base" cx="${cx}" cy="${cy}" r="${R}" fill="${fd.color}"/>` +
+          `<circle class="chip-sheen" cx="${cx}" cy="${cy}" r="${(R - 0.6).toFixed(2)}" fill="url(#kid-chip-sheen)"/>` +
+          `<text x="${cx}" y="${cy + 4.5 * K}" fill="${fd.ink}"${fs(15)}>${n}</text><title>${esc(desc)}</title></g>`,
       );
     });
   }
