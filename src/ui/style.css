@@ -28,7 +28,12 @@ button.ghost { background: transparent; }
 .setup label { display: grid; gap: 4px; font-size: 14px; }
 .setup input, .setup select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .setup fieldset { border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 10px; }
-.palettes { gap: 6px; }
+.palettes { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.palettes summary { cursor: pointer; display: flex; align-items: center; gap: 10px; }
+.palettes[open] summary { margin-bottom: 8px; }
+.palettes summary::before { content: '▸'; font-size: 11px; }
+.palettes[open] summary::before { content: '▾'; }
+.palettes .palette-opt { margin-top: 4px; }
 .palette-opt { display: flex !important; align-items: center; gap: 8px; cursor: pointer; }
 .pal-name { width: 84px; }
 .pal-strip { display: flex; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.2); }

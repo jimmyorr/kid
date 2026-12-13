@@ -12,7 +12,7 @@ import {
 import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
 import { BOT_LEVELS } from '../bots/bots';
 import { MAPS } from '../maps';
-import { PALETTES, paletteById, regionColors } from '../maps/palettes';
+import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
 
 const HUMAN = 0;
@@ -412,18 +412,20 @@ function render(ui: UI) {
 
 function renderSetup(ui: UI): string {
   const st = ui.setup;
+  const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
+  const palStrip = (p: Palette) => `<span class="pal-strip">${regionColors(map, p).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
   return `
   <main class="setup">
     <h1>${esc(TERMS.title)}</h1>
     <p class="lede">A game of shifting loyalties for one human and some bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
     <label>Map <select name="map">${MAPS.map((m) => `<option value="${m.id}" ${m.id === st.mapId ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
-    <fieldset class="palettes"><legend>Map colors</legend>
-      ${PALETTES.map((p) => {
-        const sw = regionColors(MAPS.find((m) => m.id === st.mapId) ?? MAPS[0], p);
-        return `<label class="palette-opt"><input type="radio" name="palette" value="${p.id}" ${p.id === paletteById(st.palette).id ? 'checked' : ''}> <span class="pal-name">${esc(p.label)}</span> <span class="pal-strip">${sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span></label>`;
-      }).join('')}
-    </fieldset>
+    <details class="palettes"><summary>Map colors: ${esc(paletteById(st.palette).label)} ${palStrip(paletteById(st.palette))}</summary>
+      ${PALETTES.map(
+        (p) =>
+          `<label class="palette-opt"><input type="radio" name="palette" value="${p.id}" ${p.id === paletteById(st.palette).id ? 'checked' : ''}> <span class="pal-name">${esc(p.label)}</span> ${palStrip(p)}</label>`,
+      ).join('')}
+    </details>
     <fieldset><legend>Opponents</legend>
       ${st.bots
         .map(
