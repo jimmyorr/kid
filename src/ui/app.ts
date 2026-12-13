@@ -108,6 +108,7 @@ const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(theme: Theme | undefined) {
   const dark = theme === 'dark' || (theme !== 'light' && darkQuery.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#12181c' : '#fbf8f1');
 }
 
 // ---------------------------------------------------------------- app
