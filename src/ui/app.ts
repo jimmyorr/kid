@@ -1452,7 +1452,7 @@ function renderGame(ui: UI): string {
                   return factionDot(s, f, p.court[f], fa.cls, { style: fa.style });
                 })
                 .join('')}</div>
-              <div class="muted">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} left · sets: ${Math.min(...p.court)}</div>
+              <div class="muted pmeta">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} · ${Math.min(...p.court)} set${Math.min(...p.court) === 1 ? '' : 's'}</div>
             </div>`;
           })
           .join('')}

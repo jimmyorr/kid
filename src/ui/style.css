@@ -466,7 +466,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .player .pname { flex: 1 0 100%; }
   .player .dot { min-width: 18px; height: 18px; font-size: 11px; }
   .player .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .player .muted { font-size: 11px; }
+  .player .pmeta { flex: 1 0 100%; font-size: 11px; white-space: nowrap; }
   .court-lbl { display: none; }
   .players .supply { align-self: flex-start; font-size: 12px; padding-left: 2px; }
   .players .standings { flex: none; padding: 6px 8px; gap: 4px; font-size: 11.5px; line-height: 1.35; }
