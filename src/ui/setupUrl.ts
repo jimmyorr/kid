@@ -23,12 +23,14 @@ export interface Setup {
   schematic?: boolean;
   name: string;
   bots: BotLevel[];
+  /** Optional custom names for each bot slot (blank falls back to "Bot N (Level)"). */
+  botNames?: string[];
 }
 
 const VALID_BOTS = new Set<string>(BOT_LEVELS.map((b) => b.id));
 const VALID_THEMES = new Set<string>(THEMES.map((t) => t.id));
 const VALID_PALETTES = new Set<string>(PALETTES.map((p) => p.id));
-const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'palette', 'colors', 'theme', 'hints', 'schematic']);
+const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'hints', 'schematic']);
 const MAX_NAME = 20;
 const MAX_BOTS = 2;
 
@@ -77,6 +79,14 @@ function parseParams(qs: string, out: Partial<Setup>, bots: BotLevel[]) {
           const b = part.trim().toLowerCase();
           if (VALID_BOTS.has(b) && bots.length < MAX_BOTS) bots.push(b as BotLevel);
         }
+        break;
+      }
+      case 'botnames': {
+        const names = val
+          .split(',')
+          .slice(0, MAX_BOTS)
+          .map((s) => s.trim().slice(0, MAX_NAME));
+        if (names.some(Boolean)) out.botNames = names;
         break;
       }
       case 'palette':

@@ -148,6 +148,7 @@ export function startApp(root: HTMLElement) {
   });
   initZoom(root);
   root.addEventListener('click', (e) => onClick(ui, e));
+  root.addEventListener('input', (e) => onChange(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
   PORTRAIT.addEventListener('change', () => {
@@ -164,7 +165,10 @@ function newGame(ui: UI) {
   const map = MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const players = [
     { name: ui.setup.name.trim() || 'You', bot: null },
-    ...ui.setup.bots.map((b, i) => ({ name: `Bot ${i + 1} (${BOT_LEVELS.find((l) => l.id === b)!.label})`, bot: b })),
+    ...ui.setup.bots.map((b, i) => ({
+      name: (ui.setup.botNames?.[i] ?? '').trim() || `Bot ${i + 1} (${BOT_LEVELS.find((l) => l.id === b)!.label})`,
+      bot: b,
+    })),
   ];
   ui.state = createGame(map, { players });
   ui.sel = null;
@@ -626,6 +630,11 @@ function onKey(ui: UI, e: KeyboardEvent) {
 function onChange(ui: UI, e: Event) {
   const t = e.target as HTMLInputElement | HTMLSelectElement;
   if (t.name === 'name') ui.setup.name = t.value;
+  if (t.name === 'bot-name') {
+    const i = Number(t.dataset.n);
+    ui.setup.botNames = [...(ui.setup.botNames ?? [])];
+    ui.setup.botNames[i] = t.value;
+  }
   save(ui);
 }
 
@@ -669,7 +678,11 @@ function renderSetup(ui: UI): string {
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
     <fieldset><legend>Opponents</legend>
-      ${st.bots.map((b, i) => `<div class="field"><span>Bot ${i + 1}</span>${seg(`Bot ${i + 1} level`, 'set-bot', i, BOT_LEVELS, b)}</div>`).join('')}
+      ${st.bots
+        .map(
+          (b, i) => `<div class="field"><span>Bot ${i + 1}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="Bot ${i + 1}" maxlength="20" aria-label="Bot ${i + 1} name">${seg(`Bot ${i + 1} level`, 'set-bot', i, BOT_LEVELS, b)}</div></div>`,
+        )
+        .join('')}
       <div class="row">
         ${st.bots.length < 2 ? '<button data-act="add-bot" class="ghost">+ Add a bot</button>' : ''}
         ${st.bots.length > 1 ? '<button data-act="remove-bot" class="ghost">− Remove a bot</button>' : ''}
