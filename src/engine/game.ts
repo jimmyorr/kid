@@ -1,0 +1,576 @@
+import { TERMS } from '../terms';
+import { makeRng, shuffle } from './rng';
+import type {
+  Card,
+  Counts,
+  GameEnd,
+  GameOptions,
+  GameState,
+  MapDef,
+  Move,
+  Pick,
+  PlayerState,
+  SwapRecord,
+} from './types';
+
+export const FOLLOWERS_PER_FACTION = 18;
+export const FOLLOWERS_REMOVED_2P = 2;
+export const START_PER_REGION = 4;
+export const HOME_START = 2;
+export const START_COURT = 2;
+export const UNREST_LIMIT = 3;
+
+// ---------------------------------------------------------------- map checks
+
+export function validateMap(map: MapDef): string[] {
+  const errors: string[] = [];
+  const ids = new Set(map.regions.map((r) => r.id));
+  if (ids.size !== map.regions.length) errors.push('duplicate region ids');
+  if (map.factions.length !== 3) errors.push('a map needs exactly 3 factions');
+  for (const [a, b] of map.borders) {
+    if (!ids.has(a) || !ids.has(b)) errors.push(`border ${a}-${b} names an unknown region`);
+    if (a === b) errors.push(`region ${a} borders itself`);
+  }
+  const homes = new Set<string>();
+  for (const f of map.factions) {
+    if (!ids.has(f.home)) errors.push(`faction ${f.id} has unknown home ${f.home}`);
+    if (homes.has(f.home)) errors.push(`two factions share home ${f.home}`);
+    homes.add(f.home);
+  }
+  // Connectivity check.
+  if (map.regions.length) {
+    const adj = buildAdjacency(map);
+    const seen = new Set([0]);
+    const stack = [0];
+    while (stack.length) for (const n of adj[stack.pop()!]) if (!seen.has(n)) seen.add(n), stack.push(n);
+    if (seen.size !== map.regions.length) errors.push('map is not connected');
+  }
+  return errors;
+}
+
+export function buildAdjacency(map: MapDef): number[][] {
+  const index = new Map(map.regions.map((r, i) => [r.id, i]));
+  const adj: number[][] = map.regions.map(() => []);
+  for (const [a, b] of map.borders) {
+    const i = index.get(a)!;
+    const j = index.get(b)!;
+    if (!adj[i].includes(j)) adj[i].push(j);
+    if (!adj[j].includes(i)) adj[j].push(i);
+  }
+  return adj;
+}
+
+// ---------------------------------------------------------------- setup
+
+export function startingHand(): Card[] {
+  return [
+    { kind: 'rally', faction: 0 },
+    { kind: 'rally', faction: 1 },
+    { kind: 'rally', faction: 2 },
+    { kind: 'gather' },
+    { kind: 'gather' },
+    { kind: 'bargain' },
+    { kind: 'shift' },
+    { kind: 'scheme' },
+  ];
+}
+
+function drawRandom(supply: Counts, rng: () => number): number {
+  const total = supply[0] + supply[1] + supply[2];
+  let x = Math.floor(rng() * total);
+  for (let f = 0; f < 3; f++) {
+    if (x < supply[f]) return f;
+    x -= supply[f];
+  }
+  throw new Error('supply empty');
+}
+
+export function createGame(map: MapDef, opts: GameOptions): GameState {
+  const errors = validateMap(map);
+  if (errors.length) throw new Error(`Bad map ${map.id}: ${errors.join('; ')}`);
+  const n = opts.players.length;
+  if (n < 2 || n > 3) throw new Error('2 or 3 players supported');
+  const rng = makeRng(opts.seed ?? Math.floor(Math.random() * 2 ** 32));
+  const per = FOLLOWERS_PER_FACTION - (n === 2 ? FOLLOWERS_REMOVED_2P : 0);
+  const supply: Counts = [per, per, per];
+  const regions = map.regions.map(() => ({ followers: [0, 0, 0] as Counts, marker: null }));
+  const regionIndex = new Map(map.regions.map((r, i) => [r.id, i]));
+
+  map.factions.forEach((f, fi) => {
+    const r = regionIndex.get(f.home)!;
+    regions[r].followers[fi] += HOME_START;
+    supply[fi] -= HOME_START;
+  });
+  for (const region of regions) {
+    while (region.followers[0] + region.followers[1] + region.followers[2] < START_PER_REGION) {
+      const f = drawRandom(supply, rng);
+      supply[f]--;
+      region.followers[f]++;
+    }
+  }
+  const players: PlayerState[] = opts.players.map((p) => {
+    const court: Counts = [0, 0, 0];
+    for (let i = 0; i < START_COURT; i++) {
+      const f = drawRandom(supply, rng);
+      supply[f]--;
+      court[f]++;
+    }
+    return {
+      name: p.name,
+      bot: p.bot,
+      hand: startingHand(),
+      court,
+      actionsTaken: 0,
+      lastPlayedSeq: -1,
+      emptiedSeq: Infinity,
+    };
+  });
+  const order = shuffle(
+    map.regions.map((_, i) => i),
+    rng,
+  ).map((region) => ({ region, resolved: false, sealed: false }));
+  const start = opts.startPlayer ?? Math.floor(rng() * n);
+  const state: GameState = {
+    map,
+    adj: buildAdjacency(map),
+    regions,
+    supply,
+    order,
+    unrest: 0,
+    players,
+    current: start,
+    phase: 'act',
+    consecutivePasses: 0,
+    seq: 0,
+    lastSwap: null,
+    showdowns: [],
+    end: null,
+    log: [`First turn: ${players[start].name}.`],
+  };
+  return state;
+}
+
+// ---------------------------------------------------------------- helpers
+
+export function cloneState(s: GameState, keepLog = true): GameState {
+  return {
+    map: s.map,
+    adj: s.adj,
+    regions: s.regions.map((r) => ({ followers: [...r.followers] as Counts, marker: r.marker })),
+    supply: [...s.supply] as Counts,
+    order: s.order.map((o) => ({ ...o })),
+    unrest: s.unrest,
+    players: s.players.map((p) => ({ ...p, hand: p.hand.slice(), court: [...p.court] as Counts })),
+    current: s.current,
+    phase: s.phase,
+    consecutivePasses: s.consecutivePasses,
+    seq: s.seq,
+    lastSwap: s.lastSwap,
+    showdowns: s.showdowns.slice(),
+    end: s.end,
+    log: keepLog ? s.log.slice() : [],
+  };
+}
+
+export const isOpen = (s: GameState, r: number) => s.regions[r].marker === null;
+export const total = (c: Counts) => c[0] + c[1] + c[2];
+export const regionName = (s: GameState, r: number) => s.map.regions[r].name;
+export const factionName = (s: GameState, f: number) => s.map.factions[f].name;
+
+export function cardLabel(s: GameState, c: Card): string {
+  return c.kind === 'rally' ? TERMS.cards.rally(factionName(s, c.faction!)) : TERMS.cards[c.kind];
+}
+
+/** Index of the next unresolved slot in the showdown order, or -1. */
+export function nextSlot(s: GameState): number {
+  return s.order.findIndex((o) => !o.resolved);
+}
+
+/** Open regions a rally for faction f may target. */
+export function rallyTargets(s: GameState, f: number): number[] {
+  const home = s.map.regions.findIndex((r) => r.id === s.map.factions[f].home);
+  const anchors = new Set<number>();
+  s.regions.forEach((r, i) => r.marker === f && anchors.add(i));
+  if (isOpen(s, home)) anchors.add(home);
+  const out: number[] = [];
+  for (let r = 0; r < s.regions.length; r++) {
+    if (!isOpen(s, r)) continue;
+    if (s.adj[r].some((n) => anchors.has(n))) out.push(r);
+  }
+  return out;
+}
+
+function swapKey(sides: { region: number; out: number[] }[]): string {
+  return sides
+    .map((x) => `${x.region}:${[...x.out].sort().join('')}`)
+    .sort()
+    .join('|');
+}
+
+/** Would this swap exactly reverse another player's swap that was the last action? */
+function undoesLastSwap(s: GameState, rec: SwapRecord): boolean {
+  const last = s.lastSwap;
+  if (!last || last.player === rec.player) return false;
+  const reversed = swapKey([
+    { region: last.aRegion, out: last.bOut },
+    { region: last.bRegion, out: last.aOut },
+  ]);
+  return swapKey([
+    { region: rec.aRegion, out: rec.aOut },
+    { region: rec.bRegion, out: rec.bOut },
+  ]) === reversed;
+}
+
+// ---------------------------------------------------------------- move generation
+
+/** Distinct hand indices (one per distinct card). */
+function distinctCards(p: PlayerState): number[] {
+  const seen = new Set<string>();
+  const out: number[] = [];
+  p.hand.forEach((c, i) => {
+    const k = `${c.kind}${c.faction ?? ''}`;
+    if (!seen.has(k)) seen.add(k), out.push(i);
+  });
+  return out;
+}
+
+export function movesForCard(s: GameState, card: number): Move[] {
+  const p = s.players[s.current];
+  const c = p.hand[card];
+  const R = s.regions.length;
+  const out: Move[] = [];
+  switch (c.kind) {
+    case 'rally': {
+      const f = c.faction!;
+      const targets = s.supply[f] > 0 ? rallyTargets(s, f) : [];
+      for (const r of targets) out.push({ kind: 'rally', card, region: r });
+      if (!out.length) out.push({ kind: 'rally', card, region: null });
+      break;
+    }
+    case 'gather': {
+      const open = [...Array(R).keys()].filter((r) => isOpen(s, r));
+      const opts = [0, 1, 2].map((f) => (s.supply[f] > 0 && open.length ? open : [null]));
+      for (const a of opts[0]) for (const b of opts[1]) for (const d of opts[2]) out.push({ kind: 'gather', card, regions: [a, b, d] });
+      break;
+    }
+    case 'bargain': {
+      const free = s.order.map((o, i) => (!o.resolved && !o.sealed ? i : -1)).filter((i) => i >= 0);
+      for (let i = 0; i < free.length; i++)
+        for (let j = i + 1; j < free.length; j++)
+          for (const seal of [free[i], free[j]]) out.push({ kind: 'bargain', card, slots: [free[i], free[j]], seal });
+      if (!out.length) out.push({ kind: 'bargain', card, slots: null, seal: null });
+      break;
+    }
+    case 'shift': {
+      for (let ra = 0; ra < R; ra++) {
+        if (!isOpen(s, ra)) continue;
+        for (let rb = ra + 1; rb < R; rb++) {
+          if (!isOpen(s, rb)) continue;
+          for (let fa = 0; fa < 3; fa++) {
+            if (!s.regions[ra].followers[fa]) continue;
+            for (let fb = 0; fb < 3; fb++) {
+              if (!s.regions[rb].followers[fb]) continue;
+              if (fa === fb) continue;
+              const rec = { player: s.current, aRegion: ra, aOut: [fa], bRegion: rb, bOut: [fb] };
+              if (undoesLastSwap(s, rec)) continue;
+              out.push({ kind: 'shift', card, a: { region: ra, faction: fa }, b: { region: rb, faction: fb } });
+            }
+          }
+        }
+      }
+      // Only same-faction (no-op) swaps possible, or nothing at all: the card still gets played.
+      if (!out.length) out.push({ kind: 'shift', card, a: null, b: null });
+      break;
+    }
+    case 'scheme': {
+      for (let ra = 0; ra < R; ra++) {
+        if (!isOpen(s, ra)) continue;
+        for (const rb of s.adj[ra]) {
+          if (!isOpen(s, rb)) continue;
+          const fb = s.regions[rb].followers;
+          const n = total(fb);
+          if (!n) continue;
+          const pairs: number[][] = [];
+          if (n >= 2) {
+            for (let x = 0; x < 3; x++)
+              for (let y = x; y < 3; y++) {
+                if (x === y ? fb[x] >= 2 : fb[x] >= 1 && fb[y] >= 1) pairs.push([x, y]);
+              }
+          } else {
+            for (let x = 0; x < 3; x++) if (fb[x]) pairs.push([x]);
+          }
+          for (let fa = 0; fa < 3; fa++) {
+            if (!s.regions[ra].followers[fa]) continue;
+            for (const b of pairs) {
+              if (b.every((x) => x === fa) && b.length === 1) continue; // no-op
+              if (b.length === 2 && b[0] === fa && b[1] === fa) continue; // no-op
+              const rec = { player: s.current, aRegion: ra, aOut: [fa], bRegion: rb, bOut: b };
+              if (undoesLastSwap(s, rec)) continue;
+              out.push({ kind: 'scheme', card, a: { region: ra, faction: fa }, region: rb, b });
+            }
+          }
+        }
+      }
+      if (!out.length) out.push({ kind: 'scheme', card, a: null, region: null, b: [] });
+      break;
+    }
+  }
+  return out;
+}
+
+export function legalMoves(s: GameState): Move[] {
+  if (s.phase === 'over') return [];
+  if (s.phase === 'summon') return summonMoves(s);
+  const out: Move[] = [{ kind: 'pass' }];
+  for (const card of distinctCards(s.players[s.current])) out.push(...movesForCard(s, card));
+  return out;
+}
+
+export function summonMoves(s: GameState): Move[] {
+  const out: Move[] = [];
+  s.regions.forEach((r, region) => {
+    if (r.marker !== null) return;
+    for (let faction = 0; faction < 3; faction++) if (r.followers[faction]) out.push({ kind: 'summon', pick: { region, faction } });
+  });
+  if (!out.length) out.push({ kind: 'summon', pick: null });
+  return out;
+}
+
+/** Checks a move against the generated legal set. */
+export function isLegal(s: GameState, m: Move): boolean {
+  const key = JSON.stringify(normalize(m));
+  return legalMovesFor(s, m).some((x) => JSON.stringify(normalize(x)) === key);
+}
+
+function legalMovesFor(s: GameState, m: Move): Move[] {
+  if (s.phase === 'summon') return summonMoves(s);
+  if (m.kind === 'pass') return [{ kind: 'pass' }];
+  if (m.kind === 'summon') return [];
+  if (!(m.card >= 0 && m.card < s.players[s.current].hand.length)) return [];
+  return movesForCard(s, m.card);
+}
+
+function normalize(m: Move): Move {
+  if (m.kind === 'scheme') return { ...m, b: [...m.b].sort() };
+  if (m.kind === 'shift' && m.a && m.b && m.a.region > m.b.region) return { ...m, a: m.b, b: m.a };
+  if (m.kind === 'bargain' && m.slots) return { ...m, slots: [...m.slots].sort((x, y) => x - y) as [number, number] };
+  return m;
+}
+
+// ---------------------------------------------------------------- applying moves
+
+export interface ApplyOptions {
+  /** Skip legality checks (bots/simulations that only generate legal moves). */
+  trusted?: boolean;
+  /** Skip writing log lines. */
+  quiet?: boolean;
+}
+
+/** Returns a new state with the move applied. */
+export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameState {
+  if (!opt.trusted && !isLegal(s0, m)) throw new Error(`Illegal move: ${JSON.stringify(m)}`);
+  const s = cloneState(s0, !opt.quiet);
+  const log = (line: string) => {
+    if (!opt.quiet) s.log.push(line);
+  };
+  const p = s.players[s.current];
+
+  if (m.kind === 'summon') {
+    if (m.pick) {
+      s.regions[m.pick.region].followers[m.pick.faction]--;
+      p.court[m.pick.faction]++;
+      log(`${p.name} brings a ${factionName(s, m.pick.faction)} ${TERMS.follower} from ${regionName(s, m.pick.region)} to their ${TERMS.court}.`);
+    }
+    s.phase = 'act';
+    s.current = (s.current + 1) % s.players.length;
+    return s;
+  }
+
+  if (m.kind === 'pass') {
+    log(`${p.name} passes.`);
+    s.consecutivePasses++;
+    if (s.consecutivePasses >= s.players.length) {
+      s.consecutivePasses = 0;
+      resolveShowdown(s, log);
+    }
+    if (!s.end) s.current = (s.current + 1) % s.players.length;
+    return s;
+  }
+
+  // A card play.
+  const card = p.hand[m.card];
+  p.hand.splice(m.card, 1);
+  s.seq++;
+  p.lastPlayedSeq = s.seq;
+  p.actionsTaken++;
+  if (!p.hand.length) p.emptiedSeq = s.seq;
+  s.consecutivePasses = 0;
+  const label = cardLabel(s0, card);
+  let swap: SwapRecord | null = null;
+
+  switch (m.kind) {
+    case 'rally': {
+      const f = card.faction!;
+      if (m.region === null) {
+        log(`${p.name} plays ${label}, with no effect.`);
+        break;
+      }
+      const n = Math.min(2, s.supply[f]);
+      s.supply[f] -= n;
+      s.regions[m.region].followers[f] += n;
+      log(`${p.name} plays ${label}: ${n} ${factionName(s, f)} into ${regionName(s, m.region)}.`);
+      break;
+    }
+    case 'gather': {
+      const parts: string[] = [];
+      m.regions.forEach((r, f) => {
+        if (r === null || s.supply[f] <= 0) return;
+        s.supply[f]--;
+        s.regions[r].followers[f]++;
+        parts.push(`${factionName(s, f)} into ${regionName(s, r)}`);
+      });
+      log(`${p.name} plays ${label}: ${parts.join(', ') || 'no effect'}.`);
+      break;
+    }
+    case 'bargain': {
+      if (!m.slots) {
+        log(`${p.name} plays ${label}, with no effect.`);
+        break;
+      }
+      const [i, j] = m.slots;
+      const a = s.order[i].region;
+      s.order[i].region = s.order[j].region;
+      s.order[j].region = a;
+      s.order[m.seal!].sealed = true;
+      log(
+        `${p.name} plays ${label}: ${regionName(s, s.order[i].region)} moves to #${i + 1} and ${regionName(s, s.order[j].region)} to #${j + 1}; #${m.seal! + 1} is sealed.`,
+      );
+      break;
+    }
+    case 'shift': {
+      if (!m.a || !m.b) {
+        log(`${p.name} plays ${label}, with no effect.`);
+        break;
+      }
+      moveFollower(s, m.a.region, m.b.region, m.a.faction);
+      moveFollower(s, m.b.region, m.a.region, m.b.faction);
+      swap = { player: s.current, aRegion: m.a.region, aOut: [m.a.faction], bRegion: m.b.region, bOut: [m.b.faction] };
+      log(
+        `${p.name} plays ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with a ${factionName(s, m.b.faction)} in ${regionName(s, m.b.region)}.`,
+      );
+      break;
+    }
+    case 'scheme': {
+      if (!m.a || m.region === null) {
+        log(`${p.name} plays ${label}, with no effect.`);
+        break;
+      }
+      moveFollower(s, m.a.region, m.region, m.a.faction);
+      for (const f of m.b) moveFollower(s, m.region, m.a.region, f);
+      swap = { player: s.current, aRegion: m.a.region, aOut: [m.a.faction], bRegion: m.region, bOut: [...m.b] };
+      log(
+        `${p.name} plays ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with ${m.b
+          .map((f) => factionName(s, f))
+          .join(' + ')} in ${regionName(s, m.region)}.`,
+      );
+      break;
+    }
+  }
+  s.lastSwap = swap;
+  s.phase = 'summon';
+  // Nothing on the board to summon: skip straight on.
+  const first = summonMoves(s)[0];
+  if (first.kind === 'summon' && first.pick === null) {
+    s.phase = 'act';
+    s.current = (s.current + 1) % s.players.length;
+  }
+  return s;
+}
+
+function moveFollower(s: GameState, from: number, to: number, f: number) {
+  s.regions[from].followers[f]--;
+  s.regions[to].followers[f]++;
+}
+
+function resolveShowdown(s: GameState, log: (l: string) => void) {
+  const slot = nextSlot(s);
+  if (slot < 0) return;
+  const r = s.order[slot].region;
+  const region = s.regions[r];
+  const fc = region.followers;
+  const max = Math.max(...fc);
+  const leaders = [0, 1, 2].filter((f) => fc[f] === max);
+  if (max > 0 && leaders.length === 1) {
+    region.marker = leaders[0];
+    s.showdowns.push({ region: r, winner: leaders[0] });
+    log(`${TERMS.showdown[0].toUpperCase()}${TERMS.showdown.slice(1)} in ${regionName(s, r)}: ${factionName(s, leaders[0])} take ${TERMS.control}.`);
+  } else {
+    region.marker = 'unrest';
+    s.unrest++;
+    s.showdowns.push({ region: r, winner: null });
+    log(`${TERMS.showdown[0].toUpperCase()}${TERMS.showdown.slice(1)} in ${regionName(s, r)}: no clear winner, ${TERMS.unrest} (${s.unrest}/${UNREST_LIMIT}).`);
+  }
+  for (let f = 0; f < 3; f++) s.supply[f] += fc[f];
+  region.followers = [0, 0, 0];
+  s.order[slot].resolved = true;
+  s.lastSwap = null;
+
+  if (s.unrest >= UNREST_LIMIT) finish(s, invasionResult(s), log);
+  else if (nextSlot(s) < 0) finish(s, crowningResult(s), log);
+}
+
+function finish(s: GameState, end: GameEnd, log: (l: string) => void) {
+  s.end = end;
+  s.phase = 'over';
+  for (const line of end.explanation) log(line);
+}
+
+export function invasionResult(s: GameState): GameEnd {
+  const sets = s.players.map((p) => Math.min(...p.court));
+  const best = Math.max(...sets);
+  const tied = s.players.map((_, i) => i).filter((i) => sets[i] === best);
+  const winner = tied.reduce((a, b) => (s.players[b].lastPlayedSeq > s.players[a].lastPlayedSeq ? b : a));
+  const explanation = [
+    `${TERMS.invasion[0].toUpperCase()}${TERMS.invasion.slice(1)}! ${UNREST_LIMIT} ${TERMS.unrest} markers reached ${s.map.offshore.name}.`,
+    ...s.players.map((p, i) => `${p.name}: ${sets[i]} complete set${sets[i] === 1 ? '' : 's'}.`),
+  ];
+  if (tied.length > 1) explanation.push(`Tie broken by who played a card most recently.`);
+  explanation.push(`Winner: ${s.players[winner].name}.`);
+  return { kind: 'invasion', winner, explanation };
+}
+
+/** Faction ranking by regions controlled; ties go to the most recent showdown winner. */
+export function factionRanking(s: GameState): number[] {
+  const count = [0, 0, 0];
+  const lastWin = [-1, -1, -1];
+  s.showdowns.forEach((sd, i) => {
+    if (sd.winner !== null) count[sd.winner]++, (lastWin[sd.winner] = i);
+  });
+  return [0, 1, 2].sort((a, b) => count[b] - count[a] || lastWin[b] - lastWin[a]);
+}
+
+export function crowningResult(s: GameState): GameEnd {
+  const ranking = factionRanking(s);
+  const [top, second] = ranking;
+  const idx = s.players.map((_, i) => i);
+  idx.sort(
+    (a, b) =>
+      s.players[b].court[top] - s.players[a].court[top] ||
+      s.players[b].court[second] - s.players[a].court[second] ||
+      s.players[a].emptiedSeq - s.players[b].emptiedSeq ||
+      a - b,
+  );
+  const winner = idx[0];
+  const explanation = [
+    `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! All showdowns are done. ${factionName(s, top)} are the strongest faction.`,
+    ...s.players.map((p) => `${p.name}: ${p.court[top]} ${factionName(s, top)}, ${p.court[second]} ${factionName(s, second)}.`),
+    `Winner: ${s.players[winner].name}.`,
+  ];
+  return { kind: 'crowning', winner, ranking, explanation };
+}
+
+export function sameMove(a: Move, b: Move): boolean {
+  return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+}
+
+export type { Pick };

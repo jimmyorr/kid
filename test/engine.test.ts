@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyMove,
+  createGame,
+  crowningResult,
+  isLegal,
+  legalMoves,
+  rallyTargets,
+  total,
+  validateMap,
+} from '../src/engine/game';
+import type { GameState, Move } from '../src/engine/types';
+import { MAPS } from '../src/maps';
+import { longIsland } from '../src/maps/longIsland';
+import { makeRng } from '../src/engine/rng';
+
+const two = { players: [{ name: 'You', bot: null }, { name: 'Bot', bot: 'easy' as const }] };
+const three = { players: [{ name: 'You', bot: null }, { name: 'B1', bot: 'easy' as const }, { name: 'B2', bot: 'easy' as const }] };
+
+function followerCount(s: GameState): number {
+  return total(s.supply) + s.regions.reduce((a, r) => a + total(r.followers), 0) + s.players.reduce((a, p) => a + total(p.court), 0);
+}
+
+function idx(id: string) {
+  return longIsland.regions.findIndex((r) => r.id === id);
+}
+
+describe('maps', () => {
+  it('every map is valid', () => {
+    for (const m of MAPS) expect(validateMap(m)).toEqual([]);
+  });
+});
+
+describe('setup', () => {
+  it('fills each region to four, homes start with two of their own', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const s = createGame(longIsland, { ...three, seed });
+      for (const r of s.regions) expect(total(r.followers)).toBe(4);
+      longIsland.factions.forEach((f, fi) => expect(s.regions[idx(f.home)].followers[fi]).toBeGreaterThanOrEqual(2));
+      for (const p of s.players) expect(total(p.court)).toBe(2), expect(p.hand).toHaveLength(8);
+      expect(followerCount(s)).toBe(54);
+      expect(s.order.map((o) => o.region).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    }
+  });
+  it('removes two of each faction with two players', () => {
+    expect(followerCount(createGame(longIsland, { ...two, seed: 3 }))).toBe(48);
+  });
+});
+
+describe('rules', () => {
+  it('rally targets border the home region while it is open', () => {
+    const s = createGame(longIsland, { ...two, seed: 1 });
+    expect(rallyTargets(s, 0).map((r) => longIsland.regions[r].id)).toEqual(['rockaway']);
+    s.regions[idx('gravesend')].marker = 1; // home taken by someone else
+    expect(rallyTargets(s, 0)).toEqual([]);
+    s.regions[idx('westhampton')].marker = 0;
+    expect(rallyTargets(s, 0).map((r) => longIsland.regions[r].id).sort()).toEqual(['east-end', 'pine-barrens', 'south-shore']);
+  });
+
+  it('all players passing resolves the next showdown and returns followers', () => {
+    let s = createGame(longIsland, { ...two, seed: 5, startPlayer: 0 });
+    const first = s.order[0].region;
+    const before = [...s.regions[first].followers];
+    s = applyMove(s, { kind: 'pass' });
+    expect(s.order[0].resolved).toBe(false);
+    s = applyMove(s, { kind: 'pass' });
+    expect(s.order[0].resolved).toBe(true);
+    expect(total(s.regions[first].followers)).toBe(0);
+    const max = Math.max(...before);
+    const leaders = before.filter((x) => x === max).length;
+    expect(s.regions[first].marker).toBe(leaders === 1 ? before.indexOf(max) : 'unrest');
+    expect(s.current).toBe(0);
+  });
+
+  it('three unrest markers end the game by invasion', () => {
+    let s = createGame(longIsland, { ...two, seed: 9, startPlayer: 0 });
+    for (const o of s.order) s.regions[o.region].followers = [1, 1, 0];
+    for (let i = 0; i < 6; i++) s = applyMove(s, { kind: 'pass' });
+    expect(s.unrest).toBe(3);
+    expect(s.end?.kind).toBe('invasion');
+  });
+
+  it('cannot immediately undo another player’s swap', () => {
+    let s = createGame(longIsland, { ...two, seed: 2, startPlayer: 0 });
+    const a = idx('gravesend'), b = idx('east-end');
+    s.regions[a].followers = [3, 1, 0];
+    s.regions[b].followers = [0, 1, 3];
+    const shift = (card: number): Move => ({ kind: 'shift', card, a: { region: a, faction: 0 }, b: { region: b, faction: 2 } });
+    s = applyMove(s, shift(s.players[0].hand.findIndex((c) => c.kind === 'shift')));
+    s = applyMove(s, { kind: 'summon', pick: { region: idx('rockaway'), faction: s.regions[idx('rockaway')].followers.findIndex((x) => x > 0) } });
+    const card = s.players[1].hand.findIndex((c) => c.kind === 'shift');
+    const undo: Move = { kind: 'shift', card, a: { region: a, faction: 2 }, b: { region: b, faction: 0 } };
+    expect(isLegal(s, undo)).toBe(false);
+  });
+
+  it('crowning: strongest faction by regions, ties to the latest winner', () => {
+    const s = createGame(longIsland, { ...two, seed: 4 });
+    s.showdowns = [
+      { region: 0, winner: 1 },
+      { region: 1, winner: 2 },
+      { region: 2, winner: null },
+      { region: 3, winner: 1 },
+      { region: 4, winner: 2 },
+    ];
+    s.players[0].court = [5, 3, 1];
+    s.players[1].court = [0, 2, 4];
+    const end = crowningResult(s);
+    expect(end.ranking).toEqual([2, 1, 0]);
+    expect(end.winner).toBe(1);
+  });
+});
+
+describe('random full games', () => {
+  it('always end, conserve followers, and only make legal moves', () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const rng = makeRng(seed);
+      let s = createGame(longIsland, { ...(seed % 2 ? three : two), seed });
+      const count = followerCount(s);
+      let steps = 0;
+      while (!s.end) {
+        const ms = legalMoves(s);
+        expect(ms.length).toBeGreaterThan(0);
+        s = applyMove(s, ms[Math.floor(rng() * ms.length)]);
+        expect(followerCount(s)).toBe(count);
+        expect(s.regions.every((r) => r.followers.every((x) => x >= 0))).toBe(true);
+        expect(++steps).toBeLessThan(500);
+      }
+      for (const p of s.players) expect(p.actionsTaken).toBeLessThanOrEqual(8);
+    }
+  });
+});

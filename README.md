@@ -1,1 +1,48 @@
 # kid
+
+A browser game of shifting loyalties for one human against bots. The rules are an
+original implementation of a classic eight-region area-influence design. Maps are
+pluggable data, and the first map is Long Island, traced from the art in
+[jimmyorr/kid-li](https://github.com/jimmyorr/kid-li).
+
+## Running it
+
+```sh
+npm install
+npm run dev      # http://localhost:5173
+npm test         # rules engine tests
+npm run build    # static site in dist/ (works from any path, e.g. GitHub Pages)
+```
+
+Bot-vs-bot tournaments, useful when tuning bots:
+
+```sh
+npm run sim -- 40 normal easy          # games, level A, level B
+npm run sim -- 16 hard normal 1500     # last arg: Hard's thinking time in ms
+```
+
+Levels are `easy`, `normal`, `hard`, plus `random` and `passive` for testing.
+
+## How it's organized
+
+| Path | What it is |
+|---|---|
+| `src/engine/` | Rules engine. Pure functions over a `GameState`, with no DOM. `legalMoves` and `applyMove` are the whole API. |
+| `src/maps/` | Map data. Each map lists its regions (name, color, SVG shape), borders, three factions with home regions, and the off-board space where unrest piles up. |
+| `src/terms.ts` | All player-facing vocabulary (card names, piece names, title) in one place. |
+| `src/bots/` | Bots. Easy and Normal are one-step greedy players over a board evaluation. Hard is a Monte Carlo tree search. Bots run in a Web Worker. |
+| `src/ui/` | Plain TypeScript and SVG front end. No framework. |
+
+### Adding a map
+
+Write a `MapDef` in `src/maps/<name>.ts` and add it to `MAPS` in `src/maps/index.ts`.
+`validateMap` (run by the tests) checks that borders name real regions, that the map
+is connected, and that each of the three factions has its own home region.
+
+## Status
+
+First playable version: 2 or 3 players (you plus 1 or 2 bots), the base 8-card
+hands, and undo for your own moves. Games are saved in the browser, so a reload
+picks up where you left off.
+
+Faction names, card names and the title are placeholders until they're chosen.
