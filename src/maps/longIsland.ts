@@ -1,4 +1,5 @@
 import type { MapDef } from '../engine/types';
+import { factionsWithHomes } from './factions';
 
 // Long Island, traced from the board art in jimmyorr/kid-li (exports/board-front.png),
 // rotated so west is on the left. Borders were read off the same image.
@@ -6,8 +7,6 @@ import type { MapDef } from '../engine/types';
 // The board lines up one-to-one with the classic eight-region layout:
 // Gravesend is the far tip (home of Red), Westhampton is the western
 // home (Blue) and The Bluffs the eastern home (Yellow).
-//
-// PLACEHOLDER: Red, Blue and Yellow stand in until the real faction names are picked.
 
 export const longIsland: MapDef = {
   id: 'long-island',
@@ -114,11 +113,7 @@ export const longIsland: MapDef = {
     ['pine-barrens', 'east-end'],
     ['the-bluffs', 'east-end'],
   ],
-  factions: [
-    { id: 'red', name: 'Red', color: '#c62828', ink: '#ffffff', home: 'gravesend' },
-    { id: 'blue', name: 'Blue', color: '#1e56b0', ink: '#ffffff', home: 'westhampton' },
-    { id: 'yellow', name: 'Yellow', color: '#f2c200', ink: '#222222', home: 'the-bluffs' },
-  ],
+  factions: factionsWithHomes(['gravesend', 'westhampton', 'the-bluffs']),
   offshore: {
     name: 'Connecticut',
     label: { x: 640, y: 52 },

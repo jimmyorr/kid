@@ -28,7 +28,7 @@ Levels are `easy`, `normal`, `hard`, plus `random` and `passive` for testing.
 | Path | What it is |
 |---|---|
 | `src/engine/` | Rules engine. Pure functions over a `GameState`, with no DOM. `legalMoves` and `applyMove` are the whole API. |
-| `src/maps/` | Map data. Each map lists its regions (name, color, SVG shape), borders, three factions with home regions, and the off-board space where unrest piles up. |
+| `src/maps/` | Map data. Each map lists its regions (name, color, SVG shape), borders, a home region for each faction, and the off-board space where unrest piles up. |
 | `src/terms.ts` | All player-facing vocabulary (card names, piece names, title) in one place. |
 | `src/bots/` | Bots. Easy and Normal are one-step greedy players over a board evaluation. Hard is a Monte Carlo tree search. Bots run in a Web Worker. |
 | `src/ui/` | Plain TypeScript and SVG front end. No framework. |
@@ -36,6 +36,9 @@ Levels are `easy`, `normal`, `hard`, plus `random` and `passive` for testing.
 ### Adding a map
 
 Write a `MapDef` in `src/maps/<name>.ts` and add it to `MAPS` in `src/maps/index.ts`.
+The factions (Red, Blue and Yellow) are the same on every map and live in
+`src/maps/factions.ts`: a map only picks their homes, with
+`factionsWithHomes([redHome, blueHome, yellowHome])`.
 `validateMap` (run by the tests) checks that borders name real regions, that the map
 is connected, and that each of the three factions has its own home region.
 
@@ -45,4 +48,4 @@ First playable version: 2 or 3 players (you plus 1 or 2 bots), the base 8-card
 hands, and undo for your own moves. Games are saved in the browser, so a reload
 picks up where you left off.
 
-Faction names, card names and the title are placeholders until they're chosen.
+Card names and the title are placeholders until they're chosen.
