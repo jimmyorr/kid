@@ -1097,7 +1097,7 @@ function render(ui: UI, refit = true) {
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
   const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-modal')?.scrollTop ?? 0;
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
-  ui.root.innerHTML = body + (ui.showSettings ? renderSettings(ui) : '');
+  ui.root.innerHTML = body + renderModals(ui);
   // If the board came out at a different scale than its pieces were sized for, draw it once more.
   if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
@@ -1496,20 +1496,28 @@ function renderGame(ui: UI): string {
       </div>`
       }
     </aside>
-    ${
-      ui.showRules
-        ? `<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
+  </div>`;
+}
+
+/** Renders all active modal overlays at root level (outside `.game`'s grid/overflow stacking context). */
+function renderModals(ui: UI): string {
+  const s = ui.state;
+  const parts: string[] = [];
+  if (ui.showRules && s) {
+    parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
       <div class="rules-head"><h2 id="rules-t">How to play</h2><button data-act="rules-close" class="ghost" aria-label="Close rules">✕</button></div>
       <div class="rules-body">${rulesHtml(s.map)}</div>
-    </div></div>`
-        : ''
-    }
-    ${ui.confirmLeave ? `<div class="overlay" data-act="backdrop"><div class="end" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
+    </div></div>`);
+  }
+  if (ui.confirmLeave && s) {
+    parts.push(`<div class="overlay" data-act="backdrop"><div class="end" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
       <h2 id="leave-t">${ui.mp ? 'Leave this room?' : 'Leave this game?'}</h2>
       <p>${ui.mp ? 'You can rejoin later with the same room link.' : 'Your current game will be lost.'}</p>
       <div class="row"><button data-act="leave-no" class="primary">Keep playing</button><button data-act="leave-yes" class="ghost">${ui.mp ? 'Leave room' : 'Leave game'}</button></div>
-    </div></div>` : ''}
-  </div>`;
+    </div></div>`);
+  }
+  if (ui.showSettings) parts.push(renderSettings(ui));
+  return parts.join('');
 }
 
 /** The unrest track shown on phones, where the board leaves the offshore label off. Uses a short fixed label so it never truncates. */

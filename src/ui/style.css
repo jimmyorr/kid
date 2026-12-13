@@ -489,7 +489,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .log.open::after { content: '▴'; position: sticky; top: 0; float: right; margin-left: 6px; }
 
   /* Tray: what to do, Pass, and your cards, in one box. */
-  .side { grid-area: tray; position: static; overflow: visible; gap: 6px; padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
+  .side { grid-area: tray; position: static; z-index: auto; overflow: visible; gap: 6px; padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
   .side:has(.prompt.mine) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .side:has(.result) { padding: 0; border: 0; box-shadow: none; background: none; }
   .prompt, .prompt.mine { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; padding: 0 0 0 3px; border: 0; box-shadow: none; background: none; font-size: 13.5px; }
