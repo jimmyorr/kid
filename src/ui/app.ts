@@ -72,6 +72,8 @@ interface UI {
   flash: Map<string, number>;
   /** Log lines before this index were there at (or before) your last move. */
   logSeen: number;
+  /** Phones: the whole log is showing instead of just the latest moves. */
+  logOpen?: boolean;
 }
 
 /** A row of toggle buttons that acts as a single-choice control (radio group). */
@@ -151,6 +153,8 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
   PORTRAIT.addEventListener('change', () => render(ui));
+  window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
+  initLongPress(root);
   document.title = TERMS.title;
   render(ui);
   maybeBot(ui);
@@ -531,6 +535,10 @@ function onClick(ui: UI, e: Event) {
     save(ui);
     return render(ui);
   }
+  if (act === 'log') {
+    ui.logOpen = !ui.logOpen;
+    return render(ui);
+  }
   if (!s || s.end) return;
   if (act === 'undo') {
     const prev = ui.history.pop();
@@ -591,7 +599,7 @@ function onKey(ui: UI, e: KeyboardEvent) {
   }
   const t = e.target as HTMLElement;
   // Map regions and chips are SVG groups with role="button": make Enter and Space click them.
-  if ((e.key === 'Enter' || e.key === ' ') && t instanceof SVGElement && t.dataset.act) {
+  if ((e.key === 'Enter' || e.key === ' ') && (t instanceof SVGElement || t.getAttribute('role') === 'button') && t.dataset.act) {
     e.preventDefault();
     t.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     return;
@@ -612,14 +620,17 @@ function onChange(ui: UI, e: Event) {
 
 // ---------------------------------------------------------------- rendering
 
-function render(ui: UI) {
+function render(ui: UI, refit = true) {
   const now = performance.now();
   for (const [k, t] of ui.flash) if (now - t > FLASH_MS) ui.flash.delete(k);
   // Re-rendering replaces the DOM, so remember which control had focus and put it back.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
   ui.root.innerHTML = (ui.state ? renderGame(ui) : renderSetup(ui)) + (ui.showSettings ? renderSettings(ui) : '');
+  // If the board came out at a different scale than its pieces were sized for, draw it once more.
+  if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
+  decorateLabels(ui.root);
   const log = ui.root.querySelector('.log');
   if (log) log.scrollTop = log.scrollHeight;
   if (hadFocus && !ui.confirmLeave && !ui.showRules) {
@@ -657,6 +668,13 @@ function renderSetup(ui: UI): string {
 }
 
 const GEAR = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6a8 8 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.7a8 8 0 0 1 0 2.2l2 1.7-1.7 2.9-2.5-.9a8 8 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a8 8 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.7a8 8 0 0 1 0-2.2l-2-1.7 1.7-2.9 2.5.9a8 8 0 0 1 1.9-1.1zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg>`;
+
+const icon = (d: string) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="ico"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
+const ICONS = {
+  undo: icon('M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'),
+  help: icon('M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.5M12 18.2v.1M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4z'),
+  newGame: icon('M12 5v14M5 12h14'),
+};
 
 const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="Settings" aria-label="Settings">${GEAR}</button>`;
 
@@ -785,17 +803,18 @@ function renderGame(ui: UI): string {
   const myTurn = s.current === HUMAN && !s.end;
   const selCard = ui.sel?.card;
   return `
-  <div class="game">
+  <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
       <h1>${esc(TERMS.title)}${MAPS.length > 1 ? ` <span class="mapname">· ${esc(s.map.name)}</span>` : ''}</h1>
       <div class="hdr-actions">
-        <button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action">↶ Undo</button>
-        <button data-act="rules" class="ghost">Help</button>
-        <button data-act="menu" class="ghost">New game</button>
+        <button data-act="undo" class="ghost" ${ui.history.length && !s.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>
+        <button data-act="rules" class="ghost" title="How to play" aria-label="Help">${ICONS.help}<span class="lbl">Help</span></button>
+        <button data-act="menu" class="ghost" title="New game" aria-label="New game">${ICONS.newGame}<span class="lbl">New game</span></button>
         ${settingsButton()}
       </div>
     </header>
     ${renderOrder(ui, cl)}
+    ${renderTrack(ui)}
     <section class="board">${renderMap(ui, cl)}</section>
     <section class="status">
       <div class="players">
@@ -803,7 +822,7 @@ function renderGame(ui: UI): string {
           .map(
             (p, i) => `<div class="player ${i === s.current && !s.end ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
               <div class="pname">${esc(p.name)}${i === s.current && !s.end && ui.thinking ? ' <span class="spinner"></span>' : ''}</div>
-              <div class="court">${TERMS.court}: ${[0, 1, 2]
+              <div class="court"><span class="court-lbl">${TERMS.court}:</span> ${[0, 1, 2]
                 .map((f) => {
                   const fa = flashAttrs(ui, `p:${i}:${f}`);
                   return factionDot(s, f, p.court[f], fa.cls, { style: fa.style });
@@ -815,14 +834,14 @@ function renderGame(ui: UI): string {
           .join('')}
         <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
       </div>
-      <div class="log">${s.log.map((l, i) => `<div class="${i >= ui.logSeen && !s.end ? 'new' : ''}">${esc(l)}</div>`).join('')}</div>
+      ${renderLog(ui)}
     </section>
     <aside class="side">
       ${
         s.end
           ? renderEnd(s)
           : `<div class="prompt ${myTurn ? 'mine' : ''}">
-        <div aria-live="polite">${esc(cl.prompt)}</div>
+        <div class="prompt-text" aria-live="polite">${esc(cl.prompt)}</div>
         <div class="row">
           ${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}
           ${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}
@@ -838,8 +857,9 @@ function renderGame(ui: UI): string {
             .map((c, i) => {
               const fd = c.kind === 'rally' ? s.map.factions[c.faction!] : null;
               const usable = myTurn && s.phase === 'act';
-              return `<button class="card ${selCard === i ? 'selected' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'disabled'} title="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
-                <span class="card-name">${esc(cardLabel(s, c))}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
+              // aria-disabled rather than disabled, so a long press can still show the card's text on a bot's turn.
+              return `<button class="card ${selCard === i ? 'selected' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
+                <span class="card-name">${esc(cardLabel(s, c)).replace(/-/g, '\u2011')}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
             .join('') || '<p class="muted">No cards left.</p>'}
         </div>
@@ -860,6 +880,28 @@ function renderGame(ui: UI): string {
       <div class="row"><button data-act="leave-no" class="primary">Keep playing</button><button data-act="leave-yes" class="ghost">Leave game</button></div>
     </div></div>` : ''}
   </div>`;
+}
+
+/** The invader and its unrest spaces. Shown on phones, where the board leaves the offshore name off. */
+function renderTrack(ui: UI): string {
+  const s = ui.state!;
+  const slots = Array.from({ length: UNREST_LIMIT }, (_, i) => {
+    const fa = flashAttrs(ui, `u:${i}`);
+    return `<i class="${i < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>✕</i>`;
+  }).join('');
+  return `<div class="track" title="${esc(`${s.map.offshore.name} invades at ${UNREST_LIMIT} ${TERMS.unrest}`)}" aria-label="${esc(`${TERMS.unrest} ${s.unrest} of ${UNREST_LIMIT}`)}"><span class="track-name">${esc(s.map.offshore.name)}</span><span class="track-slots">${slots}</span></div>`;
+}
+
+/** The game log. On phones it shows only the latest moves until tapped. */
+function renderLog(ui: UI): string {
+  const s = ui.state!;
+  // Collapsed: what happened since your last move (at most two lines), or else the last line.
+  const from = Math.max(Math.min(ui.logSeen, s.log.length - 1), s.log.length - 2);
+  const lines = s.log
+    .map((l, i) => `<div class="${i >= ui.logSeen && !s.end ? 'new' : ''} ${i >= from ? 'latest' : ''}">${esc(l)}</div>`)
+    .join('');
+  // The wrapper keeps the log's place on phones, where the open log spreads up over the board.
+  return `<div class="log-wrap"><div class="log ${ui.logOpen ? 'open' : ''}" data-act="log" role="button" tabindex="0" aria-expanded="${!!ui.logOpen}" aria-label="Game log">${lines}</div></div>`;
 }
 
 /** Colored stripe on a player panel: one segment per faction they lead in court, dashed when tied. */
@@ -925,6 +967,205 @@ const CHIP_GAP = 24;
 /** Phones held upright get the board turned a quarter turn, so a long map runs top to bottom. */
 const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
 
+type PieceBox = { x0: number; x1: number; y0: number; y1: number };
+const boxesHit = (a: PieceBox, b: PieceBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/**
+ * Where each region's pieces go on the turned board. Pieces huddle (two side by side, three in a triangle); where
+ * that would run into a neighbor's pieces they line up in a column instead, and clusters that still touch are
+ * nudged apart a little.
+ */
+function layoutPieces(s: GameState, P: (x: number, y: number) => [number, number], R: number) {
+  const h = 1.05 * R;
+  const huddle = (n: number): [number, number][] =>
+    n <= 1 ? [[0, 0]] : n === 2 ? [[-h, 0], [h, 0]] : [[-h, -0.9 * R], [h, -0.9 * R], [0, 0.9 * R]];
+  const column = (n: number): [number, number][] => Array.from({ length: n }, (_, k) => [0, (k - (n - 1) / 2) * 2.1 * R]);
+  const boxOf = (c: [number, number], offs: [number, number][]): PieceBox => ({
+    x0: c[0] + Math.min(...offs.map((o) => o[0])) - R,
+    x1: c[0] + Math.max(...offs.map((o) => o[0])) + R,
+    y0: c[1] + Math.min(...offs.map((o) => o[1])) - R,
+    y1: c[1] + Math.max(...offs.map((o) => o[1])) + R,
+  });
+  const L = s.map.regions.map((r, i) => {
+    const n = s.regions[i].marker === null ? s.regions[i].followers.filter((x) => x > 0).length : 0;
+    const home = P(r.label.x, r.label.y);
+    const offs = huddle(n);
+    return { n, home, c: [...home] as [number, number], offs, box: boxOf(home, offs) };
+  });
+  L.forEach((a, i) => {
+    if (a.n < 2 || !L.some((b, j) => j !== i && boxesHit(a.box, b.box))) return;
+    a.offs = column(a.n);
+    a.box = boxOf(a.c, a.offs);
+  });
+  for (let pass = 0; pass < 12; pass++) {
+    let moved = false;
+    L.forEach((a, i) =>
+      L.forEach((b, j) => {
+        if (j <= i || !boxesHit(a.box, b.box)) return;
+        const ox = Math.min(a.box.x1, b.box.x1) - Math.max(a.box.x0, b.box.x0);
+        const oy = Math.min(a.box.y1, b.box.y1) - Math.max(a.box.y0, b.box.y0);
+        const ax = ox < oy ? 0 : 1; // push apart along the axis that overlaps less
+        const d = (Math.min(ox, oy) + 1) / 2;
+        const sign = a.c[ax] < b.c[ax] || (a.c[ax] === b.c[ax] && i < j) ? -1 : 1;
+        for (const [q, sg] of [[a, sign], [b, -sign]] as const) {
+          const next = q.c[ax] + sg * d;
+          // Control markers stay put, and pieces don't stray far from their region.
+          if (q.n === 0 || Math.abs(next - q.home[ax]) > 2.2 * R) continue;
+          q.c[ax] = next;
+          q.box = boxOf(q.c, q.offs);
+          moved = true;
+        }
+      }),
+    );
+    if (!moved) break;
+  }
+  return L;
+}
+
+/**
+ * The turned board is drawn to fit the screen, so its scale depends on the phone. Pieces, markers and names are
+ * sized from the scale of the last layout (screen pixels per board unit) so they keep a readable, tappable size.
+ */
+let rotScale = 0.45;
+const rotSizes = () => {
+  const R = 11 / rotScale;
+  return { R, GAP: R * 2.15, K: R / 15, LF: 10.5 / rotScale };
+};
+
+/**
+ * The turned board's viewBox: the regions' bounds after turning, widened to fit a full column of three pieces on
+ * any region, plus a margin and headroom for a name above the top region's pieces.
+ */
+function rotatedBox(m: MapDef, P: (x: number, y: number) => [number, number], R: number): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = ([x, y]: [number, number]) => {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  };
+  for (const r of m.regions) {
+    for (const poly of r.shape)
+      for (const pt of poly.trim().split(/\s+/)) {
+        const [a, b] = pt.split(',').map(Number);
+        add(P(a, b));
+      }
+    const [x, y] = P(r.label.x, r.label.y);
+    add([x - 2.1 * R, y - 1.9 * R]);
+    add([x + 2.1 * R, y + 1.9 * R]);
+  }
+  const M = 12, TOP = rotSizes().LF * 1.8;
+  return [Math.round(x0 - M), Math.round(y0 - TOP), Math.round(x1 - x0 + 2 * M), Math.round(y1 - y0 + TOP + M)];
+}
+
+/**
+ * Phones held upright: size the board column so the turned board fills the height it has, and the panels
+ * beside it take the rest of the width.
+ */
+function fitBoard(root: HTMLElement): boolean {
+  const game = root.querySelector<HTMLElement>('.game');
+  const board = root.querySelector<HTMLElement>('.board');
+  const svg = root.querySelector<SVGSVGElement>('svg.map.rot');
+  if (!game || !board || !svg) {
+    game?.style.removeProperty('--bw');
+    return false;
+  }
+  const [, , w, h] = (svg.dataset.box ?? '').split(' ').map(Number);
+  const bw = Math.round(Math.min(board.clientHeight * (w / h), game.clientWidth * 0.62));
+  game.style.setProperty('--bw', `${bw}px`);
+  lastBoardWidth = bw;
+  const scale = Math.min(svg.clientWidth / w, svg.clientHeight / h);
+  if (!scale || Math.abs(scale - rotScale) / rotScale < 0.04) return false;
+  rotScale = scale;
+  return true;
+}
+let lastBoardWidth = 0;
+
+/**
+ * Gives each region name a soft backdrop and puts its order number in a small badge. Done after the board is on
+ * the page so the shapes can be sized to the text as drawn.
+ */
+function decorateLabels(root: HTMLElement) {
+  const NS = 'http://www.w3.org/2000/svg';
+  root.querySelectorAll<SVGGElement>('svg.map .rlabel-g').forEach((g) => {
+    const text = g.querySelector('text');
+    if (!text || g.querySelector('rect')) return;
+    const num = text.querySelector<SVGTSpanElement>('.rnum');
+    const n = text.getNumberOfChars();
+    if (!n || !num) return;
+    const numStart = n - num.getNumberOfChars();
+    const bb = text.getBBox();
+    const first = text.getExtentOfChar(numStart);
+    const last = text.getExtentOfChar(n - 1);
+    const named = numStart > 0;
+    const padX = bb.height * 0.3, padY = bb.height * 0.06;
+    const rect = (cls: string, x: number, y: number, w: number, h: number) => {
+      const r = document.createElementNS(NS, 'rect');
+      r.setAttribute('class', cls);
+      r.setAttribute('x', String(x)); r.setAttribute('y', String(y));
+      r.setAttribute('width', String(w)); r.setAttribute('height', String(h));
+      r.setAttribute('rx', String(h / 2));
+      return r;
+    };
+    const bh = bb.height * 0.92;
+    const by = bb.y + (bb.height - bh) / 2;
+    const badgeW = Math.max(bh, last.x + last.width - first.x + bh * 0.5);
+    const badgeX = (first.x + last.x + last.width) / 2 - badgeW / 2;
+    if (named) g.insertBefore(rect('rl-bg', bb.x - padX, bb.y - padY, badgeX + badgeW - bb.x + padX + padY, bb.height + 2 * padY), text);
+    g.insertBefore(rect('rl-badge', badgeX, by, badgeW, bh), text);
+  });
+}
+
+/**
+ * Touch and hold a card to read its full text (a mouse gets the hover title). Releasing after the text shows
+ * doesn't play the card.
+ */
+function initLongPress(root: HTMLElement) {
+  let timer = 0;
+  let start: { x: number; y: number } | null = null;
+  let shown = false;
+  const hide = () => {
+    clearTimeout(timer);
+    start = null;
+    root.querySelector('.card-tip')?.remove();
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const card = (e.target as Element).closest?.<HTMLElement>('.card[data-help]');
+    if (!card || e.pointerType === 'mouse') return;
+    hide();
+    shown = false;
+    start = { x: e.clientX, y: e.clientY };
+    timer = window.setTimeout(() => {
+      shown = true;
+      const tip = document.createElement('div');
+      tip.className = 'card-tip';
+      tip.setAttribute('role', 'tooltip');
+      tip.textContent = card.dataset.help ?? '';
+      root.appendChild(tip);
+      const r = card.getBoundingClientRect();
+      const w = tip.offsetWidth;
+      tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8)}px`;
+      tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 8)}px`;
+    }, 450);
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) hide();
+  });
+  root.addEventListener('pointerup', hide);
+  root.addEventListener('pointercancel', hide);
+  root.addEventListener('contextmenu', (e) => {
+    if ((e.target as Element).closest?.('.card')) e.preventDefault();
+  });
+  root.addEventListener(
+    'click',
+    (e) => {
+      if (shown && (e.target as Element).closest?.('.card')) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+      shown = false;
+    },
+    true,
+  );
+}
+
 function renderMap(ui: UI, cl: Clickables): string {
   const s = ui.state!;
   const m = s.map;
@@ -935,8 +1176,12 @@ function renderMap(ui: UI, cl: Clickables): string {
   // Most maps turn clockwise; a map can ask for counterclockwise so north ends up on top.
   const ccw = m.portraitTurn === 'ccw';
   const P = (x: number, y: number): [number, number] => (!rot ? [x, y] : ccw ? [y - vy, vx + vw - x] : [vy + vh - y, x - vx]);
-  const R = rot ? 15 : CHIP_R;
-  const GAP = rot ? 32 : CHIP_GAP;
+  // The turned board is drawn smaller (it fits the screen), so its pieces and markers are drawn bigger.
+  const rs = rotSizes();
+  const R = rot ? rs.R : CHIP_R;
+  const GAP = rot ? rs.GAP : CHIP_GAP;
+  const K = rot ? rs.K : 1;
+  const fs = (px: number) => (rot ? ` style="font-size:${(px * K).toFixed(1)}px"` : '');
   const sel = ui.sel;
   const picked = new Set<string>();
   if (sel?.kind === 'shift' && sel.a) picked.add(chipKey(sel.a));
@@ -945,15 +1190,14 @@ function renderMap(ui: UI, cl: Clickables): string {
   const nextRegion = next >= 0 ? s.order[next].region : -1;
   const fills = regionColors(m, paletteById(ui.setup.palette));
   const parts: string[] = [];
-  // Turned, the top end needs headroom for the first region's name.
-  const box = rot ? [0, -22, vh, vw + 22] : [vx, vy, vw, vh];
+  // Turned, the board is cropped to the regions (the empty water and mainland beside them go), with headroom at the
+  // top for the first region's name. The offshore name and unrest spaces move off the board (see renderTrack).
+  const box = rot ? rotatedBox(m, P, R) : [vx, vy, vw, vh];
   parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}" class="water"/>`);
   if (rot) parts.push(ccw ? `<g transform="matrix(0 -1 1 0 ${-vy} ${vx + vw})">` : `<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
   parts.push((m.seaLanes ?? []).map((l) => `<path d="${l.path}" class="sea-lane"/>`).join(''));
-  const [ox0, oy] = P(m.offshore.label.x, m.offshore.label.y);
-  // Keep the name and its three slots on screen when the board is turned.
-  const ox = rot ? Math.min(Math.max(ox0, 45), box[2] - 45) : ox0;
+  const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
   const text: string[] = [];
   text.push(`<text x="${ox}" y="${oy}" class="offshore-name">${esc(m.offshore.name)}</text>`);
   for (let i = 0; i < UNREST_LIMIT; i++) {
@@ -979,9 +1223,10 @@ function renderMap(ui: UI, cl: Clickables): string {
     parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
   }
   if (rot) parts.push('</g>');
-  parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
+  if (!rot) parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
   const shown = shownOrder(ui);
-  const labels = rot ? placeRotatedLabels(ui, m, shown, P, R, GAP) : null;
+  const pieces = rot ? layoutPieces(s, P, R) : null;
+  const labels = pieces ? placeRotatedLabels(m, shown, pieces, box) : null;
   m.regions.forEach((r, i) => {
     const st = s.regions[i];
     const [x, y] = P(r.label.x, r.label.y);
@@ -989,33 +1234,34 @@ function renderMap(ui: UI, cl: Clickables): string {
     const slot = shown.indexOf(i);
     // Name and pieces sit in one group that shrinks back toward the region's anchor when zoomed.
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
+    // Name and order number; decorateLabels adds the backdrop and the number's badge once they're on the page.
     if (labels) {
       const l = labels[i];
       parts.push(
-        `<text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle">${l.short ? '' : `${esc(r.name)} `}<tspan class="rnum">#${slot + 1}</tspan>${l.short ? `<title>${esc(r.name)}</title>` : ''}</text>`,
+        `<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${rs.LF.toFixed(1)}px">${l.short ? '' : `${esc(r.name)} `}<tspan class="rnum">${slot + 1}</tspan>${l.short ? `<title>${esc(r.name)}</title>` : ''}</text></g>`,
       );
     } else {
       const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
       parts.push(
-        `<text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)} <tspan class="rnum">#${slot + 1}</tspan></text>`,
+        `<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)} <tspan class="rnum">${slot + 1}</tspan></text></g>`,
       );
     }
     const mf = flashAttrs(ui, `m:${i}`);
     const mStyle = mf.style ? ` style="${mf.style}"` : '';
     if (st.marker === 'unrest') {
-      parts.push(`<g class="marker unrest ${mf.cls}"${mStyle}><circle cx="${x}" cy="${y}" r="15"/><text x="${x}" y="${y + 5}">✕</text></g>`);
+      parts.push(`<g class="marker unrest ${mf.cls}"${mStyle}><circle cx="${x}" cy="${y}" r="${15 * K}"/><text x="${x}" y="${y + 5 * K}"${fs(15)}>✕</text></g>`);
     } else if (st.marker !== null) {
       const fd = m.factions[st.marker];
       parts.push(
-        `<g class="marker ${mf.cls}"${mStyle}><path d="M${x - 12},${y - 14} h24 v22 l-12,8 l-12,-8 z" fill="${fd.color}" stroke="#222" stroke-width="1.5"/><title>${esc(fd.name)} ${TERMS.control}</title></g>`,
+        `<g class="marker ${mf.cls}"${mStyle}><path d="M${x - 12 * K},${y - 14 * K} h${24 * K} v${22 * K} l${-12 * K},${8 * K} l${-12 * K},${-8 * K} z" fill="${fd.color}" stroke="#222" stroke-width="1.5"/><title>${esc(fd.name)} ${TERMS.control}</title></g>`,
       );
     } else {
       const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
       present.forEach((f, k) => {
         const n = st.followers[f];
         const off = (k - (present.length - 1) / 2) * GAP;
-        const dx = rot ? 0 : off;
-        const dy = rot ? off : 0;
+        // Turned: offsets from the region's anchor to where layoutPieces put this piece.
+        const [dx, dy]: [number, number] = pieces ? [pieces[i].c[0] - x + pieces[i].offs[k][0], pieces[i].c[1] - y + pieces[i].offs[k][1]] : [off, 0];
         const fd = m.factions[f];
         const key = `${i}:${f}`;
         const fa = flashAttrs(ui, `c:${i}:${f}`);
@@ -1024,14 +1270,14 @@ function renderMap(ui: UI, cl: Clickables): string {
         const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
         const ping = fa.cls ? `<circle class="ping" cx="${x + dx}" cy="${y + dy}" r="${R}"/>` : '';
         parts.push(
-          `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${esc(desc)}</title></g>`,
+          `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}<circle cx="${x + dx}" cy="${y + dy}" r="${R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5 * K}" fill="${fd.ink}"${fs(15)}>${n}</text><title>${esc(desc)}</title></g>`,
         );
       });
     }
     parts.push('</g>');
   });
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
-  return `<svg viewBox="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+  return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
 }
 
 /**
@@ -1039,37 +1285,37 @@ function renderMap(ui: UI, cl: Clickables): string {
  * column of pieces; one that would run into another name or another region's pieces drops
  * to just its number (the order bar and a hover title still give the name).
  */
-function placeRotatedLabels(ui: UI, m: MapDef, shown: number[], P: (x: number, y: number) => [number, number], R: number, GAP: number) {
-  const s = ui.state!;
-  type Box = { x0: number; x1: number; y0: number; y1: number };
-  const hit = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-  const centers = m.regions.map((r) => P(r.label.x, r.label.y));
-  const pieceBox = m.regions.map((_, i) => {
-    const n = Math.max(1, s.regions[i].followers.filter((x) => x > 0).length);
-    const [x, y] = centers[i];
-    const half = ((n - 1) / 2) * GAP + R;
-    return { x0: x - R, x1: x + R, y0: y - half, y1: y + half };
-  });
+function placeRotatedLabels(m: MapDef, shown: number[], pieces: ReturnType<typeof layoutPieces>, box: number[]) {
+  type Box = PieceBox;
+  const hit = boxesHit;
+  const pieceBox = pieces.map((p) => p.box);
   const placed: Box[] = [];
+  const LF = rotSizes().LF;
   return m.regions.map((r, i) => {
-    const [x] = centers[i];
-    const num = `#${shown.indexOf(i) + 1}`;
-    const label = (txt: string, y: number): Box => {
-      const w = txt.length * 6.4;
-      return { x0: x - w / 2, x1: x + w / 2, y0: y - 11, y1: y + 2 };
+    const [cx, cy] = pieces[i].c;
+    const pb = pieceBox[i];
+    const num = `${shown.indexOf(i) + 1}`;
+    // Roughly the drawn size of the name and its number badge, backdrop included (font size LF).
+    const label = (txt: string, x: number, y: number): Box => {
+      const w = txt.length * LF * 0.56 + LF * 1.1;
+      return { x0: x - w / 2, x1: x + w / 2, y0: y - LF * 1.05, y1: y + LF * 0.35 };
     };
-    const clear = (b: Box) => !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b));
-    // Try above the pieces, then below; otherwise fall back to the number above.
-    for (const y of [pieceBox[i].y0 - 6, pieceBox[i].y1 + 15]) {
-      const b = label(`${r.name} ${num}`, y);
-      if (clear(b)) {
-        placed.push(b);
-        return { x, y, short: false };
-      }
-    }
-    const y = pieceBox[i].y0 - 6;
-    placed.push(label(num, y));
-    return { x, y, short: true };
+    const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= box[1] + box[3];
+    const clear = (b: Box) => inside(b) && !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b));
+    const above = pb.y0 - LF * 0.5, below = pb.y1 + LF * 1.3;
+    // The name with its number above the pieces, then below; otherwise just the number, above, below or beside them.
+    const tries: [string, number, number][] = [
+      [`${r.name} ${num}`, cx, above],
+      [`${r.name} ${num}`, cx, below],
+      [num, cx, above],
+      [num, cx, below],
+      [num, pb.x0 - LF * 0.8, cy + LF * 0.35],
+      [num, pb.x1 + LF * 0.8, cy + LF * 0.35],
+    ];
+    const pick = tries.find(([t, x, y]) => clear(label(t, x, y))) ?? [num, cx, inside(label(num, cx, above)) ? above : below];
+    const [t, x, y] = pick;
+    placed.push(label(t, x, y));
+    return { x, y, short: t === num };
   });
 }
 
