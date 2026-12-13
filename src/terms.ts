@@ -2,7 +2,7 @@
 // These are placeholder labels until Jimmy picks the real names.
 
 export const TERMS = {
-  title: 'Untitled Long Island game',
+  title: 'King of Long Island',
   follower: 'follower',
   followers: 'followers',
   court: 'court',

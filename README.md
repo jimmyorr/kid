@@ -1,6 +1,6 @@
-# kid
+# King of Long Island
 
-A browser game of shifting loyalties for one human against bots. The rules are an
+King of Long Island (repo: `kid`) is a browser game of shifting loyalties for one human against bots. The rules are an
 original implementation of a classic eight-region area-influence design. Maps are
 pluggable data, and the first map is Long Island, traced from the art in
 [jimmyorr/kid-li](https://github.com/jimmyorr/kid-li).
@@ -48,4 +48,4 @@ First playable version: 2 or 3 players (you plus 1 or 2 bots), the base 8-card
 hands, and undo for your own moves. Games are saved in the browser, so a reload
 picks up where you left off.
 
-Card names and the title are placeholders until they're chosen.
+Card names are placeholders until they're chosen.
