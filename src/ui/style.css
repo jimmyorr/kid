@@ -85,7 +85,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; background: var(--paper); }
+.pwa-top-edge { display: none; }
 h1, h2 { font-family: Georgia, 'Iowan Old Style', serif; font-weight: 600; margin: 0; }
 button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; }
 button:disabled { cursor: default; opacity: 0.45; }
@@ -421,17 +422,35 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .player { min-width: 120px; padding: 4px 8px 4px 14px; }
 }
 
+/* Installed Home Screen PWA (iOS 26/27): keep a real, opaque, >10px fixed element at top: 0 so WebKit
+   extends the solid background into the status bar instead of applying its progressive top-edge blur. */
+@media (display-mode: standalone) {
+  .pwa-top-edge {
+    display: block; position: fixed; top: 0; left: 0; right: 0;
+    height: calc(12px + env(safe-area-inset-top));
+    background: var(--paper); z-index: 9; pointer-events: none;
+  }
+  .game { padding-top: calc(12px + env(safe-area-inset-top)); }
+}
+
 /* ---------- phones held upright: everything on one screen */
 /* The turned board fills the left column top to bottom (fitBoard sizes it); the order, unrest and players sit
    beside it; the latest moves and then your cards run along the bottom. */
 @media (max-width: 700px) and (orientation: portrait) {
   .game {
-    height: 100dvh; overflow: hidden; padding: 4px 8px calc(6px + env(safe-area-inset-bottom)); gap: 6px 8px;
+    height: 100dvh; overflow: hidden;
+    padding: calc(50px + env(safe-area-inset-top)) 8px calc(6px + env(safe-area-inset-bottom));
+    gap: 6px 8px;
     grid-template-columns: var(--bw, 50%) minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
-    grid-template-areas: 'hdr hdr' 'board order' 'board track' 'board players' 'log log' 'tray tray';
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'board order' 'board track' 'board players' 'log log' 'tray tray';
   }
-  .game header { grid-area: hdr; flex-wrap: nowrap; gap: 4px; min-width: 0; }
+  .game header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    padding: calc(4px + env(safe-area-inset-top)) 8px 4px;
+    background: var(--paper);
+    flex-wrap: nowrap; gap: 4px; min-width: 0;
+  }
   .game header h1 { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .hdr-actions .lbl { display: none; }
   .hdr-actions { gap: 0; flex: none; margin-right: -6px; }
