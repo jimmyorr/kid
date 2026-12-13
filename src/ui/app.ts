@@ -22,6 +22,7 @@ import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schem
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
+import { parseSetupUrl, stripSetupUrl, THEMES, type Setup, type Theme } from './setupUrl';
 
 const HUMAN = 0;
 const SAVE_KEY = 'kid.save.v1';
@@ -34,27 +35,6 @@ type Sel =
   | { kind: 'bargain'; card: number; slots: number[] }
   | { kind: 'shift'; card: number; a: Pick | null }
   | { kind: 'scheme'; card: number; a: Pick | null; region: number | null; b: number[] };
-
-type Theme = 'system' | 'light' | 'dark';
-const THEMES: { id: Theme; label: string }[] = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-];
-
-interface Setup {
-  mapId: string;
-  /** Region fill palette. Older saves don't have one. */
-  palette?: string;
-  /** Color theme. Missing means follow the system setting. */
-  theme?: Theme;
-  /** Show the standings panel and forecast badges. Off unless turned on. */
-  hints?: boolean;
-  /** Draw the board as a schematic (equal tiles and links) instead of the real map. */
-  schematic?: boolean;
-  name: string;
-  bots: BotLevel[];
-}
 
 interface UI {
   root: HTMLElement;
@@ -132,17 +112,19 @@ function applyTheme(theme: Theme | undefined) {
 
 export function startApp(root: HTMLElement) {
   const saved = load();
+  const fromUrl = parseSetupUrl(location.hash, location.search);
+  const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: 'You', bots: ['normal'] };
   const ui: UI = {
     root,
-    state: saved.state,
+    state: fromUrl ? null : saved.state,
     sel: null,
-    setup: saved.setup ?? { mapId: MAPS[0].id, name: 'You', bots: ['normal'] },
+    setup: fromUrl ? { ...baseSetup, ...fromUrl } : baseSetup,
     thinking: false,
     requestId: 0,
     worker: new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' }),
     history: [],
     flash: new Map(),
-    logSeen: saved.state?.log.length ?? 0,
+    logSeen: fromUrl ? 0 : saved.state?.log.length ?? 0,
   };
   ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
     if (e.data.id !== ui.requestId || !ui.state) return;
@@ -151,6 +133,19 @@ export function startApp(root: HTMLElement) {
   };
   applyTheme(ui.setup.theme);
   darkQuery.addEventListener('change', () => applyTheme(ui.setup.theme));
+  window.addEventListener('hashchange', () => {
+    const next = parseSetupUrl(location.hash);
+    if (!next) return;
+    ui.setup = { ...ui.setup, ...next };
+    ui.state = null;
+    ui.sel = null;
+    ui.confirmLeave = false;
+    ui.showRules = false;
+    ui.requestId++;
+    ui.thinking = false;
+    applyTheme(ui.setup.theme);
+    render(ui);
+  });
   initZoom(root);
   root.addEventListener('click', (e) => onClick(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
@@ -180,6 +175,12 @@ function newGame(ui: UI) {
   ui.requestId++;
   ui.thinking = false;
   resetZoom(ui.root);
+  try {
+    const clean = stripSetupUrl(location.pathname, location.search, location.hash);
+    if (clean !== location.pathname + location.search + location.hash) history.replaceState(null, '', clean);
+  } catch {
+    /* history API unavailable */
+  }
   save(ui);
   render(ui);
   maybeBot(ui);

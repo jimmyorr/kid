@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { parseSetupUrl, stripSetupUrl } from '../src/ui/setupUrl';
+
+describe('parseSetupUrl', () => {
+  it('returns null when there are no recognized setup params', () => {
+    expect(parseSetupUrl('')).toBeNull();
+    expect(parseSetupUrl('#')).toBeNull();
+    expect(parseSetupUrl('#unknown')).toBeNull();
+    expect(parseSetupUrl('', '?foo=bar')).toBeNull();
+  });
+
+  it('supports bare map slug anchors', () => {
+    expect(parseSetupUrl('#manhattan')).toEqual({ mapId: 'manhattan' });
+    expect(parseSetupUrl('#Japan')).toEqual({ mapId: 'japan' });
+    expect(parseSetupUrl('#long-island')).toEqual({ mapId: 'long-island' });
+    expect(parseSetupUrl('#long_island')).toEqual({ mapId: 'long-island' });
+    expect(parseSetupUrl('#/manhattan')).toEqual({ mapId: 'manhattan' });
+  });
+
+  it('combines bare map slug with extra anchor params', () => {
+    expect(parseSetupUrl('#japan&bots=hard,normal&hints')).toEqual({
+      mapId: 'japan',
+      bots: ['hard', 'normal'],
+      hints: true,
+    });
+  });
+
+  it('parses all setup fields from hash or query string', () => {
+    expect(
+      parseSetupUrl('#map=manhattan&name=Jimmy&bots=easy,hard&palette=vintage&theme=dark&hints=on&schematic=1'),
+    ).toEqual({
+      mapId: 'manhattan',
+      name: 'Jimmy',
+      bots: ['easy', 'hard'],
+      palette: 'vintage',
+      theme: 'dark',
+      hints: true,
+      schematic: true,
+    });
+    expect(parseSetupUrl('', '?map=Long%20Island&bot=hard&hints=off&schematic=false')).toEqual({
+      mapId: 'long-island',
+      bots: ['hard'],
+      hints: false,
+      schematic: false,
+    });
+  });
+
+  it('lets hash params override query params', () => {
+    expect(parseSetupUrl('#japan&bots=hard', '?map=manhattan&bots=easy,normal&name=Jimmy')).toEqual({
+      mapId: 'japan',
+      bots: ['hard'],
+      name: 'Jimmy',
+    });
+  });
+
+  it('clamps bot count to 2, name length to 20, and ignores invalid values', () => {
+    expect(
+      parseSetupUrl('#map=nowhere&bots=easy,bogus,hard,normal&name=1234567890123456789012345&theme=neon&palette=neon'),
+    ).toEqual({
+      bots: ['easy', 'hard'],
+      name: '12345678901234567890',
+    });
+  });
+});
+
+describe('stripSetupUrl', () => {
+  it('removes setup params from hash and search while keeping unrelated params', () => {
+    expect(stripSetupUrl('/kid/', '', '#manhattan')).toBe('/kid/');
+    expect(stripSetupUrl('/kid/', '?map=japan&foo=1&bots=hard', '#theme=dark')).toBe('/kid/?foo=1');
+    expect(stripSetupUrl('/kid/', '?manhattan&foo=1', '#section')).toBe('/kid/?foo=1#section');
+  });
+});
