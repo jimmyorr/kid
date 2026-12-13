@@ -119,6 +119,9 @@ button.ghost { background: transparent; }
 .hdr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .seat-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
 .seat-info { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.daily-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.daily-info { display: grid; gap: 2px; font-size: 14px; }
+.daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }
 .settings-modal input { font: inherit; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
 .seg { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--field); width: fit-content; max-width: 100%; }
 .seg button { border: 0; border-radius: 0; min-height: 44px; padding: 8px 16px; background: transparent; }

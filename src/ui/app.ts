@@ -27,6 +27,7 @@ import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, stripSetupUrl, THEMES, ty
 import { cueForTransition, playCue } from './sound';
 import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
+import { dailyShareText, dailySpec, loadDailyRecord, recordDailyResult, todayKey } from './daily';
 
 const SAVE_KEY = 'kid.save.v1';
 const SETUP_KEY = 'kid.setup.v1';
@@ -65,6 +66,10 @@ interface UI {
   mpError: string | null;
   /** Creating a room request is in flight. */
   mpBusy?: boolean;
+  /** Calendar date key if the active local game is a Daily Challenge. */
+  dailyDate: string | null;
+  /** Brief confirmation after copying a Daily Challenge share result. */
+  dailyCopied?: boolean;
   /** The settings dialog is showing (setup screen or in a game). */
   showSettings?: boolean;
   /** In a game: the "leave this game?" dialog is showing. */
@@ -95,7 +100,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 function save(ui: UI) {
   try {
-    if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id }));
+    if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id, dailyDate: ui.dailyDate }));
     else localStorage.removeItem(SAVE_KEY);
     localStorage.setItem(SETUP_KEY, JSON.stringify(ui.setup));
   } catch {
@@ -103,18 +108,20 @@ function save(ui: UI) {
   }
 }
 
-function load(): { state: GameState | null; setup: Setup | null } {
+function load(): { state: GameState | null; setup: Setup | null; dailyDate: string | null } {
   try {
     const setup = JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as Setup | null;
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-    if (!raw) return { state: null, setup };
+    if (!raw) return { state: null, setup, dailyDate: null };
     const map = MAPS.find((m) => m.id === raw.map);
-    if (!map) return { state: null, setup };
+    if (!map) return { state: null, setup, dailyDate: null };
     for (const p of raw.players) if (p.emptiedSeq === null) p.emptiedSeq = Infinity;
     if (raw.end && !raw.end.winners) raw.end.winners = [raw.end.winner];
-    return { state: { ...raw, map } as GameState, setup };
+    const dailyDate = typeof raw.dailyDate === 'string' ? raw.dailyDate : null;
+    delete raw.dailyDate;
+    return { state: { ...raw, map } as GameState, setup, dailyDate };
   } catch {
-    return { state: null, setup: null };
+    return { state: null, setup: null, dailyDate: null };
   }
 }
 
@@ -327,6 +334,7 @@ export function startApp(root: HTMLElement) {
     mp: null,
     joinCode: roomLink?.room ?? '',
     mpError: null,
+    dailyDate: fromUrl || roomLink ? null : saved.dailyDate,
     flash: new Map(),
     logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
   };
@@ -352,6 +360,7 @@ export function startApp(root: HTMLElement) {
     }
     ui.setup = { ...ui.setup, ...next };
     ui.state = null;
+    ui.dailyDate = null;
     ui.sel = null;
     ui.confirmLeave = false;
     ui.showRules = false;
@@ -375,6 +384,10 @@ export function startApp(root: HTMLElement) {
     connectOnlineRoom(ui, roomLink.room);
     return;
   }
+  if (location.hash.replace(/^[#/?]+/, '').toLowerCase() === 'daily') {
+    startDaily(ui);
+    return;
+  }
   render(ui);
   maybeBot(ui);
 }
@@ -396,6 +409,8 @@ function newGame(ui: UI) {
     })),
   ];
   ui.state = createGame(map, { players });
+  ui.dailyDate = null;
+  ui.dailyCopied = false;
   ui.sel = null;
   ui.history = [];
   ui.flash.clear();
@@ -407,6 +422,40 @@ function newGame(ui: UI) {
   try {
     const clean = stripSetupUrl(location.pathname, location.search, location.hash);
     if (clean !== location.pathname + location.search + location.hash) history.replaceState(null, '', clean);
+  } catch {
+    /* history API unavailable */
+  }
+  save(ui);
+  render(ui);
+  maybeBot(ui);
+}
+
+function startDaily(ui: UI) {
+  if (ui.mp) {
+    ui.mp.conn.close();
+    ui.mp = null;
+  }
+  const spec = dailySpec(todayKey());
+  const players = [
+    { name: ui.setup.name.trim() || 'You', bot: null },
+    ...spec.bots.map((b, i) => ({
+      name: (ui.setup.botNames?.[i] ?? '').trim() || `Bot ${i + 1} (Hard)`,
+      bot: b,
+    })),
+  ];
+  ui.state = createGame(spec.map, { players, seed: spec.seed, startPlayer: spec.startPlayer });
+  ui.dailyDate = spec.dateKey;
+  ui.dailyCopied = false;
+  ui.sel = null;
+  ui.history = [];
+  ui.flash.clear();
+  ui.logSeen = 0;
+  ui.logOpen = false;
+  ui.requestId++;
+  ui.thinking = false;
+  resetZoom(ui.root);
+  try {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   } catch {
     /* history API unavailable */
   }
@@ -428,6 +477,9 @@ function commit(ui: UI, move: Move) {
   const byHuman = before.players[before.current].bot === null;
   if (byHuman && move.kind !== 'summon') ui.history.push(before);
   ui.state = applyMove(before, move);
+  if (!before.end && ui.state.end && ui.dailyDate) {
+    recordDailyResult(ui.dailyDate, ui.state.end.winners.includes(0));
+  }
   playCue(cueForTransition(before, ui.state, move, viewerSeat(ui) ?? 0), ui.setup.sound !== false);
   noteChanges(ui, before, ui.state, byHuman);
   // Everything up to and including a human move counts as seen; bot moves after it show as new.
@@ -743,6 +795,18 @@ function onClick(ui: UI, e: Event) {
   const n = Number(t.dataset.n);
   const s = ui.state;
   if (act === 'start') return newGame(ui);
+  if (act === 'daily-start') return startDaily(ui);
+  if (act === 'daily-share' && ui.state && ui.dailyDate) {
+    const spec = dailySpec(ui.dailyDate);
+    void navigator.clipboard?.writeText(dailyShareText(spec, ui.state, 0)).catch(() => {});
+    ui.dailyCopied = true;
+    render(ui);
+    window.setTimeout(() => {
+      ui.dailyCopied = false;
+      render(ui);
+    }, 1500);
+    return;
+  }
   if (act === 'mp-create') {
     if (!ui.mpBusy) void createAndJoinOnlineRoom(ui);
     return;
@@ -998,6 +1062,14 @@ function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
   const hasServer = !!effectiveServerUrl(ui);
+  const daily = dailySpec(todayKey());
+  const rec = loadDailyRecord();
+  const todayRes = rec.results[daily.dateKey];
+  const dailyStatus = todayRes
+    ? `${todayRes === 'win' ? '✓ Won today' : 'Played today'}${rec.streak > 1 ? ` · ${rec.streak}-day streak` : ''}`
+    : rec.streak > 0
+      ? `${rec.streak}-day streak`
+      : 'Same board & order for everyone today';
   return `
   <main class="setup">
     <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
@@ -1017,6 +1089,13 @@ function renderSetup(ui: UI): string {
       </div>
     </fieldset>
     <button data-act="start" class="primary">Start game</button>
+    <div class="daily-box">
+      <div class="daily-info">
+        <div><b>Daily Challenge</b> · ${esc(daily.map.name)} (${daily.bots.length + 1}P Hard)</div>
+        <div class="muted">${esc(dailyStatus)}</div>
+      </div>
+      <button data-act="daily-start" class="ghost">${todayRes ? 'Replay daily' : 'Play daily'}</button>
+    </div>
     <fieldset class="mp-box"><legend>Online multiplayer</legend>
       <div class="row">
         <button data-act="mp-create" class="ghost" ${ui.mpBusy ? 'disabled' : ''}>${ui.mpBusy ? 'Creating room…' : 'Create online room'}</button>
@@ -1276,7 +1355,9 @@ function renderGame(ui: UI): string {
   const portrait = PORTRAIT.matches;
   const mpBadge = ui.mp
     ? `<button data-act="mp-copy" class="ghost mp-pill" title="Copy room invite link"><span class="mp-dot ${ui.mp.status}"></span>${esc(ui.mp.copied ? 'Copied!' : ui.mp.conn.code)}</button>`
-    : '';
+    : ui.dailyDate
+      ? `<span class="daily-badge" title="Daily Challenge ${esc(ui.dailyDate)}">Daily</span>`
+      : '';
   const handTitle = !me ? 'Spectating' : passPlay ? `${me.name}'s cards` : 'Your cards';
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
@@ -1969,7 +2050,9 @@ function renderEnd(ui: UI): string {
         : `${s.players[w[0]].name} wins`;
   const actions = ui.mp
     ? `<div class="row">${seat !== null ? '<button data-act="mp-rematch" class="primary">Rematch</button>' : ''}<button data-act="mp-leave" class="ghost">Leave room</button></div>`
-    : `<div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>`;
+    : ui.dailyDate
+      ? `<div class="row"><button data-act="daily-share" class="primary">${ui.dailyCopied ? 'Copied!' : 'Share result'}</button><button data-act="daily-start" class="ghost">Replay daily</button><button data-act="menu" class="ghost">Menu</button></div>`
+      : `<div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>`;
   return `<section class="result" role="status" aria-live="polite">
     <h2>${esc(title)}</h2>
     ${end.explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
