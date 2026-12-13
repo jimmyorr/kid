@@ -173,3 +173,24 @@ describe('random full games', () => {
     }
   });
 });
+
+describe('log grammar', () => {
+  it('uses the second person for a player named You', () => {
+    let s = createGame(longIsland, { ...two, seed: 3 });
+    if (s.current !== 0) s = applyMove(s, { kind: 'pass' });
+    const m = legalMoves(s).find((x) => x.kind === 'bargain' && x.slots)!;
+    s = applyMove(s, m);
+    expect(s.log[s.log.length - 1]).toMatch(/^You play Swap order: .* is sealed\.$/);
+    s = applyMove(s, legalMoves(s).find((x) => x.kind === 'summon' && x.pick)!);
+    expect(s.log[s.log.length - 1]).toMatch(/^You bring a .* to your court\.$/);
+    while (s.current !== 0) s = applyMove(s, { kind: 'pass' });
+    s = applyMove(s, { kind: 'pass' });
+    expect(s.log).toContain('You pass.');
+  });
+
+  it('keeps the third person for other names', () => {
+    let s = createGame(longIsland, { players: [{ name: 'Jimmy', bot: null }, { name: 'Bot', bot: 'easy' }], seed: 3 });
+    s = applyMove(s, { kind: 'pass' });
+    expect(s.log[s.log.length - 1]).toMatch(/ passes\.$/);
+  });
+});

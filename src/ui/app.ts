@@ -5,6 +5,7 @@ import {
   factionName,
   movesForCard,
   nextSlot,
+  regionName,
   summonMoves,
   total,
   UNREST_LIMIT,
@@ -168,10 +169,23 @@ interface Clickables {
   prompt: string;
   /** A ready-made move the player can confirm (e.g. no-effect plays). */
   confirm?: { label: string; move: Move };
+  /** Extra buttons in the prompt that act like clicking a board element. */
+  choices?: { label: string; act: string; n: number }[];
 }
 
 const chipKey = (p: Pick) => `${p.region}:${p.faction}`;
 const samePick = (a: Pick | null, b: Pick | null) => !!a && !!b && a.region === b.region && a.faction === b.faction;
+
+/** Region in each order slot, with a pending Swap order previewed once both slots are picked. */
+function shownOrder(ui: UI): number[] {
+  const s = ui.state!;
+  const regions = s.order.map((o) => o.region);
+  if (ui.sel?.kind === 'bargain' && ui.sel.slots.length === 2) {
+    const [a, b] = ui.sel.slots;
+    [regions[a], regions[b]] = [regions[b], regions[a]];
+  }
+  return regions;
+}
 
 function clickables(ui: UI): Clickables {
   const s = ui.state!;
@@ -220,10 +234,17 @@ function clickables(ui: UI): Clickables {
     case 'bargain': {
       if (sel.slots.length < 2) {
         for (const m of cand) if (m.kind === 'bargain' && m.slots) m.slots.forEach((x) => !sel.slots.includes(x) && c.slots.add(x));
+        // Clicking the already-picked region un-picks it.
+        sel.slots.forEach((x) => c.slots.add(x));
         c.prompt = sel.slots.length ? 'Pick the second region to swap with.' : 'Pick two upcoming regions in the order bar to swap.';
       } else {
+        // The order bar now previews the swap, so each slot shows the region that will end up there.
+        const shown = shownOrder(ui);
         sel.slots.forEach((x) => c.slots.add(x));
-        c.prompt = `Pick which of the two to ${TERMS.seal} (it can’t be swapped again).`;
+        c.choices = [...sel.slots]
+          .sort((a, b) => a - b)
+          .map((x) => ({ label: `${TERMS.seal[0].toUpperCase()}${TERMS.seal.slice(1)} ${regionName(s, shown[x])} (#${x + 1})`, act: 'slot', n: x }));
+        c.prompt = `Swap previewed above. Pick which region to ${TERMS.seal} (it can’t be swapped again).`;
       }
       break;
     }
@@ -336,9 +357,11 @@ function onSlot(ui: UI, slot: number) {
   const sel = ui.sel;
   if (!sel || sel.kind !== 'bargain') return;
   if (sel.slots.length < 2) {
-    sel.slots.push(slot);
+    if (sel.slots.includes(slot)) sel.slots = sel.slots.filter((x) => x !== slot);
+    else sel.slots.push(slot);
     render(ui);
   } else {
+    // The order bar shows the swap applied, so the clicked slot is the position to seal.
     const [a, b] = sel.slots;
     commit(ui, { kind: 'bargain', card: sel.card, slots: a < b ? [a, b] : [b, a], seal: slot });
   }
@@ -434,6 +457,7 @@ function onClick(ui: UI, e: Event) {
     }
     case 'slot':
       if (cl.slots.has(n)) onSlot(ui, n);
+      else if (cl.regions.has(s.order[n].region)) onRegion(ui, s.order[n].region);
       break;
   }
 }
@@ -446,6 +470,12 @@ function onKey(ui: UI, e: KeyboardEvent) {
     return render(ui);
   }
   const t = e.target as HTMLElement;
+  // Map regions and chips are SVG groups with role="button": make Enter and Space click them.
+  if ((e.key === 'Enter' || e.key === ' ') && t instanceof SVGElement && t.dataset.act) {
+    e.preventDefault();
+    t.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return;
+  }
   const group = t.closest('[role="radiogroup"]');
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
   if (!group || !step) return;
@@ -463,9 +493,22 @@ function onChange(ui: UI, e: Event) {
 // ---------------------------------------------------------------- rendering
 
 function render(ui: UI) {
+  // Re-rendering replaces the DOM, so remember which control had focus and put it back.
+  const prev = document.activeElement as HTMLElement | null;
+  const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, inMap: !!prev.closest('.map') } : null;
   ui.root.innerHTML = ui.state ? renderGame(ui) : renderSetup(ui);
   const log = ui.root.querySelector('.log');
   if (log) log.scrollTop = log.scrollHeight;
+  if (hadFocus && !ui.confirmLeave && !ui.showRules) {
+    let q = `[data-act="${hadFocus.act}"]`;
+    if (hadFocus.n !== undefined) q += `[data-n="${hadFocus.n}"]`;
+    if (hadFocus.f !== undefined) q += `[data-f="${hadFocus.f}"]`;
+    const same = ui.root.querySelector<HTMLElement | SVGElement>(`${q}:not([disabled])`);
+    const focusable = (el: Element | null) => !!el && (el instanceof HTMLButtonElement || el instanceof HTMLInputElement ? el.tabIndex !== -1 : el.getAttribute('tabindex') === '0');
+    const fallback = hadFocus.inMap ? ui.root.querySelector<SVGElement>('.map [tabindex="0"]') : null;
+    const target = focusable(same) ? same : fallback;
+    target?.focus();
+  }
 }
 
 function renderSetup(ui: UI): string {
@@ -578,8 +621,9 @@ function renderGame(ui: UI): string {
     </section>
     <aside class="side">
       <div class="prompt ${myTurn ? 'mine' : ''}">
-        <div>${esc(cl.prompt)}</div>
+        <div aria-live="polite">${esc(cl.prompt)}</div>
         <div class="row">
+          ${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}
           ${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}
           ${ui.sel ? '<button data-act="cancel" class="ghost">Cancel</button>' : ''}
           ${myTurn && s.phase === 'act' && !ui.sel ? '<button data-act="pass" class="primary">Pass</button>' : ''}
@@ -637,15 +681,24 @@ function renderOrder(ui: UI, cl: Clickables): string {
   const s = ui.state!;
   const next = nextSlot(s);
   const sel = ui.sel?.kind === 'bargain' ? ui.sel.slots : [];
+  const previewing = sel.length === 2;
+  const shown = shownOrder(ui);
   const fills = regionColors(s.map, paletteById(ui.setup.palette));
-  return `<nav class="order">${s.order
+  return `<nav class="order" aria-label="Order regions are decided">${s.order
     .map((o, i) => {
-      const r = s.map.regions[o.region];
-      const mk = s.regions[o.region].marker;
+      const ri = shown[i];
+      const r = s.map.regions[ri];
+      const mk = s.regions[ri].marker;
       const result = o.resolved ? (mk === 'unrest' ? `<span class="unrest-mark" title="${TERMS.unrest}">✕</span>` : factionDot(s, mk as number, undefined, 'small')) : '';
-      return `<button class="slot ${o.resolved ? 'done' : ''} ${i === next ? 'next' : ''} ${cl.slots.has(i) ? 'clickable' : ''} ${sel.includes(i) ? 'picked' : ''}" data-act="slot" data-n="${i}">
-        <span class="num">${i + 1}</span><span class="swatch" style="background:${fills[o.region]}"></span><span class="rname">${esc(r.name)}</span>
-        ${o.sealed && !o.resolved ? `<span class="seal" title="${TERMS.seal}ed">🔒</span>` : ''}${result}</button>`;
+      // During Rally / Place 3 an upcoming slot can stand in for its region on the map.
+      const pickRegion = !o.resolved && cl.regions.has(ri);
+      const clickable = cl.slots.has(i) || pickRegion;
+      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', clickable ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : ''].join(' ');
+      const sealed = o.sealed && !o.resolved;
+      const label = `#${i + 1} ${r.name}${sealed ? `, ${TERMS.seal}ed` : ''}${o.resolved ? ', decided' : ''}${i === next ? ', next' : ''}`;
+      return `<button class="${cls}" data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>
+        <span class="slot-top"><span class="num">${i + 1}</span><span class="swatch" style="background:${fills[ri]}"></span>${sealed ? `<span class="seal" title="${TERMS.seal}ed">🔒</span>` : ''}${result}</span>
+        <span class="rname">${esc(r.name)}</span></button>`;
     })
     .join('')}</nav>`;
 }
@@ -674,16 +727,26 @@ function renderMap(ui: UI, cl: Clickables): string {
     const y = m.offshore.label.y + 22;
     parts.push(`<g class="unrest-slot ${i < s.unrest ? 'on' : ''}"><circle cx="${x}" cy="${y}" r="10"/><text x="${x}" y="${y + 4}">✕</text></g>`);
   }
-  m.regions.forEach((r, i) => {
+  // Draw pickable regions last so their highlight isn't painted over by neighbors.
+  const regionOrder = m.regions.map((_, i) => i).sort((a, b) => Number(cl.regions.has(a)) - Number(cl.regions.has(b)));
+  for (const i of regionOrder) {
+    const r = m.regions[i];
     const st = s.regions[i];
-    const cls = ['region', cl.regions.has(i) ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : ''].join(' ');
-    parts.push(`<g class="${cls}" data-act="region" data-n="${i}">${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}</g>`);
-  });
+    const pickable = cl.regions.has(i);
+    const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : ''].join(' ');
+    const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
+    parts.push(`<g class="${cls}" data-act="region" data-n="${i}"${a11y}>${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}</g>`);
+  }
+  // The next region's outline goes on top, so it stays visible even when that region is highlighted.
+  if (nextRegion >= 0) {
+    parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
+  }
+  const shown = shownOrder(ui);
   m.regions.forEach((r, i) => {
     const st = s.regions[i];
     const { x, y } = r.label;
 
-    const slot = s.order.findIndex((o) => o.region === i);
+    const slot = shown.indexOf(i);
     const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
     parts.push(
       `<text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)} <tspan class="rnum">#${slot + 1}</tspan></text>`,
@@ -704,13 +767,16 @@ function renderMap(ui: UI, cl: Clickables): string {
         const fd = m.factions[f];
         const key = `${i}:${f}`;
         const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : ''].join(' ');
+        const desc = `${n} ${fd.name} in ${r.name}`;
+        const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
         parts.push(
-          `<g class="${ccls}" data-act="chip" data-n="${i}" data-f="${f}"><circle cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${n} ${esc(fd.name)} in ${esc(r.name)}</title></g>`,
+          `<g class="${ccls}" data-act="chip" data-n="${i}" data-f="${f}"${a11y}><circle cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${esc(desc)}</title></g>`,
         );
       });
     }
   });
-  return `<svg viewBox="${m.viewBox}" class="map" role="img" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+  const choosing = cl.regions.size > 0 ? 'choosing' : '';
+  return `<svg viewBox="${m.viewBox}" class="map ${choosing}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
 }
 
 function renderEnd(s: GameState): string {

@@ -181,6 +181,13 @@ export const total = (c: Counts) => c[0] + c[1] + c[2];
 export const regionName = (s: GameState, r: number) => s.map.regions[r].name;
 export const factionName = (s: GameState, f: number) => s.map.factions[f].name;
 
+// Log grammar: a player named "You" (the default human name) reads in the second person.
+const isYou = (name: string) => name === 'You';
+/** The verb form for a player: `verb('You', 'plays', 'play')` is "play", otherwise "plays". */
+export const verb = (name: string, third: string, base: string) => (isYou(name) ? base : third);
+/** "your" for You, "their" for everyone else. */
+export const poss = (name: string) => (isYou(name) ? 'your' : 'their');
+
 export function cardLabel(s: GameState, c: Card): string {
   return c.kind === 'rally' ? TERMS.cards.rally(factionName(s, c.faction!)) : TERMS.cards[c.kind];
 }
@@ -383,7 +390,7 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
     if (m.pick) {
       s.regions[m.pick.region].followers[m.pick.faction]--;
       p.court[m.pick.faction]++;
-      log(`${p.name} brings a ${factionName(s, m.pick.faction)} ${TERMS.follower} from ${regionName(s, m.pick.region)} to their ${TERMS.court}.`);
+      log(`${p.name} ${verb(p.name, 'brings', 'bring')} a ${factionName(s, m.pick.faction)} ${TERMS.follower} from ${regionName(s, m.pick.region)} to ${poss(p.name)} ${TERMS.court}.`);
     }
     s.phase = 'act';
     s.current = (s.current + 1) % s.players.length;
@@ -391,7 +398,7 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
   }
 
   if (m.kind === 'pass') {
-    log(`${p.name} passes.`);
+    log(`${p.name} ${verb(p.name, 'passes', 'pass')}.`);
     s.consecutivePasses++;
     if (s.consecutivePasses >= s.players.length) {
       s.consecutivePasses = 0;
@@ -416,13 +423,13 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
     case 'rally': {
       const f = card.faction!;
       if (m.region === null) {
-        log(`${p.name} plays ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
         break;
       }
       const n = Math.min(2, s.supply[f]);
       s.supply[f] -= n;
       s.regions[m.region].followers[f] += n;
-      log(`${p.name} plays ${label}: ${n} ${factionName(s, f)} into ${regionName(s, m.region)}.`);
+      log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${n} ${factionName(s, f)} into ${regionName(s, m.region)}.`);
       break;
     }
     case 'gather': {
@@ -433,12 +440,12 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
         s.regions[r].followers[f]++;
         parts.push(`${factionName(s, f)} into ${regionName(s, r)}`);
       });
-      log(`${p.name} plays ${label}: ${parts.join(', ') || 'no effect'}.`);
+      log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${parts.join(', ') || 'no effect'}.`);
       break;
     }
     case 'bargain': {
       if (!m.slots) {
-        log(`${p.name} plays ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
         break;
       }
       const [i, j] = m.slots;
@@ -447,33 +454,33 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
       s.order[j].region = a;
       s.order[m.seal!].sealed = true;
       log(
-        `${p.name} plays ${label}: ${regionName(s, s.order[i].region)} moves to #${i + 1} and ${regionName(s, s.order[j].region)} to #${j + 1}; #${m.seal! + 1} is sealed.`,
+        `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${regionName(s, s.order[i].region)} moves to #${i + 1} and ${regionName(s, s.order[j].region)} moves to #${j + 1}; ${regionName(s, s.order[m.seal!].region)} (#${m.seal! + 1}) is sealed.`,
       );
       break;
     }
     case 'shift': {
       if (!m.a || !m.b) {
-        log(`${p.name} plays ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
         break;
       }
       moveFollower(s, m.a.region, m.b.region, m.a.faction);
       moveFollower(s, m.b.region, m.a.region, m.b.faction);
       swap = { player: s.current, aRegion: m.a.region, aOut: [m.a.faction], bRegion: m.b.region, bOut: [m.b.faction] };
       log(
-        `${p.name} plays ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with a ${factionName(s, m.b.faction)} in ${regionName(s, m.b.region)}.`,
+        `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with a ${factionName(s, m.b.faction)} in ${regionName(s, m.b.region)}.`,
       );
       break;
     }
     case 'scheme': {
       if (!m.a || m.region === null) {
-        log(`${p.name} plays ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
         break;
       }
       moveFollower(s, m.a.region, m.region, m.a.faction);
       for (const f of m.b) moveFollower(s, m.region, m.a.region, f);
       swap = { player: s.current, aRegion: m.a.region, aOut: [m.a.faction], bRegion: m.region, bOut: [...m.b] };
       log(
-        `${p.name} plays ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with ${m.b
+        `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with ${m.b
           .map((f) => factionName(s, f))
           .join(' + ')} in ${regionName(s, m.region)}.`,
       );
@@ -583,12 +590,12 @@ export function crowningResult(s: GameState): GameEnd {
     const tiedTop = winners;
     winners = best(tiedTop, (i) => s.players[i].court[second]);
     if (winners.length === 1) {
-      explanation.push(`${nameList(s, tiedTop)} tied on ${factionName(s, top)}; ${s.players[winners[0]].name} has the most ${factionName(s, second)}.`);
+      explanation.push(`${nameList(s, tiedTop)} tied on ${factionName(s, top)}; ${s.players[winners[0]].name} ${verb(s.players[winners[0]].name, 'has', 'have')} the most ${factionName(s, second)}.`);
     } else {
       const tiedBoth = winners;
       winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
       const tiedOn = `Tied on ${factionName(s, top)} and ${factionName(s, second)}`;
-      if (winners.length === 1) explanation.push(`${tiedOn}; ${s.players[winners[0]].name} played all their cards first.`);
+      if (winners.length === 1) explanation.push(`${tiedOn}; ${s.players[winners[0]].name} played all ${poss(s.players[winners[0]].name)} cards first.`);
       else explanation.push(`${tiedOn} with no tie-break left: a shared win.`);
     }
   }

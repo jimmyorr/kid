@@ -20,7 +20,7 @@ export const TERMS = {
   },
   /** One-line card text shown on the card; the full text is the hover title. */
   cardShort: {
-    rally: (faction: string) => `Add 2 ${faction} next to ${faction} territory.`,
+    rally: (faction: string) => `Add 2 ${faction} next to ${faction}'s home or regions.`,
     gather: 'Add 1 of each faction anywhere.',
     bargain: 'Swap two regions in the order, seal one.',
     shift: 'Swap 1 follower for 1 elsewhere.',
@@ -28,7 +28,7 @@ export const TERMS = {
   },
   cardHelp: {
     rally: (faction: string) =>
-      `Put 2 ${faction} followers into a region bordering ${faction} territory (or ${faction}'s home, while it's still open).`,
+      `Put 2 ${faction} followers into an open region that borders a region ${faction} controls, or borders ${faction}'s home while the home is still open.`,
     gather: 'Put one follower of each faction from the supply into any open regions.',
     bargain: 'Swap two upcoming regions in the order, and seal one of them so it can’t be swapped again.',
     shift: 'Swap one follower in a region with one follower in another region.',

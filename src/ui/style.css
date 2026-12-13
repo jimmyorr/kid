@@ -70,26 +70,37 @@ button.ghost { background: transparent; }
 }
 
 /* ---------- order bar */
-.slot { display: flex; align-items: center; gap: 5px; padding: 5px 6px; font-size: 12px; text-align: left; position: relative; min-width: 0; }
+/* Two rows (number, swatch and status on top, name below) so the name gets the full slot width. */
+.slot { display: grid; gap: 2px; padding: 4px 5px; font-size: 12px; line-height: 1.2; text-align: left; position: relative; min-width: 0; }
+.slot-top { display: flex; align-items: center; gap: 5px; min-height: 16px; }
 .slot .num { font-weight: 700; color: var(--muted); }
 .slot .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1px solid rgba(0, 0, 0, 0.25); }
-.slot .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.slot .seal, .slot-top .dot, .slot-top .unrest-mark { margin-left: auto; }
+.slot .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 11.5px; letter-spacing: -0.01em; }
 .slot.done { opacity: 0.55; background: #f1eee6; }
 .slot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
 .slot.clickable { border-color: var(--hl); box-shadow: 0 0 0 2px var(--hl); }
+.slot.clickable.next { box-shadow: 0 0 0 2px var(--hl), 0 0 0 2px var(--accent) inset; }
 .slot.picked { background: #ffe7d4; }
-.slot:not(.clickable) { cursor: default; }
+.slot.preview { background: #ffe7d4; animation: slot-in 0.35s ease-out; }
+@keyframes slot-in { from { transform: translateY(-4px); opacity: 0.4; } }
+.slot[aria-disabled='true'] { cursor: default; }
+.slot:focus-visible, .prompt button:focus-visible, .card:focus-visible, .hdr-actions button:focus-visible { outline: 3px solid var(--hl); outline-offset: 2px; }
 .unrest-mark { color: #b00020; font-weight: 700; }
 
 /* ---------- map */
 .map { width: 100%; height: 100%; border-radius: 12px; border: 1px solid var(--line); background: #e3faff; }
 .region polygon { stroke: #2a2a2a; stroke-width: 0.8; transition: filter 0.15s; }
 .region.closed polygon { filter: saturate(0.35) brightness(0.92); }
-.region.next polygon { stroke: var(--accent); stroke-width: 2.2; }
-.region.clickable { cursor: pointer; }
-.region.clickable polygon { stroke: var(--hl); stroke-width: 3; animation: pulse 1.2s ease-in-out infinite; }
-.region.clickable:hover polygon { filter: brightness(1.1); }
-@keyframes pulse { 50% { stroke-opacity: 0.35; } }
+.region.clickable { cursor: pointer; outline: none; }
+/* Wide orange halo; the region is drawn last so neighbors don't cover it. */
+.region.clickable polygon { stroke: var(--hl); stroke-width: 5; stroke-linejoin: round; animation: pulse 1.2s ease-in-out infinite; }
+.region.clickable:hover polygon, .region.clickable:focus-visible polygon { filter: brightness(1.12); }
+.region.clickable:focus-visible polygon { stroke: var(--ink); stroke-width: 6; stroke-dasharray: 8 4; animation: none; }
+/* While picking a region, fade the ones you can't pick. */
+.map.choosing .region:not(.clickable) polygon { filter: saturate(0.3) brightness(0.88); opacity: 0.75; }
+@keyframes pulse { 50% { stroke-opacity: 0.45; } }
+.next-outline polygon { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; pointer-events: none; }
 .offshore { fill: #e8e8e8; stroke: #bdbdbd; stroke-width: 0.8; }
 .offshore-name { font: italic 15px Georgia, serif; text-anchor: middle; fill: #555; }
 .unrest-slot circle { fill: #fff; stroke: #999; stroke-dasharray: 3 2; }
@@ -100,9 +111,10 @@ button.ghost { background: transparent; }
 .rnum { fill: #555; font-weight: 400; }
 .chip circle { stroke: #1d1d1d; stroke-width: 1.8; }
 .chip text { font: 700 13px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
-.chip.clickable { cursor: pointer; }
+.chip.clickable { cursor: pointer; outline: none; }
 .chip.clickable circle { stroke: var(--hl); stroke-width: 3; }
-.chip.clickable:hover circle { stroke-width: 4.5; }
+.chip.clickable:hover circle, .chip.clickable:focus-visible circle { stroke-width: 4.5; }
+.chip.clickable:focus-visible circle { stroke: var(--accent); }
 .chip.picked circle { stroke: var(--hl); stroke-width: 4; stroke-dasharray: 3 2; }
 .marker.unrest circle { fill: #2b2b2b; stroke: #000; }
 .marker.unrest text { fill: #fff; font: 700 15px sans-serif; text-anchor: middle; }
@@ -138,7 +150,8 @@ button.ghost { background: transparent; }
 .end .row { margin-top: 14px; }
 .rules-modal { max-width: 640px; width: calc(100vw - 32px); max-height: calc(100vh - 48px); display: flex; flex-direction: column; padding: 18px 22px; }
 .rules-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.rules-head button { min-width: 44px; min-height: 44px; font-size: 16px; }
+.rules-head button { min-width: 44px; min-height: 44px; font-size: 16px; border: 0; border-radius: 50%; margin-right: -10px; color: var(--muted); }
+.rules-head button:hover { background: rgba(0, 0, 0, 0.06); color: var(--ink); }
 .rules-body { overflow: auto; font-size: 14px; line-height: 1.5; }
 .rules-body p { margin: 8px 0; }
 .rules-body ul { margin: 4px 0 8px; padding-left: 20px; }
