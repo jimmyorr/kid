@@ -25,7 +25,7 @@ function getCtx(): AudioContext | null {
       return null;
     }
   }
-  if (ctx.state === 'suspended') {
+  if (ctx.state !== 'running') {
     void ctx.resume().catch(() => {});
   }
   return ctx;

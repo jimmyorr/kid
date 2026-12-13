@@ -1016,11 +1016,17 @@ function onKey(ui: UI, e: KeyboardEvent) {
     return render(ui);
   }
   const t = e.target as HTMLElement;
-  if (e.key === 'Enter' && t instanceof HTMLInputElement && t.name === 'join-code') {
-    e.preventDefault();
-    const code = normalizeRoomCode(ui.joinCode);
-    if (code) connectOnlineRoom(ui, code);
-    return;
+  if (e.key === 'Enter' && t instanceof HTMLInputElement) {
+    if (t.name === 'join-code') {
+      e.preventDefault();
+      const code = normalizeRoomCode(ui.joinCode);
+      if (code) connectOnlineRoom(ui, code);
+      return;
+    }
+    if (t.type !== 'range') {
+      t.blur();
+      return;
+    }
   }
   // Map regions and chips are SVG groups with role="button": make Enter and Space click them.
   if ((e.key === 'Enter' || e.key === ' ') && (t instanceof SVGElement || t.getAttribute('role') === 'button') && t.dataset.act) {
@@ -1135,13 +1141,13 @@ function renderSetup(ui: UI): string {
   <main class="setup">
     <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
     <p class="lede">A game of shifting loyalties for humans and bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
-    <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20"></label>
+    <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
     <fieldset><legend>Opponents (local)</legend>
       ${st.bots
         .map((b, i) => {
           const fallback = b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1}`;
-          return `<div class="field"><span>Opponent ${i + 1}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${fallback}" maxlength="20" aria-label="Opponent ${i + 1} name">${seg(`Opponent ${i + 1} type`, 'set-bot', i, OPPONENT_KINDS, b)}</div></div>`;
+          return `<div class="field"><span>Opponent ${i + 1}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${fallback}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Opponent ${i + 1} name">${seg(`Opponent ${i + 1} type`, 'set-bot', i, OPPONENT_KINDS, b)}</div></div>`;
         })
         .join('')}
       <div class="row">
@@ -1160,7 +1166,7 @@ function renderSetup(ui: UI): string {
     <fieldset class="mp-box"><legend>Online multiplayer</legend>
       <div class="row">
         <button data-act="mp-create" class="ghost" ${ui.mpBusy ? 'disabled' : ''}>${ui.mpBusy ? 'Creating room…' : 'Create online room'}</button>
-        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="Room code" maxlength="8" aria-label="Room code"><button data-act="mp-join" class="ghost">Join</button></div>
+        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="Room code" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button data-act="mp-join" class="ghost">Join</button></div>
       </div>
       ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
       ${!hasServer ? '<div class="muted">Configure a Cloudflare Worker server URL in Settings to play online rooms (or pick Human above for Pass &amp; Play).</div>' : ''}
@@ -1188,7 +1194,7 @@ function renderLobby(ui: UI): string {
         : `
       ${
         room.mySeat !== null
-          ? `<label>Your name <input name="name" value="${esc(ui.setup.name)}" maxlength="20"></label>`
+          ? `<label>Your name <input name="name" value="${esc(ui.setup.name)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
           : '<p class="muted">Room is full — you are spectating.</p>'
       }
       ${
@@ -1256,7 +1262,7 @@ function renderSettings(ui: UI): string {
       const on = p.id === current;
       return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
     }).join('')}</div></div>
-    <label class="field"><span>Multiplayer server (Cloudflare Worker)</span><input name="mp-server" value="${esc(ui.setup.mpServer ?? '')}" placeholder="${esc(defaultServerUrl() || 'https://kid-mp.<account>.workers.dev')}"></label>
+    <label class="field"><span>Multiplayer server (Cloudflare Worker)</span><input type="url" inputmode="url" name="mp-server" value="${esc(ui.setup.mpServer ?? '')}" placeholder="${esc(defaultServerUrl() || 'https://kid-mp.<account>.workers.dev')}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>
   </div></div>`;
 }
 
