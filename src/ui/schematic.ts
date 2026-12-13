@@ -42,7 +42,7 @@ export interface Schematic {
 /** Sizes in board units. Upright phones get narrower, squarer tiles three across. */
 const SIZES = {
   wide: { w: 132, h: 100, gx: 46, gy: 34, m: 14 },
-  tall: { w: 64, h: 72, gx: 10, gy: 12, m: 5 },
+  tall: { w: 66, h: 90, gx: 8, gy: 12, m: 5 },
 };
 
 /**

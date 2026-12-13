@@ -17,7 +17,7 @@ import {
 import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
 import { BOT_LEVELS } from '../bots/bots';
 import { MAPS } from '../maps';
-import { applyZoom, initZoom } from './zoom';
+import { applyZoom, initZoom, resetZoom } from './zoom';
 import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schematic';
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
@@ -155,7 +155,10 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('click', (e) => onClick(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
-  PORTRAIT.addEventListener('change', () => render(ui));
+  PORTRAIT.addEventListener('change', () => {
+    if (!PORTRAIT.matches) ui.logOpen = false;
+    render(ui);
+  });
   window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
   initLongPress(root);
   document.title = TERMS.title;
@@ -174,8 +177,10 @@ function newGame(ui: UI) {
   ui.history = [];
   ui.flash.clear();
   ui.logSeen = 0;
+  ui.logOpen = false;
   ui.requestId++;
   ui.thinking = false;
+  resetZoom(ui.root);
   save(ui);
   render(ui);
   maybeBot(ui);
@@ -527,6 +532,7 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'menu' || act === 'leave-yes') {
     ui.confirmLeave = false;
+    ui.logOpen = false;
     ui.state = null;
     ui.requestId++;
     ui.thinking = false;
@@ -539,7 +545,7 @@ function onClick(ui: UI, e: Event) {
     save(ui);
     return render(ui);
   }
-  if (act === 'log') {
+  if (act === 'log' && PORTRAIT.matches) {
     ui.logOpen = !ui.logOpen;
     return render(ui);
   }
@@ -596,9 +602,10 @@ function onKey(ui: UI, e: KeyboardEvent) {
     (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
   }
-  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules)) {
+  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen)) {
     ui.confirmLeave = false;
     ui.showRules = false;
+    ui.logOpen = false;
     return render(ui);
   }
   const t = e.target as HTMLElement;
@@ -807,6 +814,7 @@ function renderGame(ui: UI): string {
   const me = s.players[HUMAN];
   const myTurn = s.current === HUMAN && !s.end;
   const selCard = ui.sel?.card;
+  const portrait = PORTRAIT.matches;
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
@@ -838,6 +846,7 @@ function renderGame(ui: UI): string {
           )
           .join('')}
         <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
+        ${portrait && ui.setup.hints && !s.end ? renderStandings(ui) : ''}
       </div>
       ${renderLog(ui)}
     </section>
@@ -854,7 +863,7 @@ function renderGame(ui: UI): string {
           ${myTurn && s.phase === 'act' && !ui.sel ? '<button data-act="pass" class="primary">Pass</button>' : ''}
         </div>
       </div>
-      ${ui.setup.hints ? renderStandings(ui) : ''}
+      ${!portrait && ui.setup.hints ? renderStandings(ui) : ''}
       <div class="hand">
         <h2>Your cards</h2>
         <div class="cards">
@@ -897,7 +906,7 @@ function renderTrack(ui: UI): string {
   return `<div class="track" title="${esc(`${s.map.offshore.name} invades at ${UNREST_LIMIT} ${TERMS.unrest}`)}" aria-label="${esc(`${TERMS.unrest} ${s.unrest} of ${UNREST_LIMIT}`)}"><span class="track-name">${esc(s.map.offshore.name)}</span><span class="track-slots">${slots}</span></div>`;
 }
 
-/** The game log. On phones it shows only the latest moves until tapped. */
+/** The game log. On portrait phones it shows only the latest moves until tapped. */
 function renderLog(ui: UI): string {
   const s = ui.state!;
   // Collapsed: what happened since your last move (at most two lines), or else the last line.
@@ -905,8 +914,9 @@ function renderLog(ui: UI): string {
   const lines = s.log
     .map((l, i) => `<div class="${i >= ui.logSeen && !s.end ? 'new' : ''} ${i >= from ? 'latest' : ''}">${esc(l)}</div>`)
     .join('');
+  const toggle = PORTRAIT.matches ? ` data-act="log" role="button" tabindex="0" aria-expanded="${!!ui.logOpen}"` : '';
   // The wrapper keeps the log's place on phones, where the open log spreads up over the board.
-  return `<div class="log-wrap"><div class="log ${ui.logOpen ? 'open' : ''}" data-act="log" role="button" tabindex="0" aria-expanded="${!!ui.logOpen}" aria-label="Game log">${lines}</div></div>`;
+  return `<div class="log-wrap"><div class="log ${PORTRAIT.matches && ui.logOpen ? 'open' : ''}"${toggle} aria-label="Game log">${lines}</div></div>`;
 }
 
 /** Colored stripe on a player panel: one segment per faction they lead in court, dashed when tied. */
@@ -1070,18 +1080,29 @@ function fitBoard(root: HTMLElement): boolean {
   const svg = root.querySelector<SVGSVGElement>('svg.map.rot');
   if (!game || !board || !svg) {
     game?.style.removeProperty('--bw');
+    lastBoardWidth = 0;
     return false;
   }
   const [, , w, h] = (svg.dataset.box ?? '').split(' ').map(Number);
-  const bw = Math.round(Math.min(board.clientHeight * (w / h), game.clientWidth * 0.62));
+  const schem = svg.classList.contains('schem');
+  const bw = Math.round(Math.min(board.clientHeight * (w / h), game.clientWidth * (schem ? 0.56 : 0.62)));
   game.style.setProperty('--bw', `${bw}px`);
   lastBoardWidth = bw;
+  if (schem) return false;
   const scale = Math.min(svg.clientWidth / w, svg.clientHeight / h);
   if (!scale || Math.abs(scale - rotScale) / rotScale < 0.04) return false;
   rotScale = scale;
   return true;
 }
 let lastBoardWidth = 0;
+
+/** Relative luminance of a #rrggbb color, used to pick light vs. dark label ink on schematic tiles. */
+function isDarkFill(hex: string): boolean {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const L = 0.2126 * ch(((n >> 16) & 255) / 255) + 0.7152 * ch(((n >> 8) & 255) / 255) + 0.0722 * ch((n & 255) / 255);
+  return L < 0.28;
+}
 
 /** Gives each region name a soft backdrop, sized to the text as drawn once it's on the page. */
 function decorateLabels(root: HTMLElement) {
@@ -1204,7 +1225,7 @@ function renderMap(ui: UI, cl: Clickables): string {
     const fa = flashAttrs(ui, `r:${i}`);
     const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : '', fa.cls].join(' ');
     const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
-    parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}</g>`);
+    parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}<title>${esc(r.name)}</title></g>`);
   }
   // The next region's outline goes on top, so it stays visible even when that region is highlighted.
   if (nextRegion >= 0) {
@@ -1222,7 +1243,7 @@ function renderMap(ui: UI, cl: Clickables): string {
     // Region name (the order bar has the sequence); decorateLabels adds its backdrop once it's on the page.
     if (labels) {
       const l = labels[i];
-      if (l) parts.push(`<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${rs.LF.toFixed(1)}px">${esc(r.name)}</text></g>`);
+      if (l) parts.push(`<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${l.size.toFixed(1)}px">${esc(r.name)}</text></g>`);
     } else {
       const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
       parts.push(`<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)}</text></g>`);
@@ -1245,8 +1266,8 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
   const m = s.map;
   const sc = layoutSchematic(m, rot, (i) => P(m.regions[i].label.x, m.regions[i].label.y));
   const { box, tiles } = sc;
-  const R = rot ? 10.5 : CHIP_R;
-  const LF0 = rot ? 10 : 12.5;
+  const R = rot ? 10 : CHIP_R;
+  const LF0 = rot ? 9.5 : 12.5;
   const mid = (t: Tile): [number, number] => [t.x + t.w / 2, t.y + t.h / 2];
   const parts: string[] = [];
   parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" class="schem-bg"/>`);
@@ -1279,22 +1300,23 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     const fa = flashAttrs(ui, `r:${i}`);
     const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : '', fa.cls].join(' ');
     const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
-    parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${rect(tiles[i])} fill="${fills[i]}"/></g>`);
+    parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${rect(tiles[i])} fill="${fills[i]}"/><title>${esc(r.name)}</title></g>`);
   }
   if (nextRegion >= 0) parts.push(`<g class="next-outline" aria-hidden="true">${rect(tiles[nextRegion])}/></g>`);
   m.regions.forEach((r, i) => {
     const t = tiles[i];
     // The name along the top of the tile (two lines if it's long on a phone), the pieces centered below it.
     const lines = wrapName(r.name, rot ? 11 : 20);
-    // A long single word shrinks to fit the tile.
-    const LF = Math.min(LF0, (t.w - 8) / (0.6 * Math.max(...lines.map((l) => l.length))));
-    const nameH = lines.length * LF * 1.1;
+    // A long single word shrinks to fit inside the tile with breathing room at the edges.
+    const LF = Math.min(LF0, (t.w - 12) / (0.66 * Math.max(...lines.map((l) => l.length))));
+    const nameH = lines.length * LF * 1.15;
     const x = t.x + t.w / 2;
-    const top = t.y + 5;
-    const y = top + nameH + (t.h - 5 - nameH) / 2;
+    const top = t.y + 6;
+    const y = top + nameH + (t.h - 6 - nameH) / 2;
+    const labelCls = isDarkFill(fills[i]) ? 'tlabel light' : 'tlabel';
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
     parts.push(
-      `<text class="tlabel" x="${x}" y="${top + LF}" style="font-size:${LF.toFixed(1)}px">${lines.map((l, k) => `<tspan x="${x}" dy="${k ? LF * 1.1 : 0}">${esc(l)}</tspan>`).join('')}</text>`,
+      `<text class="${labelCls}" x="${x}" y="${top + LF}" style="font-size:${LF.toFixed(1)}px">${lines.map((l, k) => `<tspan x="${x}" dy="${k ? LF * 1.15 : 0}">${esc(l)}</tspan>`).join('')}</text>`,
     );
     const h = 1.05 * R;
     const offs = (present: number[]): [number, number][] => {
@@ -1349,33 +1371,50 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
 }
 
 /**
- * Where to put each region's name on the turned board. Names sit upright above the region's
- * column of pieces; one that would run into another name or another region's pieces drops
- * to just its number (the order bar and a hover title still give the name).
+ * Where to put each region's name on the turned board. Names sit upright above (or below) the
+ * region's pieces, clamped inside the viewBox and nudged sideways or scaled slightly if needed
+ * to stay clear of neighboring pieces and labels.
  */
 function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, box: number[]) {
   type Box = PieceBox;
   const hit = boxesHit;
   const pieceBox = pieces.map((p) => p.box);
   const placed: Box[] = [];
-  const LF = rotSizes().LF;
+  const baseLF = rotSizes().LF;
   return m.regions.map((r, i) => {
     const [cx] = pieces[i].c;
     const pb = pieceBox[i];
-    // Roughly the drawn size of the name, backdrop included (font size LF).
-    const label = (txt: string, x: number, y: number): Box => {
-      const w = txt.length * LF * 0.56 + LF * 0.6;
-      return { x0: x - w / 2, x1: x + w / 2, y0: y - LF * 1.05, y1: y + LF * 0.35 };
-    };
     const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= box[1] + box[3];
     const clear = (b: Box) => inside(b) && !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b));
-    const above = pb.y0 - LF * 0.5, below = pb.y1 + LF * 1.3;
-    // The name above the pieces, then below; if neither is clear the name is left off (the order list beside the
-    // board names every region, and the region's color ties the two together).
-    const y = [above, below].find((y) => clear(label(r.name, cx, y)));
-    if (y === undefined) return null;
-    placed.push(label(r.name, cx, y));
-    return { x: cx, y };
+    for (const size of [baseLF, baseLF * 0.84]) {
+      const w = r.name.length * size * 0.56 + size * 0.6;
+      const label = (x: number, y: number): Box => ({ x0: x - w / 2, x1: x + w / 2, y0: y - size * 1.05, y1: y + size * 0.35 });
+      const clampX = (x: number) => Math.min(Math.max(x, box[0] + w / 2 + 2), box[0] + box[2] - w / 2 - 2);
+      const above = pb.y0 - size * 0.5;
+      const below = pb.y1 + size * 1.3;
+      const xs = [clampX(cx), clampX(cx - w * 0.4), clampX(cx + w * 0.4), clampX(cx - w * 0.7), clampX(cx + w * 0.7)];
+      for (const y of [above, below]) {
+        for (const x of xs) {
+          const b = label(x, y);
+          if (clear(b)) {
+            placed.push(b);
+            return { x, y, size };
+          }
+        }
+      }
+      // If a narrow gap still overlaps another region's pieces slightly, prefer staying clear of other labels.
+      if (size < baseLF) {
+        const x = clampX(cx);
+        for (const y of [above, below]) {
+          const b = label(x, y);
+          if (inside(b) && !placed.some((p) => hit(p, b))) {
+            placed.push(b);
+            return { x, y, size };
+          }
+        }
+      }
+    }
+    return null;
   });
 }
 

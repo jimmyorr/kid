@@ -20,6 +20,8 @@
   --fname-red: #c62828;
   --fname-blue: #1e56b0;
   --fname-yellow: #9a7a00;
+  --ping: #1e2a32;
+  --ping-shadow: rgba(30, 42, 50, 0.6);
   color-scheme: light;
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
@@ -48,6 +50,8 @@
   --fname-red: #ff7b7b;
   --fname-blue: #7fa9ff;
   --fname-yellow: #f2c200;
+  --ping: #f4f7f9;
+  --ping-shadow: rgba(228, 234, 238, 0.75);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -120,7 +124,8 @@ button.ghost { background: transparent; }
 .slot .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1px solid rgba(0, 0, 0, 0.25); }
 .slot-end { margin-left: auto; display: flex; align-items: center; gap: 3px; }
 /* Forecast badge: who would take an open region right now. Faded and dashed so it reads as "not yet". */
-.slot .proj { opacity: 0.55; border-style: dashed; }
+.slot .proj { opacity: 0.55; }
+.slot .dot.proj { border-style: dashed; }
 .slot .unrest-mark.proj { font-weight: 400; }
 .slot .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 11.5px; letter-spacing: -0.01em; }
 .slot.done { opacity: 0.55; background: var(--done); }
@@ -145,7 +150,8 @@ button.ghost { background: transparent; }
 .schem-bg { fill: var(--panel); }
 .map .link { stroke: #8a979f; stroke-width: 4; stroke-linecap: round; }
 .region rect { stroke-width: 1.2; }
-.tlabel { font-weight: 600; font-family: ui-sans-serif, system-ui, sans-serif; fill: #1d1d1d; text-anchor: middle; pointer-events: none; }
+.tlabel { font-weight: 600; font-family: ui-sans-serif, system-ui, sans-serif; fill: #1d1d1d; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: rgba(255, 255, 255, 0.55); stroke-width: 2.4px; stroke-linejoin: round; }
+.tlabel.light { fill: #ffffff; stroke: rgba(0, 0, 0, 0.45); }
 .tile-off { stroke-dasharray: 5 4; }
 .map { width: 100%; height: 100%; border-radius: 12px; border: 1px solid var(--line); background: #e3faff; }
 .region :is(polygon, rect) { stroke: #2a2a2a; stroke-width: 0.8; transition: filter 0.15s; }
@@ -243,6 +249,9 @@ button.ghost { background: transparent; }
 [data-theme='dark'] .rl-bg { fill: rgba(10, 18, 23, 0.74); }
 [data-theme='dark'] .pal-strip { border-color: rgba(255, 255, 255, 0.2); }
 [data-theme='dark'] .end { box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); border: 1px solid var(--line); }
+[data-theme='dark'] .slot.done { opacity: 0.72; }
+[data-theme='dark'] .slot .proj { opacity: 0.82; }
+[data-theme='dark'] .slot .dot.proj { border-color: rgba(255, 255, 255, 0.55); }
 
 /* ---------- standings */
 .standings { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; line-height: 1.4; }
@@ -263,19 +272,20 @@ button.ghost { background: transparent; }
 .region.flash :is(polygon, rect) { animation: region-flash 1.8s ease-out var(--fd, 0s); }
 @keyframes region-flash { 0%, 30% { filter: brightness(1.18) saturate(1.3); stroke: #1e2a32; stroke-width: 2.6; } }
 .chip .ping, .unrest-slot .ping { fill: none; stroke: #1e2a32; stroke-width: 2.5; opacity: 0; stroke-dasharray: none; transform-box: fill-box; transform-origin: center; pointer-events: none; animation: ping 0.9s ease-out var(--fd, 0s) 2; }
+.unrest-slot .ping { stroke: var(--ping); }
 @keyframes ping { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(2.3); opacity: 0; } }
 .marker.flash > * { transform-box: fill-box; transform-origin: center bottom; animation: drop 0.55s cubic-bezier(0.3, 1.5, 0.6, 1) var(--fd, 0s) both; }
 @keyframes drop { from { transform: translateY(-26px) scale(1.2); opacity: 0; } }
 .slot.flash { animation: slot-flash 1.8s ease-out var(--fd, 0s); }
 @keyframes slot-flash { 0%, 30% { background: var(--flash); border-color: #c99a00; } }
 .dot.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
-@keyframes dot-flash { 0%, 30% { transform: scale(1.3); box-shadow: 0 0 0 3px rgba(30, 42, 50, 0.6); } }
+@keyframes dot-flash { 0%, 30% { transform: scale(1.3); box-shadow: 0 0 0 3px var(--ping-shadow); } }
 .log .new { background: var(--new); }
 @media (prefers-reduced-motion: reduce) {
   .chip .ping, .unrest-slot .ping { display: none; }
   .marker.flash > * { animation: none; }
   .dot.flash { animation-name: dot-flash-still; }
-  @keyframes dot-flash-still { 0%, 30% { box-shadow: 0 0 0 3px rgba(30, 42, 50, 0.6); } }
+  @keyframes dot-flash-still { 0%, 30% { box-shadow: 0 0 0 3px var(--ping-shadow); } }
 }
 
 /* ---------- phones */
@@ -294,7 +304,7 @@ button.ghost { background: transparent; }
   .log { height: 84px; }
   /* Turn prompt and hand stay pinned to the bottom; the cards scroll sideways. */
   .side { position: sticky; bottom: 0; z-index: 2; overflow: visible; gap: 6px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); background: var(--paper); box-shadow: 0 -6px 12px -8px rgba(0, 0, 0, 0.25); }
-  .side .standings { display: none; }
+  .side .standings { padding: 7px 10px; gap: 4px; font-size: 12px; }
   .hand h2 { display: none; }
   .cards { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; }
   .card { flex: 0 0 148px; scroll-snap-align: start; min-height: 64px; }
@@ -314,7 +324,9 @@ button.ghost { background: transparent; }
   .game header h1 { font-size: 17px; }
   .order { display: flex; overflow-x: auto; }
   .order .slot { flex: 0 0 96px; font-size: 11px; padding: 2px 4px; }
-  .side .standings, .hand h2 { display: none; }
+  .hand h2 { display: none; }
+  .side .standings { padding: 6px 8px; gap: 3px; font-size: 11.5px; }
+  .side .standings .st-row { grid-template-columns: 1fr; gap: 1px; }
   .cards { grid-template-columns: 1fr 1fr; }
   .card { padding: 5px 7px; }
   .card-help { display: none; }
@@ -356,6 +368,8 @@ button.ghost { background: transparent; }
   .track i.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
 
   .board { grid-area: board; min-height: 0; justify-content: center; }
+  /* Portrait fits on one screen without page scrolling, so let the map own touch gestures for pinching. */
+  .map { touch-action: none; }
   .map.rot { width: 100%; height: 100%; max-height: none; }
 
   .status { display: contents; }
@@ -368,6 +382,11 @@ button.ghost { background: transparent; }
   .player .muted { font-size: 11px; }
   .court-lbl { display: none; }
   .players .supply { align-self: flex-start; font-size: 12px; padding-left: 2px; }
+  .players .standings { flex: none; padding: 6px 8px; gap: 4px; font-size: 11.5px; line-height: 1.35; }
+  .players .standings .st-label { font-size: 10px; }
+  .players .standings .st-next { padding-bottom: 4px; }
+  .players .standings .st-row { grid-template-columns: 1fr; gap: 1px; }
+  .players .standings .st-passes { gap: 5px; flex-wrap: wrap; }
 
   /* Log: the latest moves; tap for the whole log. */
   /* Always three rows tall, so the board doesn't change size from turn to turn. */
@@ -378,9 +397,9 @@ button.ghost { background: transparent; }
   .log:not(.open) > div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .log:not(.open) > div.latest + div.latest { -webkit-line-clamp: 1; }
   .log:not(.open) div + div { border-top: 0; }
-  .log.open { height: auto; max-height: 55dvh; overflow: auto; z-index: 5; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.3); }
+  .log.open { height: auto; max-height: 55dvh; padding-right: 9px; overflow-x: hidden; overflow-y: auto; z-index: 5; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.3); }
   .log::after { content: '▾'; position: absolute; right: 9px; top: 4px; color: var(--muted); font-size: 11px; }
-  .log.open::after { content: '▴'; position: sticky; float: right; margin-right: -17px; }
+  .log.open::after { content: '▴'; position: sticky; top: 0; float: right; margin-left: 6px; }
 
   /* Tray: what to do, Pass, and your cards, in one box. */
   .side { grid-area: tray; position: static; overflow: visible; gap: 6px; padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
