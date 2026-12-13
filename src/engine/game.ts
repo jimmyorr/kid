@@ -503,12 +503,12 @@ function resolveShowdown(s: GameState, log: (l: string) => void) {
   if (max > 0 && leaders.length === 1) {
     region.marker = leaders[0];
     s.showdowns.push({ region: r, winner: leaders[0] });
-    log(`${TERMS.showdown[0].toUpperCase()}${TERMS.showdown.slice(1)} in ${regionName(s, r)}: ${factionName(s, leaders[0])} take ${TERMS.control}.`);
+    log(`${regionName(s, r)} falls to ${factionName(s, leaders[0])}.`);
   } else {
     region.marker = 'unrest';
     s.unrest++;
     s.showdowns.push({ region: r, winner: null });
-    log(`${TERMS.showdown[0].toUpperCase()}${TERMS.showdown.slice(1)} in ${regionName(s, r)}: no clear winner, ${TERMS.unrest} (${s.unrest}/${UNREST_LIMIT}).`);
+    log(`${regionName(s, r)}: no clear winner, ${TERMS.unrest} (${s.unrest}/${UNREST_LIMIT}).`);
   }
   for (let f = 0; f < 3; f++) s.supply[f] += fc[f];
   region.followers = [0, 0, 0];
@@ -562,7 +562,7 @@ export function crowningResult(s: GameState): GameEnd {
   );
   const winner = idx[0];
   const explanation = [
-    `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! All showdowns are done. ${factionName(s, top)} are the strongest faction.`,
+    `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! Every region is decided. ${factionName(s, top)} are the strongest faction.`,
     ...s.players.map((p) => `${p.name}: ${p.court[top]} ${factionName(s, top)}, ${p.court[second]} ${factionName(s, second)}.`),
     `Winner: ${s.players[winner].name}.`,
   ];
