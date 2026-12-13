@@ -15,6 +15,12 @@ export interface Palette {
 
 export const PALETTES: Palette[] = [
   {
+    id: 'pastel',
+    label: 'Pastel',
+    homes: { red: '#fdb2c8', blue: '#93ddfa', yellow: '#e9cf87' }, // pink, sky, butter
+    others: ['#b6dfa0', '#d4b3fc', '#fdc399', '#c1d0fb', '#86e6d3'], // leaf green, lilac, apricot, periwinkle, mint
+  },
+  {
     // counters' Bold, mixed halfway toward white so pieces and labels read on it.
     // Its amber comes out tan at that strength, so the yellow home is a golden
     // yellow in the same spirit instead.
@@ -22,12 +28,6 @@ export const PALETTES: Palette[] = [
     label: 'Bold',
     homes: { red: '#e39a88', blue: '#85aaee', yellow: '#e9c46a' }, // red-orange, royal blue, gold
     others: ['#adc089', '#d58ce7', '#e48cbb', '#8ac0c3', '#bf9bfc'], // grass green, purple, magenta, teal, violet
-  },
-  {
-    id: 'pastel',
-    label: 'Pastel',
-    homes: { red: '#fdb2c8', blue: '#93ddfa', yellow: '#e9cf87' }, // pink, sky, butter
-    others: ['#b6dfa0', '#d4b3fc', '#fdc399', '#c1d0fb', '#86e6d3'], // leaf green, lilac, apricot, periwinkle, mint
   },
   {
     id: 'vintage',
@@ -43,7 +43,7 @@ export const PALETTES: Palette[] = [
   },
 ];
 
-export const DEFAULT_PALETTE = 'bold';
+export const DEFAULT_PALETTE = 'pastel';
 
 export const paletteById = (id: string | undefined): Palette =>
   PALETTES.find((p) => p.id === id) ?? PALETTES.find((p) => p.id === DEFAULT_PALETTE)!;
