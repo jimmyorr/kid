@@ -632,20 +632,20 @@ function clickables(ui: UI): Clickables {
   }
   const passPlay = !ui.mp && isPassAndPlay(s);
   const who = s.players[seat].name;
+  const possTurn = !passPlay || who === 'You' ? 'Your' : `${who}'s`;
   if (s.phase === 'summon') {
     for (const m of summonMoves(s)) if (m.kind === 'summon' && m.pick) c.chips.add(chipKey(m.pick));
-    c.prompt = passPlay
-      ? `${who}: pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`
-      : `Pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`;
+    c.prompt =
+      passPlay && who !== 'You'
+        ? `${who}: pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`
+        : `Pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`;
     return c;
   }
   const sel = ui.sel;
   if (!sel) {
     c.prompt = s.players[seat].hand.length
-      ? passPlay
-        ? `${who}'s turn: play a card or pass.`
-        : 'Your turn: play a card or pass.'
-      : passPlay
+      ? `${possTurn} turn: play a card or pass.`
+      : passPlay && who !== 'You'
         ? `${who} has no cards left and can only pass.`
         : 'You have no cards left, so you can only pass.';
     return c;
@@ -1399,7 +1399,7 @@ function renderGame(ui: UI): string {
     : ui.dailyDate
       ? `<span class="daily-badge" title="Daily Challenge ${esc(ui.dailyDate)}">Daily</span>`
       : '';
-  const handTitle = !me ? 'Spectating' : passPlay ? `${me.name}'s cards` : 'Your cards';
+  const handTitle = !me ? 'Spectating' : passPlay && me.name !== 'You' ? `${me.name}'s cards` : 'Your cards';
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
