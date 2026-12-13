@@ -11,7 +11,7 @@ import { factionsWithHomes } from './factions';
 export const longIsland: MapDef = {
   id: 'long-island',
   name: 'Long Island',
-  viewBox: '85 30 870 380',
+  viewBox: '88 34 862 368',
   water: '#e3faff',
   regions: [
     {

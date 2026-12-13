@@ -19,6 +19,14 @@ export const TERMS = {
     shift: 'Swap 1-for-1',
     scheme: 'Swap 1-for-2',
   },
+  /** One-line card text shown on the card; the full text is the hover title. */
+  cardShort: {
+    rally: (faction: string) => `Add 2 ${faction} next to ${faction} territory.`,
+    gather: 'Add 1 of each faction anywhere.',
+    bargain: 'Swap two showdowns, seal one.',
+    shift: 'Swap 1 follower for 1 elsewhere.',
+    scheme: 'Swap 1 follower for 2 next door.',
+  },
   cardHelp: {
     rally: (faction: string) =>
       `Put 2 ${faction} followers into a region bordering ${faction} territory (or ${faction}'s home, while it's still open).`,

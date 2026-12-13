@@ -445,6 +445,10 @@ function rulesHtml(map: MapDef): string {
   <p>You can't immediately undo another player's swap with an exact reverse swap.</p>`;
 }
 
+function cardShort(s: GameState, c: Card): string {
+  return c.kind === 'rally' ? TERMS.cardShort.rally(factionName(s, c.faction!)) : TERMS.cardShort[c.kind];
+}
+
 function cardHelp(s: GameState, c: Card): string {
   return c.kind === 'rally' ? TERMS.cardHelp.rally(factionName(s, c.faction!)) : TERMS.cardHelp[c.kind];
 }
@@ -471,6 +475,21 @@ function renderGame(ui: UI): string {
     </header>
     ${renderOrder(ui, cl)}
     <section class="board">${renderMap(ui, cl)}</section>
+    <section class="status">
+      <div class="players">
+        ${s.players
+          .map(
+            (p, i) => `<div class="player ${i === s.current && !s.end ? 'active' : ''}">
+              <div class="pname">${esc(p.name)}${i === s.current && !s.end && ui.thinking ? ' <span class="spinner"></span>' : ''}</div>
+              <div class="court">${TERMS.court}: ${[0, 1, 2].map((f) => factionDot(s, f, p.court[f])).join('')}</div>
+              <div class="muted">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} left · sets: ${Math.min(...p.court)}</div>
+            </div>`,
+          )
+          .join('')}
+        <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
+      </div>
+      <div class="log">${s.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div>
+    </section>
     <aside class="side">
       <div class="prompt ${myTurn ? 'mine' : ''}">
         <div>${esc(cl.prompt)}</div>
@@ -488,24 +507,11 @@ function renderGame(ui: UI): string {
               const fd = c.kind === 'rally' ? s.map.factions[c.faction!] : null;
               const usable = myTurn && s.phase === 'act';
               return `<button class="card ${selCard === i ? 'selected' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'disabled'} title="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
-                <span class="card-name">${esc(cardLabel(s, c))}</span><span class="card-help">${esc(cardHelp(s, c))}</span></button>`;
+                <span class="card-name">${esc(cardLabel(s, c))}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
             .join('') || '<p class="muted">No cards left.</p>'}
         </div>
       </div>
-      <div class="players">
-        ${s.players
-          .map(
-            (p, i) => `<div class="player ${i === s.current && !s.end ? 'active' : ''}">
-              <div class="pname">${esc(p.name)}${i === s.current && !s.end && ui.thinking ? ' <span class="spinner"></span>' : ''}</div>
-              <div class="court">${TERMS.court}: ${[0, 1, 2].map((f) => factionDot(s, f, p.court[f])).join('')}</div>
-              <div class="muted">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} left · sets: ${Math.min(...p.court)}</div>
-            </div>`,
-          )
-          .join('')}
-        <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
-      </div>
-      <div class="log">${s.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div>
     </aside>
     ${s.end ? renderEnd(s) : ''}
   </div>`;
@@ -527,8 +533,8 @@ function renderOrder(ui: UI, cl: Clickables): string {
     .join('')}</nav>`;
 }
 
-const CHIP_R = 9.5;
-const CHIP_GAP = 21;
+const CHIP_R = 11;
+const CHIP_GAP = 24;
 
 function renderMap(ui: UI, cl: Clickables): string {
   const s = ui.state!;
@@ -581,7 +587,7 @@ function renderMap(ui: UI, cl: Clickables): string {
         const key = `${i}:${f}`;
         const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : ''].join(' ');
         parts.push(
-          `<g class="${ccls}" data-act="chip" data-n="${i}" data-f="${f}"><circle cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4}" fill="${fd.ink}">${n}</text><title>${n} ${esc(fd.name)} in ${esc(r.name)}</title></g>`,
+          `<g class="${ccls}" data-act="chip" data-n="${i}" data-f="${f}"><circle cx="${x + dx}" cy="${y + dy}" r="${CHIP_R}" fill="${fd.color}"/><text x="${x + dx}" y="${y + dy + 4.5}" fill="${fd.ink}">${n}</text><title>${n} ${esc(fd.name)} in ${esc(r.name)}</title></g>`,
         );
       });
     }

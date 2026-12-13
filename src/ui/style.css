@@ -32,18 +32,21 @@ button.ghost { background: transparent; }
 .rules summary { cursor: pointer; font-weight: 600; }
 
 /* ---------- game layout */
-.game { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto 1fr; gap: 10px; padding: 10px; height: 100vh; }
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px; padding: 10px; height: 100vh; }
 .game header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
 .game header h1 { font-size: 22px; }
 .mapname { color: var(--muted); font-weight: 400; }
 .hdr-actions { display: flex; gap: 8px; }
 .order { grid-column: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
-.board { grid-column: 1; min-height: 0; display: flex; align-items: flex-start; }
-.side { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.board { grid-column: 1; min-height: 0; display: flex; }
+.status { grid-column: 1; display: flex; gap: 10px; min-height: 0; }
+.side { grid-column: 2; grid-row: 2 / 5; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 @media (max-width: 900px) {
-  .game { grid-template-columns: 1fr; height: auto; }
+  .game { grid-template-columns: 1fr; grid-template-rows: none; height: auto; }
   .side { grid-column: 1; grid-row: auto; }
+  .status { flex-direction: column; }
   .order { grid-template-columns: repeat(4, 1fr); }
+  .map { height: auto; }
 }
 
 /* ---------- order bar */
@@ -59,7 +62,7 @@ button.ghost { background: transparent; }
 .unrest-mark { color: #b00020; font-weight: 700; }
 
 /* ---------- map */
-.map { width: 100%; max-height: calc(100vh - 120px); border-radius: 12px; border: 1px solid var(--line); background: #e3faff; }
+.map { width: 100%; height: 100%; border-radius: 12px; border: 1px solid var(--line); background: #e3faff; }
 .region polygon { stroke: #2a2a2a; stroke-width: 0.8; transition: filter 0.15s; }
 .region.closed polygon { filter: saturate(0.35) brightness(0.92); }
 .region.next polygon { stroke: var(--accent); stroke-width: 2.2; }
@@ -73,10 +76,10 @@ button.ghost { background: transparent; }
 .unrest-slot text { font-size: 11px; text-anchor: middle; fill: #ccc; }
 .unrest-slot.on circle { fill: #2b2b2b; stroke: #000; stroke-dasharray: none; }
 .unrest-slot.on text { fill: #fff; font-weight: 700; }
-.rlabel { font: 600 10.5px ui-sans-serif, system-ui, sans-serif; fill: #1d1d1d; paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-width: 3px; pointer-events: none; }
+.rlabel { font: 600 11.5px ui-sans-serif, system-ui, sans-serif; fill: #1d1d1d; paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-width: 3px; pointer-events: none; }
 .rnum { fill: #555; font-weight: 400; }
 .chip circle { stroke: #1d1d1d; stroke-width: 1.2; }
-.chip text { font: 700 11px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+.chip text { font: 700 13px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
 .chip.clickable { cursor: pointer; }
 .chip.clickable circle { stroke: var(--hl); stroke-width: 3; }
 .chip.clickable:hover circle { stroke-width: 4.5; }
@@ -93,13 +96,14 @@ button.ghost { background: transparent; }
 .card-name { font-weight: 600; font-size: 13px; }
 .card-help { font-size: 11px; color: var(--muted); line-height: 1.3; }
 .card.selected { border-color: var(--hl); box-shadow: 0 0 0 2px var(--hl); border-left-color: var(--fc, #9aa5ab); }
-.players { display: grid; gap: 6px; }
-.player { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; display: grid; gap: 3px; font-size: 13px; }
+.players { display: flex; gap: 8px; align-items: stretch; flex: none; }
+.players .supply { align-self: center; white-space: nowrap; }
+.player { min-width: 150px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; display: grid; gap: 3px; font-size: 13px; }
 .player.active { border-color: var(--accent); }
 .pname { font-weight: 600; }
 .dot { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; margin-right: 3px; border-radius: 10px; background: var(--fc); color: var(--fi); border: 1px solid rgba(0, 0, 0, 0.45); font-size: 12px; font-weight: 700; vertical-align: middle; }
 .dot.small { min-width: 16px; height: 16px; font-size: 10px; }
-.log { flex: 1; min-height: 100px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.45; }
+.log { flex: 1; min-width: 0; height: 104px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.45; }
 .log div + div { border-top: 1px dotted #eee; }
 .spinner { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; }
 @keyframes spin { to { transform: rotate(360deg); } }
