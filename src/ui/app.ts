@@ -824,7 +824,7 @@ function leadTitle(s: GameState, leads: Lead[]): string {
 
 function renderOrder(ui: UI, cl: Clickables): string {
   const s = ui.state!;
-  const next = nextSlot(s);
+  const next = s.end ? -1 : nextSlot(s);
   const sel = ui.sel?.kind === 'bargain' ? ui.sel.slots : [];
   const previewing = sel.length === 2;
   const shown = shownOrder(ui);
@@ -872,7 +872,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   const picked = new Set<string>();
   if (sel?.kind === 'shift' && sel.a) picked.add(chipKey(sel.a));
   if (sel?.kind === 'scheme' && sel.a) picked.add(chipKey(sel.a));
-  const next = nextSlot(s);
+  const next = s.end ? -1 : nextSlot(s);
   const nextRegion = next >= 0 ? s.order[next].region : -1;
   const fills = regionColors(m, paletteById(ui.setup.palette));
   const parts: string[] = [];
