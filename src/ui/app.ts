@@ -1078,38 +1078,21 @@ function fitBoard(root: HTMLElement): boolean {
 }
 let lastBoardWidth = 0;
 
-/**
- * Gives each region name a soft backdrop and puts its order number in a small badge. Done after the board is on
- * the page so the shapes can be sized to the text as drawn.
- */
+/** Gives each region name a soft backdrop, sized to the text as drawn once it's on the page. */
 function decorateLabels(root: HTMLElement) {
-  const NS = 'http://www.w3.org/2000/svg';
   root.querySelectorAll<SVGGElement>('svg.map .rlabel-g').forEach((g) => {
     const text = g.querySelector('text');
-    if (!text || g.querySelector('rect')) return;
-    const num = text.querySelector<SVGTSpanElement>('.rnum');
-    const n = text.getNumberOfChars();
-    if (!n || !num) return;
-    const numStart = n - num.getNumberOfChars();
+    if (!text || g.querySelector('rect') || !text.getNumberOfChars()) return;
     const bb = text.getBBox();
-    const first = text.getExtentOfChar(numStart);
-    const last = text.getExtentOfChar(n - 1);
-    const named = numStart > 0;
     const padX = bb.height * 0.3, padY = bb.height * 0.06;
-    const rect = (cls: string, x: number, y: number, w: number, h: number) => {
-      const r = document.createElementNS(NS, 'rect');
-      r.setAttribute('class', cls);
-      r.setAttribute('x', String(x)); r.setAttribute('y', String(y));
-      r.setAttribute('width', String(w)); r.setAttribute('height', String(h));
-      r.setAttribute('rx', String(h / 2));
-      return r;
-    };
-    const bh = bb.height * 0.92;
-    const by = bb.y + (bb.height - bh) / 2;
-    const badgeW = Math.max(bh, last.x + last.width - first.x + bh * 0.5);
-    const badgeX = (first.x + last.x + last.width) / 2 - badgeW / 2;
-    if (named) g.insertBefore(rect('rl-bg', bb.x - padX, bb.y - padY, badgeX + badgeW - bb.x + padX + padY, bb.height + 2 * padY), text);
-    g.insertBefore(rect('rl-badge', badgeX, by, badgeW, bh), text);
+    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    r.setAttribute('class', 'rl-bg');
+    r.setAttribute('x', String(bb.x - padX));
+    r.setAttribute('y', String(bb.y - padY));
+    r.setAttribute('width', String(bb.width + 2 * padX));
+    r.setAttribute('height', String(bb.height + 2 * padY));
+    r.setAttribute('rx', String(bb.height / 2 + padY));
+    g.insertBefore(r, text);
   });
 }
 
@@ -1224,27 +1207,21 @@ function renderMap(ui: UI, cl: Clickables): string {
   }
   if (rot) parts.push('</g>');
   if (!rot) parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
-  const shown = shownOrder(ui);
   const pieces = rot ? layoutPieces(s, P, R) : null;
-  const labels = pieces ? placeRotatedLabels(m, shown, pieces, box) : null;
+  const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
   m.regions.forEach((r, i) => {
     const st = s.regions[i];
     const [x, y] = P(r.label.x, r.label.y);
 
-    const slot = shown.indexOf(i);
     // Name and pieces sit in one group that shrinks back toward the region's anchor when zoomed.
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
-    // Name and order number; decorateLabels adds the backdrop and the number's badge once they're on the page.
+    // Region name (the order bar has the sequence); decorateLabels adds its backdrop once it's on the page.
     if (labels) {
       const l = labels[i];
-      parts.push(
-        `<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${rs.LF.toFixed(1)}px">${l.short ? '' : `${esc(r.name)} `}<tspan class="rnum">${slot + 1}</tspan>${l.short ? `<title>${esc(r.name)}</title>` : ''}</text></g>`,
-      );
+      if (l) parts.push(`<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${rs.LF.toFixed(1)}px">${esc(r.name)}</text></g>`);
     } else {
       const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
-      parts.push(
-        `<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)} <tspan class="rnum">${slot + 1}</tspan></text></g>`,
-      );
+      parts.push(`<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${esc(r.name)}</text></g>`);
     }
     const mf = flashAttrs(ui, `m:${i}`);
     const mStyle = mf.style ? ` style="${mf.style}"` : '';
@@ -1285,37 +1262,29 @@ function renderMap(ui: UI, cl: Clickables): string {
  * column of pieces; one that would run into another name or another region's pieces drops
  * to just its number (the order bar and a hover title still give the name).
  */
-function placeRotatedLabels(m: MapDef, shown: number[], pieces: ReturnType<typeof layoutPieces>, box: number[]) {
+function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, box: number[]) {
   type Box = PieceBox;
   const hit = boxesHit;
   const pieceBox = pieces.map((p) => p.box);
   const placed: Box[] = [];
   const LF = rotSizes().LF;
   return m.regions.map((r, i) => {
-    const [cx, cy] = pieces[i].c;
+    const [cx] = pieces[i].c;
     const pb = pieceBox[i];
-    const num = `${shown.indexOf(i) + 1}`;
-    // Roughly the drawn size of the name and its number badge, backdrop included (font size LF).
+    // Roughly the drawn size of the name, backdrop included (font size LF).
     const label = (txt: string, x: number, y: number): Box => {
-      const w = txt.length * LF * 0.56 + LF * 1.1;
+      const w = txt.length * LF * 0.56 + LF * 0.6;
       return { x0: x - w / 2, x1: x + w / 2, y0: y - LF * 1.05, y1: y + LF * 0.35 };
     };
     const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= box[1] + box[3];
     const clear = (b: Box) => inside(b) && !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b));
     const above = pb.y0 - LF * 0.5, below = pb.y1 + LF * 1.3;
-    // The name with its number above the pieces, then below; otherwise just the number, above, below or beside them.
-    const tries: [string, number, number][] = [
-      [`${r.name} ${num}`, cx, above],
-      [`${r.name} ${num}`, cx, below],
-      [num, cx, above],
-      [num, cx, below],
-      [num, pb.x0 - LF * 0.8, cy + LF * 0.35],
-      [num, pb.x1 + LF * 0.8, cy + LF * 0.35],
-    ];
-    const pick = tries.find(([t, x, y]) => clear(label(t, x, y))) ?? [num, cx, inside(label(num, cx, above)) ? above : below];
-    const [t, x, y] = pick;
-    placed.push(label(t, x, y));
-    return { x, y, short: t === num };
+    // The name above the pieces, then below; if neither is clear the name is left off (the order list beside the
+    // board names every region, and the region's color ties the two together).
+    const y = [above, below].find((y) => clear(label(r.name, cx, y)));
+    if (y === undefined) return null;
+    placed.push(label(r.name, cx, y));
+    return { x: cx, y };
   });
 }
 

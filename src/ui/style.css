@@ -161,10 +161,8 @@ button.ghost { background: transparent; }
 .unrest-slot.on text { fill: #fff; font-weight: 700; }
 .rlabel-g { pointer-events: none; }
 .rlabel { font: 600 11.5px ui-sans-serif, system-ui, sans-serif; fill: #1d1d1d; }
-/* Soft backdrop behind a region name, and the order number in a small badge (sized in decorateLabels). */
+/* Soft backdrop behind a region name (sized in decorateLabels). */
 .rl-bg { fill: rgba(255, 255, 255, 0.8); }
-.rl-badge { fill: #1e2a32; }
-.rnum { fill: #fff; font-weight: 700; }
 .chip circle { stroke: #1d1d1d; stroke-width: 1.8; }
 .chip text { font: 700 13px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
 .chip.clickable { cursor: pointer; outline: none; }
@@ -234,8 +232,6 @@ button.ghost { background: transparent; }
 [data-theme='dark'] .map:not(.choosing) .region:not(.closed):not(.clickable) polygon { filter: brightness(0.9); }
 [data-theme='dark'] .rlabel { fill: #eef3f6; }
 [data-theme='dark'] .rl-bg { fill: rgba(10, 18, 23, 0.74); }
-[data-theme='dark'] .rl-badge { fill: #e4eaee; }
-[data-theme='dark'] .rnum { fill: #10202a; }
 [data-theme='dark'] .pal-strip { border-color: rgba(255, 255, 255, 0.2); }
 [data-theme='dark'] .end { box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); border: 1px solid var(--line); }
 
