@@ -39,6 +39,8 @@ export interface MapDef {
   /** Borders that cross water, drawn as dashed lines (an SVG path each). */
   seaLanes?: { between: [RegionId, RegionId]; path: string }[];
   viewBox: string;
+  /** Which way the board turns on an upright phone. Default 'cw' (the map's left end on top). */
+  portraitTurn?: 'cw' | 'ccw';
   /** Background color (water) for the schematic. */
   water: string;
 }

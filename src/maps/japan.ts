@@ -17,6 +17,8 @@ export const japan: MapDef = {
   name: 'Japan',
   viewBox: '0 0 940 416',
   water: '#e3faff',
+  // On an upright phone, turn so north is on top.
+  portraitTurn: 'ccw',
   regions: [
     {
       id: 'hokkaido',
@@ -115,7 +117,7 @@ export const japan: MapDef = {
   otherRegions: ['hokuriku',  'kansai',  'tokaido',  'tohoku',  'kyushu'],
   offshore: {
     name: 'Korea',
-    label: { x: 110, y: 40 },
+    label: { x: 112, y: 58 },
     shape: [
       '95,0 84,13 84,22 80,25 82,29 77,32 67,31 65,32 68,37 62,37 49,44 45,44 39,60 44,64 38,64 38,67 32,61 30,62 30,74 26,82 28,83 31,80 39,80 41,86 50,83 61,83 59,87 53,89 55,96 64,94 65,87 68,85 72,87 71,95 74,96 77,95 77,88 82,87 87,91 93,93 92,98 101,109 104,103 110,102 127,115 133,116 141,114 157,104 171,93 166,92 166,89 174,78 190,65 198,52 202,41 206,19 208,0',
     ],

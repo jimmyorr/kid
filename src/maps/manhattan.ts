@@ -14,6 +14,8 @@ export const manhattan: MapDef = {
   name: 'Manhattan',
   viewBox: '0 0 940 328',
   water: '#e3faff',
+  // On an upright phone, turn so north is on top.
+  portraitTurn: 'ccw',
   regions: [
     {
       id: 'inwood',
@@ -99,7 +101,7 @@ export const manhattan: MapDef = {
   otherRegions: ['downtown',  'midtown',  'upper-west-side',  'harlem',  'upper-east-side'],
   offshore: {
     name: 'New Jersey',
-    label: { x: 470, y: 40 },
+    label: { x: 470, y: 58 },
     shape: [
       '2,171 13,153 25,141 35,136 97,113 110,111 125,102 138,99 158,89 171,87 183,79 222,64 248,57 265,56 282,51 341,50 366,51 382,54 394,53 411,55 431,54 450,58 583,55 599,57 615,52 643,51 658,54 667,57 706,49 725,37 743,31 764,32 778,38 824,37 849,31 879,29 899,32 917,39 932,52 940,66 940,0 0,0 0,171',
     ],

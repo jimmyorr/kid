@@ -925,11 +925,13 @@ const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
 function renderMap(ui: UI, cl: Clickables): string {
   const s = ui.state!;
   const m = s.map;
-  // Rotated: shapes turn clockwise (west ends up on top); text and pieces are placed at the
+  // Rotated: shapes turn a quarter turn (clockwise unless the map says otherwise); text and pieces are placed at the
   // turned positions but drawn upright, and pieces stack in columns instead of rows.
   const rot = PORTRAIT.matches;
   const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number);
-  const P = (x: number, y: number): [number, number] => (rot ? [vy + vh - y, x - vx] : [x, y]);
+  // Most maps turn clockwise; a map can ask for counterclockwise so north ends up on top.
+  const ccw = m.portraitTurn === 'ccw';
+  const P = (x: number, y: number): [number, number] => (!rot ? [x, y] : ccw ? [y - vy, vx + vw - x] : [vy + vh - y, x - vx]);
   const R = rot ? 15 : CHIP_R;
   const GAP = rot ? 32 : CHIP_GAP;
   const sel = ui.sel;
@@ -943,7 +945,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   // Turned, the top end needs headroom for the first region's name.
   const box = rot ? [0, -22, vh, vw + 22] : [vx, vy, vw, vh];
   parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="${m.water}" class="water"/>`);
-  if (rot) parts.push(`<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
+  if (rot) parts.push(ccw ? `<g transform="matrix(0 -1 1 0 ${-vy} ${vx + vw})">` : `<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
   parts.push((m.seaLanes ?? []).map((l) => `<path d="${l.path}" class="sea-lane"/>`).join(''));
   const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
