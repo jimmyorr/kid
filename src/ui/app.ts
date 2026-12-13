@@ -12,6 +12,7 @@ import {
 import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
 import { BOT_LEVELS } from '../bots/bots';
 import { MAPS } from '../maps';
+import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
 
@@ -524,6 +525,7 @@ function factionDot(s: GameState, f: number, n?: number, cls = ''): string {
 
 function renderGame(ui: UI): string {
   const s = ui.state!;
+  const leads = courtLeads(s.players.map((p) => p.court));
   const cl = clickables(ui);
   const me = s.players[HUMAN];
   const myTurn = s.current === HUMAN && !s.end;
@@ -543,7 +545,7 @@ function renderGame(ui: UI): string {
       <div class="players">
         ${s.players
           .map(
-            (p, i) => `<div class="player ${i === s.current && !s.end ? 'active' : ''}">
+            (p, i) => `<div class="player ${i === s.current && !s.end ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
               <div class="pname">${esc(p.name)}${i === s.current && !s.end && ui.thinking ? ' <span class="spinner"></span>' : ''}</div>
               <div class="court">${TERMS.court}: ${[0, 1, 2].map((f) => factionDot(s, f, p.court[f])).join('')}</div>
               <div class="muted">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} left · sets: ${Math.min(...p.court)}</div>
@@ -584,6 +586,23 @@ function renderGame(ui: UI): string {
       <div class="row"><button data-act="leave-no" class="primary">Keep playing</button><button data-act="leave-yes" class="ghost">Leave game</button></div>
     </div></div>` : ''}
   </div>`;
+}
+
+/** Colored stripe on a player panel: one segment per faction they lead in court, dashed when tied. */
+function leadStripe(s: GameState, leads: Lead[]): string {
+  if (!leads.length) return '';
+  return `<span class="lead-stripe" aria-hidden="true">${leads
+    .map(({ faction, tied }) => {
+      const c = s.map.factions[faction].color;
+      return `<i style="background:${tied ? `repeating-linear-gradient(${c} 0 7px, #fff 7px 11px)` : c}"></i>`;
+    })
+    .join('')}</span>`;
+}
+
+function leadTitle(s: GameState, leads: Lead[]): string {
+  if (!leads.length) return '';
+  const parts = leads.map(({ faction, tied }) => `${factionName(s, faction)}${tied ? ' (tied)' : ''}`);
+  return `title="${esc(`Wins if ${parts.join(' or ')} ends on top`)}"`;
 }
 
 function renderOrder(ui: UI, cl: Clickables): string {
