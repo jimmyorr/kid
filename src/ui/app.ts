@@ -948,7 +948,9 @@ function renderMap(ui: UI, cl: Clickables): string {
   if (rot) parts.push(ccw ? `<g transform="matrix(0 -1 1 0 ${-vy} ${vx + vw})">` : `<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join(''));
   parts.push((m.seaLanes ?? []).map((l) => `<path d="${l.path}" class="sea-lane"/>`).join(''));
-  const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
+  const [ox0, oy] = P(m.offshore.label.x, m.offshore.label.y);
+  // Keep the name and its three slots on screen when the board is turned.
+  const ox = rot ? Math.min(Math.max(ox0, 45), box[2] - 45) : ox0;
   const text: string[] = [];
   text.push(`<text x="${ox}" y="${oy}" class="offshore-name">${esc(m.offshore.name)}</text>`);
   for (let i = 0; i < UNREST_LIMIT; i++) {
