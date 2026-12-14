@@ -27,7 +27,7 @@ import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } f
 import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
 import { renderWinGraph } from './replay';
 import { buildMoveFx, fxSequenceMs, renderMoveFxSvg, type MoveFx } from './moveFx';
-import { LANGUAGE_OPTIONS, getLangChoice, joinList, setLanguageChoice, t, type LangChoice } from '../i18n';
+import { LANGUAGE_OPTIONS, browserLanguage, getLangChoice, joinList, setLanguageChoice, t, type LangChoice } from '../i18n';
 import {
   displayName,
   formatEndExplanation,
@@ -1274,15 +1274,15 @@ function render(ui: UI, refit = true) {
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
-  const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-modal')?.scrollTop ?? 0;
+  const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-body')?.scrollTop ?? 0;
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
   ui.root.innerHTML = body + renderModals(ui);
   // If the board came out at a different scale than its pieces were sized for, draw it once more.
   if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
   decorateLabels(ui.root);
-  const settingsModal = ui.root.querySelector<HTMLElement>('.settings-modal');
-  if (settingsModal && prevSettingsScroll) settingsModal.scrollTop = prevSettingsScroll;
+  const settingsBody = ui.root.querySelector<HTMLElement>('.settings-body');
+  if (settingsBody && prevSettingsScroll) settingsBody.scrollTop = prevSettingsScroll;
   const log = ui.root.querySelector('.log');
   if (log) log.scrollTop = log.scrollHeight;
   if (hadFocus && !ui.confirmLeave && !ui.showRules) {
@@ -1481,22 +1481,29 @@ function renderSettings(ui: UI): string {
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const current = paletteById(ui.setup.palette).id;
   const langChoice = getLangChoice();
+  const autoLang = browserLanguage();
+  const autoName = LANGUAGE_OPTIONS.find((o) => o.id === autoLang)?.label ?? 'English';
   const offOn = [
     { id: 'off', label: t('Off') },
     { id: 'on', label: t('On') },
   ];
   const strip = (p: Palette) => `<span class="pal-strip">${regionColors(map, p).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
   return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-t">
-    <div class="rules-head"><h2 id="settings-t">${esc(t('Settings'))}</h2><button data-act="settings-close" class="ghost" aria-label="${esc(t('Close settings'))}">✕</button></div>
-    <label class="field"><span>${esc(t('Language'))}</span><select name="language" aria-label="${esc(t('Language'))}">${LANGUAGE_OPTIONS.map((o) => `<option value="${o.id}" ${o.id === langChoice ? 'selected' : ''}>${esc(o.id === 'auto' ? t('Auto') : o.label)}</option>`).join('')}</select></label>
-    <div class="field"><span>${esc(t('Theme'))}</span>${seg(t('Theme'), 'set-theme', 0, localizedThemes(), ui.setup.theme ?? 'system')}</div>
-    <div class="field" title="${esc(t('Show who leads each upcoming region and who would win if the game ended now'))}"><span>${esc(t('Hints'))}</span>${seg(t('Hints'), 'set-hints', 0, offOn, ui.setup.hints ? 'on' : 'off')}</div>
-    <div class="field" title="${esc(t('Draw every region as an equal tile, with lines for borders'))}"><span>${esc(t('Schematic'))}</span>${seg(t('Schematic'), 'set-schematic', 0, offOn, ui.setup.schematic ? 'on' : 'off')}</div>
-    <div class="field" title="${esc(t('Play subtle tabletop sound effects on moves and showdowns'))}"><span>${esc(t('Sound'))}</span>${seg(t('Sound'), 'set-sound', 0, offOn, ui.setup.sound === false ? 'off' : 'on')}</div>
-    <div class="field"><span>${esc(t('Map colors'))}</span><div class="seg pal-list" role="radiogroup" aria-label="${esc(t('Map colors'))}">${PALETTES.map((p) => {
-      const on = p.id === current;
-      return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(t(p.label))}</span> ${strip(p)}</button>`;
-    }).join('')}</div></div>
+    <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="settings-body">
+      <div class="rules-head"><h2 id="settings-t">${esc(t('Settings'))}</h2><button data-act="settings-close" class="ghost" aria-label="${esc(t('Close settings'))}">✕</button></div>
+      <label class="field"><span>${esc(t('Language'))}</span><select name="language" aria-label="${esc(t('Language'))}">${LANGUAGE_OPTIONS.map((o) => `<option value="${o.id}" ${o.id === langChoice ? 'selected' : ''}>${esc(o.id === 'auto' ? `${t('Auto')} (${autoName})` : o.label)}</option>`).join('')}</select></label>
+      <div class="field"><span>${esc(t('Theme'))}</span>${seg(t('Theme'), 'set-theme', 0, localizedThemes(), ui.setup.theme ?? 'system', 'seg-full')}</div>
+      <div class="setting-toggles">
+        <div class="setting-row" title="${esc(t('Show who leads each upcoming region and who would win if the game ended now'))}"><span>${esc(t('Hints'))}</span>${seg(t('Hints'), 'set-hints', 0, offOn, ui.setup.hints ? 'on' : 'off', 'seg-compact')}</div>
+        <div class="setting-row" title="${esc(t('Draw every region as an equal tile, with lines for borders'))}"><span>${esc(t('Schematic'))}</span>${seg(t('Schematic'), 'set-schematic', 0, offOn, ui.setup.schematic ? 'on' : 'off', 'seg-compact')}</div>
+        <div class="setting-row" title="${esc(t('Play subtle tabletop sound effects on moves and showdowns'))}"><span>${esc(t('Sound'))}</span>${seg(t('Sound'), 'set-sound', 0, offOn, ui.setup.sound === false ? 'off' : 'on', 'seg-compact')}</div>
+      </div>
+      <div class="field"><span>${esc(t('Map colors'))}</span><div class="seg pal-list" role="radiogroup" aria-label="${esc(t('Map colors'))}">${PALETTES.map((p) => {
+        const on = p.id === current;
+        return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(t(p.label))}</span> ${strip(p)}</button>`;
+      }).join('')}</div></div>
+    </div>
   </div></div>`;
 }
 
