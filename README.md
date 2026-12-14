@@ -61,4 +61,4 @@ Then either build the static site with `VITE_MP_URL=https://kid-mp.<your-subdoma
 
 ## Status
 
-Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 7 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).
+Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 6 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).
