@@ -36,6 +36,8 @@ export interface MoveFx {
   swappedSlots?: [number, number];
   sealedSlot?: number;
   showdownRegions: number[];
+  /** True when the move was made by the local human player (animates the board without a callout banner). */
+  own?: boolean;
 }
 
 let nextFxId = 1;
@@ -180,15 +182,25 @@ function collectRegionDeltas(before: GameState, after: GameState, regions: numbe
   }
 }
 
-/** Builds a smooth quadratic Bézier SVG path between two points, bowing perpendicularly to the left of travel. */
-export function arcPath(x1: number, y1: number, x2: number, y2: number, curveScale = 1): string {
+/** Returns the quadratic Bézier control point bowing perpendicularly to the left of travel. */
+function arcControlPoint(x1: number, y1: number, x2: number, y2: number, curveScale = 1): [number, number] {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy) || 1;
   const bow = Math.min(54, Math.max(18, len * 0.24)) * curveScale;
-  const cx = (x1 + x2) / 2 - (dy / len) * bow;
-  const cy = (y1 + y2) / 2 + (dx / len) * bow;
+  return [(x1 + x2) / 2 - (dy / len) * bow, (y1 + y2) / 2 + (dx / len) * bow];
+}
+
+/** Builds a smooth quadratic Bézier SVG path between two points, bowing perpendicularly to the left of travel. */
+export function arcPath(x1: number, y1: number, x2: number, y2: number, curveScale = 1): string {
+  const [cx, cy] = arcControlPoint(x1, y1, x2, y2, curveScale);
   return `M${x1.toFixed(1)},${y1.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+}
+
+/** Evaluates a quadratic Bézier curve at parameter t in [0, 1]. */
+function quadAt(p0: number, pc: number, p1: number, t: number): number {
+  const u = 1 - t;
+  return u * u * p0 + 2 * u * t * pc + t * t * p1;
 }
 
 /** Renders flying curved swap/supply arcs + floating +/- delta pills directly inside the map SVG coordinate space. */
@@ -203,10 +215,10 @@ export function renderMoveFxSvg(
 ): string {
   const m = state.map;
   const parts: string[] = [];
-  const flightMs = 760;
+  const flightMs = 720;
   const settled = ageMs >= flightMs;
-  const fd = ` style="--fd:-${Math.max(0, Math.round(ageMs))}ms;"`;
-  const flyBegin = ageMs > 16 ? `-${(ageMs / 1000).toFixed(2)}s` : '0s';
+  const delayCss = `--fd:-${Math.max(0, Math.round(ageMs))}ms;`;
+  const fd = ` style="${delayCss}"`;
 
   // Unique arrowhead markers per faction color.
   if (fx.arcs.length > 0) {
@@ -224,7 +236,8 @@ export function renderMoveFxSvg(
     const p2 = centers[arc.to];
     if (!p1 || !p2) continue;
     const f = m.factions[arc.faction];
-    const d = arcPath(p1[0], p1[1], p2[0], p2[1], arc.curveScale);
+    const [cx, cy] = arcControlPoint(p1[0], p1[1], p2[0], p2[1], arc.curveScale);
+    const d = `M${p1[0].toFixed(1)},${p1[1].toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
     parts.push(
       `<g class="fx-arc-g"${fd}>` +
         `<path d="${d}" class="fx-arc-halo"/>` +
@@ -233,11 +246,13 @@ export function renderMoveFxSvg(
     );
     if (!settled) {
       const rChip = Math.max(8, R * 0.88);
+      const vars = [0, 0.25, 0.5, 0.75, 1]
+        .map((t, k) => `--x${k}:${quadAt(p1[0], cx, p2[0], t).toFixed(1)}px;--y${k}:${quadAt(p1[1], cy, p2[1], t).toFixed(1)}px;`)
+        .join('');
       parts.push(
-        `<g class="fx-flyer">` +
+        `<g class="fx-flyer" style="${delayCss}${vars}">` +
           `<circle cx="0" cy="0" r="${rChip.toFixed(1)}" fill="${f.color}" stroke="#1a1a1a" stroke-width="1.8"/>` +
           `<text x="0" y="${(3.8 * K).toFixed(1)}" fill="${f.ink}" font-size="${(12.5 * K).toFixed(1)}">${arc.count}</text>` +
-          `<animateMotion dur="${(flightMs / 1000).toFixed(2)}s" begin="${flyBegin}" fill="freeze" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines="0.2 0.85 0.3 1" path="${d}"/>` +
           `</g>`,
       );
     }

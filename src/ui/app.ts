@@ -37,6 +37,7 @@ const BOT_ACT_AFTER_HUMAN_MS = 650;
 const BOT_ACT_AFTER_BOT_MS = 1050;
 const BOT_SUMMON_DELAY_MS = 1150;
 const FX_LINGER_MS = 2800;
+const OWN_FX_LINGER_MS = 1400;
 const CATCHUP_STEP_MS = 1400;
 
 interface CatchupStep {
@@ -309,7 +310,7 @@ function connectOnlineRoom(ui: UI, code: string) {
               noteChanges(ui, before, nextState, byMe);
               if (byMe) {
                 ui.logSeen = nextState.log.length;
-                resetCatchup(ui);
+                recordOwnMove(ui, before, nextState, room.lastMove);
               } else {
                 recordOpponentMove(ui, before, nextState, room.lastMove, nextState.current === room.mySeat || !!nextState.end);
               }
@@ -566,6 +567,22 @@ function recordOpponentMove(ui: UI, before: GameState, after: GameState, move: M
   }
 }
 
+function recordOwnMove(ui: UI, before: GameState, after: GameState, move: Move) {
+  resetCatchup(ui);
+  if (move.kind === 'pass') return;
+  const fx = buildMoveFx(before, after, move, performance.now());
+  fx.own = true;
+  if (fx.arcs.length === 0 && fx.deltas.length === 0) return;
+  ui.activeFx = fx;
+  const id = fx.id;
+  ui.fxTimer = window.setTimeout(() => {
+    if (ui.activeFx?.id === id) {
+      ui.activeFx = null;
+      render(ui);
+    }
+  }, OWN_FX_LINGER_MS);
+}
+
 function scheduleCatchupNext(ui: UI) {
   clearTimeout(ui.catchupTimer);
   ui.catchupTimer = window.setTimeout(() => {
@@ -618,7 +635,7 @@ function commit(ui: UI, move: Move) {
   // Everything up to and including a human move counts as seen; bot moves after it show as new.
   if (byHuman) {
     ui.logSeen = ui.state.log.length;
-    resetCatchup(ui);
+    recordOwnMove(ui, before, ui.state, move);
   } else {
     const nextIsHuman = !!ui.state.end || ui.state.players[ui.state.current].bot === null;
     recordOpponentMove(ui, before, ui.state, move, nextIsHuman);
@@ -1535,7 +1552,7 @@ function renderStandings(ui: UI): string {
 
 /** Compact floating callout on the map showing what a bot or remote opponent just did. */
 function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: number; total: number }): string {
-  if (!fx) return '';
+  if (!fx || fx.own) return '';
   let badge = '';
   if (fx.cardKind) {
     badge = cardIcon(s, { kind: fx.cardKind, faction: fx.badgeFaction });

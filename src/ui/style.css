@@ -445,7 +445,20 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .fx-arc { fill: none; stroke-width: 3; stroke-dasharray: 6 5; stroke-linecap: round; vector-effect: non-scaling-stroke; animation: fx-dash 0.75s linear infinite; }
 @keyframes fx-dash { to { stroke-dashoffset: -22; } }
 @keyframes fx-fade { 0%, 72% { opacity: 1; } 100% { opacity: 0.15; } }
+.fx-flyer {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: fx-fly 0.72s cubic-bezier(0.22, 0.85, 0.32, 1) var(--fd, 0s) both;
+}
 .fx-flyer text { font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 800; text-anchor: middle; }
+@keyframes fx-fly {
+  0%   { transform: translate(var(--x0), var(--y0)) scale(0.92); opacity: 0.95; }
+  25%  { transform: translate(var(--x1), var(--y1)) scale(1.14); opacity: 1; }
+  50%  { transform: translate(var(--x2), var(--y2)) scale(1.22); opacity: 1; }
+  75%  { transform: translate(var(--x3), var(--y3)) scale(1.12); opacity: 1; }
+  90%  { transform: translate(var(--x4), var(--y4)) scale(1.0);  opacity: 1; }
+  100% { transform: translate(var(--x4), var(--y4)) scale(0.88); opacity: 0; }
+}
 .fx-delta text { font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 800; text-anchor: middle; }
 .fx-delta.fx-add { animation: fx-pop-add 2.4s ease-out var(--fd, 0s) forwards; }
 .fx-delta.fx-sub { animation: fx-pop-sub 2.4s ease-out var(--fd, 0s) forwards; }

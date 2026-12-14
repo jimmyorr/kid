@@ -28,7 +28,9 @@ describe('moveFx', () => {
     const centers: [number, number][] = longIsland.regions.map((r) => [r.label.x, r.label.y]);
     const svg = renderMoveFxSvg(fx, after, centers, 11, 1, 100);
     expect(svg).toContain('fx-arc');
-    expect(svg).toContain('animateMotion');
+    expect(svg).toContain('fx-flyer');
+    expect(svg).toContain('--x0:');
+    expect(svg).toContain('--x4:');
     expect(svg).toContain('fx-delta');
   });
 
@@ -77,7 +79,8 @@ describe('moveFx', () => {
     const supplyPts: [number, number][] = [[740, 360], [770, 360], [800, 360]];
     const svg = renderMoveFxSvg(fx, after, centers, 11, 1, 50, supplyPts);
     expect(svg).toContain('fx-arc');
-    expect(svg).toContain('animateMotion');
+    expect(svg).toContain('fx-flyer');
+    expect(svg).toContain(`--x0:${supplyPts[fx.arcs[0].faction][0].toFixed(1)}px;`);
     expect(svg).toContain(`+${fx.arcs[0].count}`);
   });
 
