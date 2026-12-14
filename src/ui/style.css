@@ -125,15 +125,17 @@ button.ghost { background: transparent; }
 .mp-join { display: flex; gap: 6px; flex: 1 1 180px; }
 .mp-join input { flex: 1; min-width: 0; text-transform: uppercase; letter-spacing: 0.08em; }
 .mp-err { color: var(--warn); font-size: 13px; }
-.mp-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-.mp-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: 0.08em; padding: 2px 8px; border-radius: 6px; background: var(--sel); font-size: 13px; }
+.mp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mp-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: 0.08em; padding: 4px 9px; border-radius: 6px; background: var(--sel); font-size: 13px; }
+.mp-copy { min-width: 134px; text-align: center; white-space: nowrap; }
+.mp-status { display: inline-flex; align-items: center; gap: 2px; }
 .mp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; margin-right: 4px; vertical-align: middle; }
 .mp-dot.connected { background: #2e9d5b; }
 .mp-dot.connecting, .mp-dot.reconnecting { background: #e0911f; }
-.mp-pill { display: inline-flex; align-items: center; gap: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; }
+.mp-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 74px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .hdr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.seat-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
-.seat-info { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.seat-row { display: grid; gap: 6px; }
+.seat-info { display: flex; align-items: center; gap: 6px; font-size: 14px; min-height: 20px; }
 .daily-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
 .daily-info { display: grid; gap: 2px; font-size: 14px; }
 .daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }

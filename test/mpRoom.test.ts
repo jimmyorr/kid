@@ -118,4 +118,12 @@ describe('multiplayer room controller', () => {
     holder.conn.close();
     expect(statuses).toEqual(['closed']);
   });
+
+  it('replaces generic "You" with Player 1/2/3 and deduplicates identical names', () => {
+    const room = createRoom('NAME', 'long-island', [{ kind: 'human' }, { kind: 'human' }, { kind: 'human' }]);
+    joinSeat(room, { name: 'You' });
+    joinSeat(room, { name: 'You' });
+    joinSeat(room, { name: 'Player 1' });
+    expect(room.seats.map((s) => s.name)).toEqual(['Player 1', 'Player 2', 'Player 1 (2)']);
+  });
 });

@@ -1,7 +1,7 @@
 {
   "name": "King of Long Island",
   "short_name": "King of LI",
-  "description": "A board game of shifting loyalties for humans and bots.",
+  "description": "A board game of shifting loyalties.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

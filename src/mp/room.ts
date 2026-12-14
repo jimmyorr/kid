@@ -33,6 +33,26 @@ export interface RoomData {
 
 const MAX_NAME = 20;
 const cleanName = (raw: string | undefined, fallback: string) => (raw ?? '').trim().slice(0, MAX_NAME) || fallback;
+const cleanHumanName = (raw: string | undefined, fallback: string) => {
+  const trimmed = (raw ?? '').trim().slice(0, MAX_NAME);
+  return !trimmed || trimmed.toLowerCase() === 'you' ? fallback : trimmed;
+};
+
+function uniqueSeatName(room: RoomData, seatIndex: number, raw: string | undefined): string {
+  const base = cleanHumanName(raw, `Player ${seatIndex + 1}`);
+  const taken = new Set(
+    room.seats
+      .filter((s, i) => i !== seatIndex && (s.kind === 'bot' || s.token !== null))
+      .map((s) => s.name.toLowerCase()),
+  );
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; n <= 9; n++) {
+    const suffix = ` (${n})`;
+    const candidate = `${base.slice(0, MAX_NAME - suffix.length)}${suffix}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+  return `Player ${seatIndex + 1}`;
+}
 
 function makeSeat(cfg: SeatConfig, index: number): StoredSeat {
   if (cfg.kind === 'bot') {
@@ -47,7 +67,7 @@ function makeSeat(cfg: SeatConfig, index: number): StoredSeat {
   }
   return {
     kind: 'human',
-    name: cleanName(cfg.name, `Player ${index + 1}`),
+    name: cleanHumanName(cfg.name, `Player ${index + 1}`),
     token: null,
     connected: false,
   };
@@ -91,7 +111,7 @@ export function joinSeat(
     const existing = room.seats.findIndex((s) => s.kind === 'human' && s.token === opts.token);
     if (existing >= 0) {
       room.seats[existing].connected = true;
-      if (!room.state && opts.name.trim()) room.seats[existing].name = cleanName(opts.name, room.seats[existing].name);
+      if (!room.state && opts.name.trim()) room.seats[existing].name = uniqueSeatName(room, existing, opts.name);
       room.updatedAt = Date.now();
       return { seat: existing, token: room.seats[existing].token };
     }
@@ -104,7 +124,7 @@ export function joinSeat(
     if (preferred >= 0) {
       const token = randomToken();
       room.seats[preferred].token = token;
-      room.seats[preferred].name = cleanName(opts.name, `Player ${preferred + 1}`);
+      room.seats[preferred].name = uniqueSeatName(room, preferred, opts.name);
       room.seats[preferred].connected = true;
       room.seq++;
       room.updatedAt = Date.now();
@@ -137,7 +157,7 @@ export function leaveSeat(room: RoomData, seat: number | null): string | null {
 export function renameSeat(room: RoomData, seat: number | null, name: string): string | null {
   if (seat === null || !room.seats[seat] || room.seats[seat].kind !== 'human') return 'Not seated.';
   if (room.state) return 'Cannot rename after the game starts.';
-  room.seats[seat].name = cleanName(name, `Player ${seat + 1}`);
+  room.seats[seat].name = uniqueSeatName(room, seat, name);
   room.seq++;
   room.updatedAt = Date.now();
   return null;

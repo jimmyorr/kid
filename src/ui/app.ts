@@ -27,7 +27,7 @@ import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, stripSetupUrl, THEMES, ty
 import { cueForTransition, playCue } from './sound';
 import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
-import { dailyShareText, dailySpec, loadDailyRecord, recordDailyResult, todayKey } from './daily';
+import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
 import { renderWinGraph } from './replay';
 
 const SAVE_KEY = 'kid.save.v1';
@@ -215,11 +215,16 @@ function leaveOnlineRoom(ui: UI) {
   render(ui);
 }
 
+/** Treats empty or the generic solo default "You" as unset so multiplayer seats become Player 1/2/3 instead of You vs You. */
+function customPlayerName(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  return !trimmed || trimmed.toLowerCase() === 'you' ? '' : trimmed;
+}
+
 function connectOnlineRoom(ui: UI, code: string) {
   const server = effectiveServerUrl(ui);
   if (!server) {
-    ui.mpError = 'Set your Cloudflare Worker server URL in Settings first.';
-    ui.showSettings = true;
+    ui.mpError = 'Multiplayer server is unavailable.';
     render(ui);
     return;
   }
@@ -240,7 +245,7 @@ function connectOnlineRoom(ui: UI, code: string) {
   ui.logSeen = 0;
   ui.requestId++;
   ui.thinking = false;
-  const playerName = ui.setup.name.trim() || 'Player';
+  const playerName = customPlayerName(ui.setup.name);
   const online: OnlineState = {
     conn: null!,
     room: null,
@@ -305,8 +310,7 @@ function connectOnlineRoom(ui: UI, code: string) {
 async function createAndJoinOnlineRoom(ui: UI) {
   const server = effectiveServerUrl(ui);
   if (!server) {
-    ui.mpError = 'Set your Cloudflare Worker server URL in Settings first.';
-    ui.showSettings = true;
+    ui.mpError = 'Multiplayer server is unavailable.';
     render(ui);
     return;
   }
@@ -315,7 +319,7 @@ async function createAndJoinOnlineRoom(ui: UI) {
   render(ui);
   try {
     const seats: SeatConfig[] = [
-      { kind: 'human', name: ui.setup.name.trim() || 'Player 1' },
+      { kind: 'human', name: customPlayerName(ui.setup.name) || 'Player 1' },
       ...ui.setup.bots.map((b, i): SeatConfig => {
         const custom = (ui.setup.botNames?.[i] ?? '').trim();
         return b === 'human' ? { kind: 'human', ...(custom ? { name: custom } : {}) } : { kind: 'bot', level: b, ...(custom ? { name: custom } : {}) };
@@ -427,7 +431,7 @@ function newGame(ui: UI) {
   const map = MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const anyOtherHuman = ui.setup.bots.some((b) => b === 'human');
   const players = [
-    { name: ui.setup.name.trim() || (anyOtherHuman ? 'Player 1' : 'You'), bot: null },
+    { name: anyOtherHuman ? customPlayerName(ui.setup.name) || 'Player 1' : ui.setup.name.trim() || 'You', bot: null },
     ...ui.setup.bots.map((b, i) => ({
       name:
         (ui.setup.botNames?.[i] ?? '').trim() ||
@@ -1053,7 +1057,7 @@ function onChange(ui: UI, e: Event) {
   const t = e.target as HTMLInputElement | HTMLSelectElement;
   if (t.name === 'name') {
     ui.setup.name = t.value;
-    if (ui.mp && !ui.state && e.type === 'change') ui.mp.conn.setName(t.value.trim() || 'Player');
+    if (ui.mp && !ui.state && e.type === 'change') ui.mp.conn.setName(customPlayerName(t.value));
   }
   if (t.name === 'bot-name') {
     const i = Number(t.dataset.n);
@@ -1069,10 +1073,6 @@ function onChange(ui: UI, e: Event) {
     ui.replayAt = Math.max(0, Math.min(ui.timeline.length - 1, Number(t.value)));
     render(ui);
     return;
-  }
-  if (t.name === 'mp-server') {
-    ui.setup.mpServer = t.value.trim() || undefined;
-    ui.mpError = null;
   }
   save(ui);
 }
@@ -1135,19 +1135,10 @@ function render(ui: UI, refit = true) {
 function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
-  const hasServer = !!effectiveServerUrl(ui);
-  const daily = dailySpec(todayKey());
-  const rec = loadDailyRecord();
-  const todayRes = rec.results[daily.dateKey];
-  const dailyStatus = todayRes
-    ? `${todayRes === 'win' ? '✓ Won today' : 'Played today'}${rec.streak > 1 ? ` · ${rec.streak}-day streak` : ''}`
-    : rec.streak > 0
-      ? `${rec.streak}-day streak`
-      : 'Same board & order for everyone today';
   return `
   <main class="setup">
     <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
-    <p class="lede">A game of shifting loyalties for humans and bots. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
+    <p class="lede">A game of shifting loyalties. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
     <fieldset><legend>Opponents (local)</legend>
@@ -1163,20 +1154,12 @@ function renderSetup(ui: UI): string {
       </div>
     </fieldset>
     <button data-act="start" class="primary">Start game</button>
-    <div class="daily-box">
-      <div class="daily-info">
-        <div><b>Daily Challenge</b> · ${esc(daily.map.name)} (${daily.bots.length + 1}P Hard)</div>
-        <div class="muted">${esc(dailyStatus)}</div>
-      </div>
-      <button data-act="daily-start" class="ghost">${todayRes ? 'Replay daily' : 'Play daily'}</button>
-    </div>
     <fieldset class="mp-box"><legend>Online multiplayer</legend>
       <div class="row">
         <button data-act="mp-create" class="ghost" ${ui.mpBusy ? 'disabled' : ''}>${ui.mpBusy ? 'Creating room…' : 'Create online room'}</button>
         <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="Room code" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button data-act="mp-join" class="ghost">Join</button></div>
       </div>
       ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
-      ${!hasServer ? '<div class="muted">Configure a Cloudflare Worker server URL in Settings to play online rooms (or pick Human above for Pass &amp; Play).</div>' : ''}
     </fieldset>
     <details class="rules"><summary>How to play</summary>${rulesHtml(map)}</details>
   </main>`;
@@ -1188,11 +1171,14 @@ function renderLobby(ui: UI): string {
   const map = MAPS.find((m) => m.id === (room?.mapId ?? ui.setup.mapId)) ?? MAPS[0];
   const isHost = room?.mySeat === 0;
   const statusLabel = mp.status === 'connected' ? 'Connected' : mp.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…';
+  const mySeatName = room && room.mySeat !== null ? (room.seats[room.mySeat]?.name ?? `Player ${room.mySeat + 1}`) : 'Player';
   return `
   <main class="setup lobby">
-    <div class="setup-head">
-      <div><h1>${esc(TERMS.title(map.name))}</h1><div class="mp-meta"><span class="mp-code">Room ${esc(mp.conn.code)}</span><span class="mp-dot ${mp.status}"></span><span class="muted">${statusLabel}</span></div></div>
-      <div class="row"><button data-act="mp-copy" class="ghost">${mp.copied ? 'Copied!' : 'Copy invite link'}</button>${settingsButton()}</div>
+    <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
+    <div class="mp-meta">
+      <span class="mp-code">Room ${esc(mp.conn.code)}</span>
+      <button data-act="mp-copy" class="ghost mp-copy">${mp.copied ? 'Copied!' : 'Copy invite link'}</button>
+      <span class="mp-status"><span class="mp-dot ${mp.status}"></span><span class="muted">${statusLabel}</span></span>
     </div>
     ${mp.error ? `<div class="mp-err">${esc(mp.error)}</div>` : ''}
     ${
@@ -1201,7 +1187,7 @@ function renderLobby(ui: UI): string {
         : `
       ${
         room.mySeat !== null
-          ? `<label>Your name <input name="name" value="${esc(ui.setup.name)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
+          ? `<label>Your name <input name="name" value="${esc(customPlayerName(ui.setup.name))}" placeholder="${esc(mySeatName)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
           : '<p class="muted">Room is full — you are spectating.</p>'
       }
       ${
@@ -1215,7 +1201,9 @@ function renderLobby(ui: UI): string {
             const you = room.mySeat === i ? ' <span class="muted">(you)</span>' : '';
             const stateTag =
               seat.kind === 'bot'
-                ? `<span class="muted">Bot (${seat.level ?? 'normal'})</span>`
+                ? /^Bot\b/i.test(seat.name)
+                  ? ''
+                  : '<span class="muted">Bot</span>'
                 : seat.claimed
                   ? `<span class="mp-dot ${seat.connected ? 'connected' : 'reconnecting'}"></span><span class="muted">${seat.connected ? 'Online' : 'Away'}</span>`
                   : '<span class="muted">Waiting for player…</span>';
@@ -1223,7 +1211,7 @@ function renderLobby(ui: UI): string {
               isHost && i > 0
                 ? seg(`Seat ${i + 1} type`, 'mp-seat', i, OPPONENT_KINDS, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human')
                 : '';
-            return `<div class="seat-row"><div class="seat-info"><b>${esc(seat.name)}</b>${you} ${stateTag}</div>${seatControl}</div>`;
+            return `<div class="seat-row"><div class="seat-info"><b>${esc(seat.name)}</b>${you}${stateTag ? ` ${stateTag}` : ''}</div>${seatControl}</div>`;
           })
           .join('')}
         ${
@@ -1254,7 +1242,7 @@ const ICONS = {
 
 const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="Settings" aria-label="Settings">${GEAR}</button>`;
 
-/** Settings dialog: theme, hints, schematic, sound, map colors, and multiplayer server URL. */
+/** Settings dialog: theme, hints, schematic, sound, and map colors. */
 function renderSettings(ui: UI): string {
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const current = paletteById(ui.setup.palette).id;
@@ -1269,7 +1257,6 @@ function renderSettings(ui: UI): string {
       const on = p.id === current;
       return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
     }).join('')}</div></div>
-    <label class="field"><span>Multiplayer server (Cloudflare Worker)</span><input type="url" inputmode="url" name="mp-server" value="${esc(ui.setup.mpServer ?? '')}" placeholder="${esc(defaultServerUrl() || 'https://kid-mp.<account>.workers.dev')}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label>
   </div></div>`;
 }
 
