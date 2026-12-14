@@ -223,6 +223,12 @@ function connectOnlineRoom(ui: UI, code: string) {
     render(ui);
     return;
   }
+  const normalized = normalizeRoomCode(code);
+  if (!normalized) {
+    ui.mpError = 'Enter a valid room code.';
+    render(ui);
+    return;
+  }
   if (ui.mp) ui.mp.conn.close();
   ui.mpError = null;
   ui.state = null;
@@ -236,61 +242,62 @@ function connectOnlineRoom(ui: UI, code: string) {
   ui.thinking = false;
   const playerName = ui.setup.name.trim() || 'Player';
   const online: OnlineState = {
-    conn: new RoomConnection(server, code, playerName, {
-      onStatus: (status) => {
-        if (ui.mp !== online) return;
-        online.status = status;
-        render(ui);
-      },
-      onError: (message) => {
-        if (ui.mp !== online) return;
-        online.error = message;
-        online.pendingSeq = null;
-        render(ui);
-      },
-      onRoom: (room) => {
-        if (ui.mp !== online) return;
-        const prevRoom = online.room;
-        const before = ui.state;
-        online.room = room;
-        online.error = null;
-        if (online.pendingSeq !== null && room.seq !== online.pendingSeq) online.pendingSeq = null;
-        if (room.state) {
-          const nextState = deserializeState(room.state);
-          if (nextState) {
-            if (!before || (before.end && !nextState.end)) {
-              resetZoom(ui.root);
-              ui.logSeen = 0;
-              ui.flash.clear();
-              ui.timeline = [nextState];
-              ui.replayAt = null;
-            } else if (prevRoom && prevRoom.seq !== room.seq) {
-              ui.timeline.push(nextState);
-              if (room.lastMove) {
-                const byMe = room.mySeat !== null && before.current === room.mySeat;
-                playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
-                noteChanges(ui, before, nextState, byMe);
-                if (byMe) ui.logSeen = nextState.log.length;
-              }
-            }
-            ui.state = nextState;
-            if (prevRoom && prevRoom.seq !== room.seq) ui.sel = null;
-          }
-        } else {
-          ui.state = null;
-          ui.timeline = [];
-          ui.replayAt = null;
-          ui.sel = null;
-        }
-        render(ui);
-      },
-    }),
+    conn: null!,
     room: null,
     status: 'connecting',
     error: null,
     pendingSeq: null,
   };
   ui.mp = online;
+  online.conn = new RoomConnection(server, normalized, playerName, {
+    onStatus: (status) => {
+      if (ui.mp !== online) return;
+      online.status = status;
+      render(ui);
+    },
+    onError: (message) => {
+      if (ui.mp !== online) return;
+      online.error = message;
+      online.pendingSeq = null;
+      render(ui);
+    },
+    onRoom: (room) => {
+      if (ui.mp !== online) return;
+      const prevRoom = online.room;
+      const before = ui.state;
+      online.room = room;
+      online.error = null;
+      if (online.pendingSeq !== null && room.seq !== online.pendingSeq) online.pendingSeq = null;
+      if (room.state) {
+        const nextState = deserializeState(room.state);
+        if (nextState) {
+          if (!before || (before.end && !nextState.end)) {
+            resetZoom(ui.root);
+            ui.logSeen = 0;
+            ui.flash.clear();
+            ui.timeline = [nextState];
+            ui.replayAt = null;
+          } else if (prevRoom && prevRoom.seq !== room.seq) {
+            ui.timeline.push(nextState);
+            if (room.lastMove) {
+              const byMe = room.mySeat !== null && before.current === room.mySeat;
+              playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
+              noteChanges(ui, before, nextState, byMe);
+              if (byMe) ui.logSeen = nextState.log.length;
+            }
+          }
+          ui.state = nextState;
+          if (prevRoom && prevRoom.seq !== room.seq) ui.sel = null;
+        }
+      } else {
+        ui.state = null;
+        ui.timeline = [];
+        ui.replayAt = null;
+        ui.sel = null;
+      }
+      render(ui);
+    },
+  });
   setRoomQueryUrl(ui, online.conn.code);
   render(ui);
 }

@@ -85,7 +85,7 @@ export class RoomConnection {
     this.name = name;
     this.token = loadRoomToken(code);
     this.handlers = handlers;
-    this.connect(false);
+    queueMicrotask(() => this.connect(false));
   }
 
   private connect(isRetry: boolean) {
@@ -98,7 +98,7 @@ export class RoomConnection {
       this.retryMs = 1000;
       this.handlers.onStatus('connected');
       this.send({ type: 'join', name: this.name, token: this.token });
-      this.pingTimer = window.setInterval(() => this.send({ type: 'ping' }), 25000);
+      this.pingTimer = globalThis.setInterval(() => this.send({ type: 'ping' }), 25000) as unknown as number;
     };
     ws.onmessage = (ev) => {
       if (this.closed || ws !== this.ws) return;
@@ -126,7 +126,7 @@ export class RoomConnection {
       this.handlers.onStatus('reconnecting');
       const delay = this.retryMs;
       this.retryMs = Math.min(8000, this.retryMs * 2);
-      this.retryTimer = window.setTimeout(() => this.connect(true), delay);
+      this.retryTimer = globalThis.setTimeout(() => this.connect(true), delay) as unknown as number;
     };
     ws.onerror = () => {
       /* close event triggers reconnect */

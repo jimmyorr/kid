@@ -100,4 +100,22 @@ describe('multiplayer room controller', () => {
     expect(room.state?.end).toBeNull();
     expect(room.state?.current).toBe(1);
   });
+
+  it('RoomConnection does not invoke handlers synchronously during construction', async () => {
+    const { RoomConnection } = await import('../src/mp/client');
+    const statuses: string[] = [];
+    const holder = {
+      conn: new RoomConnection('https://example.workers.dev', 'ABCD', 'Alice', {
+        onStatus: (s) => {
+          // Accessing `holder` here would throw ReferenceError if called synchronously.
+          if (holder) statuses.push(s);
+        },
+        onRoom: () => {},
+        onError: () => {},
+      }),
+    };
+    expect(statuses).toEqual([]);
+    holder.conn.close();
+    expect(statuses).toEqual(['closed']);
+  });
 });
