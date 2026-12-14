@@ -27,6 +27,7 @@ import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } f
 import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
 import { renderWinGraph } from './replay';
 import { buildMoveFx, fxSequenceMs, renderMoveFxSvg, type MoveFx } from './moveFx';
+import { trackGameEnd, trackGameStart, trackMultiplayer, trackRulesOpen, trackSetting } from './analytics';
 import { LANGUAGE_OPTIONS, browserLanguage, getLangChoice, joinList, setLanguageChoice, t, type LangChoice } from '../i18n';
 import {
   displayName,
@@ -316,8 +317,10 @@ function connectOnlineRoom(ui: UI, code: string) {
             resetCatchup(ui);
             ui.timeline = [nextState];
             ui.replayAt = null;
+            if (!nextState.end) trackGameStart(nextState, 'online');
           } else if (prevRoom && prevRoom.seq !== room.seq) {
             ui.timeline.push(nextState);
+            if (!before.end && nextState.end) trackGameEnd(nextState, 'online', room.mySeat);
             if (room.lastMove) {
               const byMe = room.mySeat !== null && before.current === room.mySeat;
               playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
@@ -504,6 +507,7 @@ function newGame(ui: UI) {
     /* history API unavailable */
   }
   save(ui);
+  trackGameStart(ui.state, 'local');
   render(ui);
   maybeBot(ui);
 }
@@ -644,8 +648,9 @@ function commit(ui: UI, move: Move) {
   ui.state = applyMove(before, move);
   ui.timeline.push(ui.state);
   ui.replayAt = null;
-  if (!before.end && ui.state.end && ui.dailyDate) {
-    recordDailyResult(ui.dailyDate, ui.state.end.winners.includes(0));
+  if (!before.end && ui.state.end) {
+    if (ui.dailyDate) recordDailyResult(ui.dailyDate, ui.state.end.winners.includes(0));
+    trackGameEnd(ui.state, 'local', viewerSeat(ui));
   }
   playCue(cueForTransition(before, ui.state, move, viewerSeat(ui) ?? 0), ui.setup.sound !== false);
   noteChanges(ui, before, ui.state, byHuman);
@@ -993,7 +998,10 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'mp-create') {
-    if (!ui.mpBusy) void createAndJoinOnlineRoom(ui);
+    if (!ui.mpBusy) {
+      trackMultiplayer('create', ui.setup.mapId);
+      void createAndJoinOnlineRoom(ui);
+    }
     return;
   }
   if (act === 'mp-join') {
@@ -1002,6 +1010,7 @@ function onClick(ui: UI, e: Event) {
       ui.mpError = 'Enter a room code (e.g. ABCD).';
       return render(ui);
     }
+    trackMultiplayer('join');
     connectOnlineRoom(ui, code);
     return;
   }
@@ -1009,6 +1018,7 @@ function onClick(ui: UI, e: Event) {
   if (act === 'mp-copy' && ui.mp) {
     const url = inviteUrl(ui, ui.mp.conn.code);
     void navigator.clipboard?.writeText(url).catch(() => {});
+    trackMultiplayer('invite_copy', ui.mp.room?.mapId);
     ui.mp.copied = true;
     render(ui);
     window.setTimeout(() => {
@@ -1020,7 +1030,10 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'mp-start' && ui.mp) return ui.mp.conn.send({ type: 'start' });
-  if (act === 'mp-rematch' && ui.mp) return ui.mp.conn.send({ type: 'rematch' });
+  if (act === 'mp-rematch' && ui.mp) {
+    trackMultiplayer('rematch', ui.mp.room?.mapId);
+    return ui.mp.conn.send({ type: 'rematch' });
+  }
   if (act === 'mp-map' && ui.mp) return ui.mp.conn.send({ type: 'config', mapId: t.dataset.v ?? '' });
   if ((act === 'mp-seat' || act === 'mp-add-seat' || act === 'mp-remove-seat') && ui.mp?.room) {
     const seats: SeatConfig[] = ui.mp.room.seats.map((st) =>
@@ -1042,14 +1055,22 @@ function onClick(ui: UI, e: Event) {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
     if (act === 'set-palette') ui.setup.palette = v;
-    if (act === 'set-hints') ui.setup.hints = v === 'on';
-    if (act === 'set-schematic') ui.setup.schematic = v === 'on';
+    if (act === 'set-hints') {
+      ui.setup.hints = v === 'on';
+      trackSetting('hints', ui.setup.hints);
+    }
+    if (act === 'set-schematic') {
+      ui.setup.schematic = v === 'on';
+      trackSetting('schematic', ui.setup.schematic);
+    }
     if (act === 'set-sound') {
       ui.setup.sound = v === 'on';
+      trackSetting('sound', ui.setup.sound);
       if (ui.setup.sound) playCue('piece', true);
     }
     if (act === 'set-theme') {
       ui.setup.theme = v as Theme;
+      trackSetting('theme', ui.setup.theme);
       applyTheme(ui.setup.theme);
     }
     save(ui);
@@ -1085,6 +1106,7 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'set-lang') {
     ui.settingsPage = 'main';
+    trackSetting('language', v);
     void setLanguageChoice(v as LangChoice).then(() => {
       render(ui);
       const body = ui.root.querySelector<HTMLElement>('.settings-body');
@@ -1108,6 +1130,7 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'rules') {
     ui.showRules = true;
+    trackRulesOpen(Boolean(ui.state));
     render(ui);
     (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus();
     return;
