@@ -1278,12 +1278,49 @@ function render(ui: UI, refit = true) {
   }
 }
 
+/** Bespoke 3-jewel crown crest whose jewels echo the three factions (Red, Yellow, Blue). */
+function crownCrestSvg(size = 34): string {
+  const h = Math.round(size * 0.74);
+  return `<svg class="crown-crest" width="${size}" height="${h}" viewBox="0 0 46 34" aria-hidden="true">
+    <path d="M5 27 L3 11 L14 18 L23 6 L32 18 L43 11 L41 27 Z" fill="var(--gold)" fill-opacity="0.14" stroke="var(--gold)" stroke-width="2.1" stroke-linejoin="round"/>
+    <line x1="6" y1="31" x2="40" y2="31" stroke="var(--gold)" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="3" cy="10" r="2.7" fill="var(--f-red)" stroke="var(--paper)" stroke-width="0.9"/>
+    <circle cx="23" cy="5" r="3.1" fill="var(--f-yellow)" stroke="var(--paper)" stroke-width="0.9"/>
+    <circle cx="43" cy="10" r="2.7" fill="var(--f-blue)" stroke="var(--paper)" stroke-width="0.9"/>
+  </svg>`;
+}
+
+/** Lightweight cartographic silhouette of the selected map for the landing masthead. */
+function mapSilhouetteSvg(map: MapDef): string {
+  const polys = map.regions.map((r) => r.shape.map((p) => `<polygon points="${p}"/>`).join('')).join('');
+  return `<svg class="atlas-sil-svg" viewBox="${map.viewBox}" aria-hidden="true"><g>${polys}</g></svg>`;
+}
+
+/** Royal Atlas masthead used on the Setup and Lobby screens, keeping the map silhouette clear of the Settings button. */
+function renderMasthead(map: MapDef): string {
+  return `<div class="atlas-hero">
+    <div class="atlas-hero-main">
+      <div class="atlas-brand">
+        ${crownCrestSvg(36)}
+        <div class="atlas-titles">
+          <span class="atlas-eyebrow">King of</span>
+          <h1 aria-label="${esc(TERMS.title(map.name))}">${esc(map.name)}</h1>
+        </div>
+      </div>
+      <div class="atlas-sil" aria-hidden="true">${mapSilhouetteSvg(map)}</div>
+      ${settingsButton()}
+    </div>
+    <div class="atlas-ornament" aria-hidden="true"><span></span><i>◆</i><span></span></div>
+    <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+  </div>`;
+}
+
 function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
   return `
   <main class="setup">
-    <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
+    ${renderMasthead(map)}
     <p class="lede">A game of shifting loyalties. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
     <label>Your name <input name="name" value="${esc(customPlayerName(st.name))}" placeholder="You" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
@@ -1323,7 +1360,7 @@ function renderLobby(ui: UI): string {
   const mySeatName = room && room.mySeat !== null ? (room.seats[room.mySeat]?.name ?? `Player ${room.mySeat + 1}`) : 'Player';
   return `
   <main class="setup lobby">
-    <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
+    ${renderMasthead(map)}
     <div class="mp-meta">
       <span class="mp-code">Room ${esc(mp.conn.code)}</span>
       <button data-act="mp-copy" class="ghost mp-copy">${mp.copied ? 'Copied!' : 'Copy invite link'}</button>
@@ -1611,7 +1648,7 @@ function renderGame(ui: UI): string {
       ? `<span class="daily-badge" title="Daily Challenge ${esc(ui.dailyDate)}">Daily</span>`
       : '';
   const fullTitle = TERMS.title(s.map.name);
-  const shortTitle = TERMS.title(s.map.shortName ?? s.map.name);
+  const shortMap = s.map.shortName ?? s.map.name;
   const handTitle = !me ? 'Spectating' : passPlay && me.name !== 'You' ? `${me.name}'s cards` : 'Your cards';
   const banner = renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
   const supplyPill = portrait ? renderBoardSupplyPill(ui, s, fx) : '';
@@ -1621,7 +1658,14 @@ function renderGame(ui: UI): string {
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
-      <div class="hdr-title"><h1 title="${esc(fullTitle)}" aria-label="${esc(fullTitle)}"><span class="title-full">${esc(fullTitle)}</span><span class="title-short" aria-hidden="true">${esc(shortTitle)}</span></h1>${mpBadge}</div>
+      <div class="hdr-title">
+        ${crownCrestSvg(portrait ? 22 : 26)}
+        <h1 class="hdr-brand" title="${esc(fullTitle)}" aria-label="${esc(fullTitle)}">
+          <span class="title-full"><span class="hdr-eyebrow">King of</span><span class="hdr-map">${esc(s.map.name)}</span></span>
+          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">King of</span> ${esc(shortMap)}</span>
+        </h1>
+        ${mpBadge}
+      </div>
       <div class="hdr-actions">
         ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>`}
         <button data-act="rules" class="ghost" title="How to play" aria-label="Help">${ICONS.help}<span class="lbl">Help</span></button>
@@ -2407,7 +2451,8 @@ function renderEnd(ui: UI): string {
       : `<div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>`;
   const cursor = ui.replayAt ?? Math.max(0, ui.timeline.length - 1);
   return `<section class="result" role="status" aria-live="polite">
-    <h2>${esc(title)}</h2>
+    <div class="faction-hairline result-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="result-head">${crownCrestSvg(28)}<h2>${esc(title)}</h2></div>
     ${end.explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
     ${ui.timeline.length > 1 ? renderWinGraph(ui.timeline, cursor, esc) : ''}
     ${actions}
