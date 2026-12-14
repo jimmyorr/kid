@@ -29,10 +29,20 @@ import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection,
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
 import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
 import { renderWinGraph } from './replay';
+import { buildMoveFx, renderMoveFxSvg, type MoveFx } from './moveFx';
 
 const SAVE_KEY = 'kid.save.v1';
 const SETUP_KEY = 'kid.setup.v1';
-const BOT_DELAY_MS = 650;
+const BOT_ACT_AFTER_HUMAN_MS = 650;
+const BOT_ACT_AFTER_BOT_MS = 1050;
+const BOT_SUMMON_DELAY_MS = 1150;
+const FX_LINGER_MS = 2800;
+const CATCHUP_STEP_MS = 1400;
+
+interface CatchupStep {
+  state: GameState;
+  fx: MoveFx;
+}
 
 type Sel =
   | { kind: 'rally'; card: number }
@@ -83,6 +93,13 @@ interface UI {
   showRules?: boolean;
   /** Recently changed pieces (see noteChanges) and when they changed. */
   flash: Map<string, number>;
+  /** Active visual animation & callout for the latest opponent move. */
+  activeFx: MoveFx | null;
+  fxTimer?: number;
+  /** Opponent moves since your last turn, replayable step-by-step on the board. */
+  catchup: CatchupStep[];
+  catchupAt: number | null;
+  catchupTimer?: number;
   /** Log lines before this index were there at (or before) your last move. */
   logSeen: number;
   /** Phones: the whole log is showing instead of just the latest moves. */
@@ -242,6 +259,7 @@ function connectOnlineRoom(ui: UI, code: string) {
   ui.sel = null;
   ui.history = [];
   ui.flash.clear();
+  resetCatchup(ui);
   ui.logSeen = 0;
   ui.requestId++;
   ui.thinking = false;
@@ -280,6 +298,7 @@ function connectOnlineRoom(ui: UI, code: string) {
             resetZoom(ui.root);
             ui.logSeen = 0;
             ui.flash.clear();
+            resetCatchup(ui);
             ui.timeline = [nextState];
             ui.replayAt = null;
           } else if (prevRoom && prevRoom.seq !== room.seq) {
@@ -288,7 +307,12 @@ function connectOnlineRoom(ui: UI, code: string) {
               const byMe = room.mySeat !== null && before.current === room.mySeat;
               playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
               noteChanges(ui, before, nextState, byMe);
-              if (byMe) ui.logSeen = nextState.log.length;
+              if (byMe) {
+                ui.logSeen = nextState.log.length;
+                resetCatchup(ui);
+              } else {
+                recordOpponentMove(ui, before, nextState, room.lastMove, nextState.current === room.mySeat || !!nextState.end);
+              }
             }
           }
           ui.state = nextState;
@@ -299,6 +323,7 @@ function connectOnlineRoom(ui: UI, code: string) {
         ui.timeline = [];
         ui.replayAt = null;
         ui.sel = null;
+        resetCatchup(ui);
       }
       render(ui);
     },
@@ -365,6 +390,9 @@ export function startApp(root: HTMLElement) {
     mpError: null,
     dailyDate: fromUrl || roomLink ? null : saved.dailyDate,
     flash: new Map(),
+    activeFx: null,
+    catchup: [],
+    catchupAt: null,
     logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
   };
   ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
@@ -447,6 +475,7 @@ function newGame(ui: UI) {
   ui.sel = null;
   ui.history = [];
   ui.flash.clear();
+  resetCatchup(ui);
   ui.logSeen = 0;
   ui.logOpen = false;
   ui.requestId++;
@@ -484,6 +513,7 @@ function startDaily(ui: UI) {
   ui.sel = null;
   ui.history = [];
   ui.flash.clear();
+  resetCatchup(ui);
   ui.logSeen = 0;
   ui.logOpen = false;
   ui.requestId++;
@@ -499,11 +529,77 @@ function startDaily(ui: UI) {
   maybeBot(ui);
 }
 
+function clearActiveFx(ui: UI) {
+  clearTimeout(ui.fxTimer);
+  ui.fxTimer = undefined;
+  ui.activeFx = null;
+}
+
+function stopCatchup(ui: UI, rerender = false) {
+  clearTimeout(ui.catchupTimer);
+  ui.catchupTimer = undefined;
+  ui.catchupAt = null;
+  if (rerender) render(ui);
+}
+
+function resetCatchup(ui: UI) {
+  stopCatchup(ui);
+  clearActiveFx(ui);
+  ui.catchup = [];
+}
+
+function recordOpponentMove(ui: UI, before: GameState, after: GameState, move: Move, autoFade: boolean) {
+  stopCatchup(ui);
+  const fx = buildMoveFx(before, after, move, performance.now());
+  ui.catchup.push({ state: after, fx });
+  if (ui.catchup.length > 12) ui.catchup.shift();
+  clearTimeout(ui.fxTimer);
+  ui.activeFx = fx;
+  if (autoFade) {
+    const id = fx.id;
+    ui.fxTimer = window.setTimeout(() => {
+      if (ui.activeFx?.id === id) {
+        ui.activeFx = null;
+        render(ui);
+      }
+    }, FX_LINGER_MS);
+  }
+}
+
+function scheduleCatchupNext(ui: UI) {
+  clearTimeout(ui.catchupTimer);
+  ui.catchupTimer = window.setTimeout(() => {
+    if (ui.catchupAt === null) return;
+    if (ui.catchupAt + 1 < ui.catchup.length) {
+      stepCatchup(ui, ui.catchupAt + 1, true);
+    } else {
+      stopCatchup(ui, true);
+    }
+  }, CATCHUP_STEP_MS);
+}
+
+function stepCatchup(ui: UI, index: number, autoAdvance: boolean) {
+  if (!ui.catchup.length) return stopCatchup(ui, true);
+  clearActiveFx(ui);
+  const clamped = Math.max(0, Math.min(ui.catchup.length - 1, index));
+  ui.catchupAt = clamped;
+  // Refresh timestamp so the step's SVG flight animation plays fresh from 0s.
+  ui.catchup[clamped].fx = { ...ui.catchup[clamped].fx, at: performance.now() };
+  render(ui);
+  if (autoAdvance) scheduleCatchupNext(ui);
+  else {
+    clearTimeout(ui.catchupTimer);
+    ui.catchupTimer = undefined;
+  }
+}
+
 function commit(ui: UI, move: Move) {
   if (!ui.state) return;
   if (ui.mp) {
     ui.mp.pendingSeq = ui.mp.room?.seq ?? null;
     ui.sel = null;
+    stopCatchup(ui);
+    clearActiveFx(ui);
     ui.mp.conn.send({ type: 'move', move });
     render(ui);
     return;
@@ -520,11 +616,17 @@ function commit(ui: UI, move: Move) {
   playCue(cueForTransition(before, ui.state, move, viewerSeat(ui) ?? 0), ui.setup.sound !== false);
   noteChanges(ui, before, ui.state, byHuman);
   // Everything up to and including a human move counts as seen; bot moves after it show as new.
-  if (byHuman) ui.logSeen = ui.state.log.length;
+  if (byHuman) {
+    ui.logSeen = ui.state.log.length;
+    resetCatchup(ui);
+  } else {
+    const nextIsHuman = !!ui.state.end || ui.state.players[ui.state.current].bot === null;
+    recordOpponentMove(ui, before, ui.state, move, nextIsHuman);
+  }
   ui.sel = null;
   save(ui);
   render(ui);
-  maybeBot(ui);
+  maybeBot(ui, byHuman);
 }
 
 // ---------------------------------------------------------------- change highlights
@@ -582,7 +684,7 @@ function flashAttrs(ui: UI, key: string): { cls: string; style: string } {
   return age === null ? { cls: '', style: '' } : { cls: 'flash', style: `--fd:-${age}ms;` };
 }
 
-function maybeBot(ui: UI) {
+function maybeBot(ui: UI, afterHuman = false) {
   const s = ui.state;
   if (!s || s.end || ui.mp || ui.thinking) return;
   const level = s.players[s.current].bot;
@@ -590,10 +692,12 @@ function maybeBot(ui: UI) {
   ui.thinking = true;
   const id = ++ui.requestId;
   render(ui);
+  // Give the previous bot's card animation a full beat to land before the next action fires.
+  const delay = s.phase === 'summon' ? BOT_SUMMON_DELAY_MS : afterHuman ? BOT_ACT_AFTER_HUMAN_MS : BOT_ACT_AFTER_BOT_MS;
   setTimeout(() => {
     if (id !== ui.requestId) return;
     ui.worker.postMessage({ id, state: s, level });
-  }, BOT_DELAY_MS);
+  }, delay);
 }
 
 // ---------------------------------------------------------------- selection logic
@@ -740,6 +844,8 @@ function clickables(ui: UI): Clickables {
 function cardStart(ui: UI, card: number) {
   const seat = viewerSeat(ui);
   if (seat === null) return;
+  stopCatchup(ui);
+  clearActiveFx(ui);
   const c = ui.state!.players[seat].hand[card];
   switch (c.kind) {
     case 'rally':
@@ -944,6 +1050,7 @@ function onClick(ui: UI, e: Event) {
     ui.confirmLeave = false;
     ui.logOpen = false;
     ui.state = null;
+    resetCatchup(ui);
     ui.requestId++;
     ui.thinking = false;
     save(ui);
@@ -965,6 +1072,19 @@ function onClick(ui: UI, e: Event) {
     return render(ui);
   }
   if (!s || s.end) return;
+  if (act === 'catchup-play' && ui.catchup.length) {
+    ui.sel = null;
+    stepCatchup(ui, 0, true);
+    return;
+  }
+  if (act === 'catchup-step' && ui.catchupAt !== null) {
+    stepCatchup(ui, ui.catchupAt + n, false);
+    return;
+  }
+  if (act === 'catchup-stop') {
+    stopCatchup(ui, true);
+    return;
+  }
   if (act === 'undo') {
     if (ui.mp) return;
     const prev = ui.history.pop();
@@ -974,6 +1094,7 @@ function onClick(ui: UI, e: Event) {
       if (idx >= 0) ui.timeline.length = idx + 1;
       ui.sel = null;
       ui.flash.clear();
+      resetCatchup(ui);
       ui.logSeen = prev.log.length;
       ui.requestId++;
       ui.thinking = false;
@@ -982,6 +1103,7 @@ function onClick(ui: UI, e: Event) {
     }
     return;
   }
+  if (ui.catchupAt !== null) stopCatchup(ui);
   if (!canAct(ui)) return;
   const cl = clickables(ui);
   switch (act) {
@@ -1410,16 +1532,36 @@ function renderStandings(ui: UI): string {
   </section>`;
 }
 
+/** Compact floating callout on the map showing what a bot or remote opponent just did. */
+function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: number; total: number }): string {
+  if (!fx) return '';
+  let badge = '';
+  if (fx.cardKind) {
+    badge = cardIcon(s, { kind: fx.cardKind, faction: fx.badgeFaction });
+  } else if (fx.moveKind === 'summon' && fx.badgeFaction !== undefined) {
+    const f = s.map.factions[fx.badgeFaction];
+    badge = `<span class="mb-dot" style="background:${f.color}" aria-hidden="true"></span>`;
+  } else if (fx.moveKind === 'pass') {
+    badge = '<span class="mb-pass" aria-hidden="true">⏭</span>';
+  }
+  const stepTag = stepInfo ? `<span class="mb-step">${stepInfo.index + 1}/${stepInfo.total}</span>` : '';
+  const detail = fx.detail ? `<span class="mb-detail">· ${esc(fx.detail)}</span>` : '';
+  return `<div class="move-banner" role="status" aria-live="polite">${stepTag}${badge}<span class="mb-text"><b>${esc(fx.actorName)}</b> ${esc(fx.headline)} ${detail}</span></div>`;
+}
+
 function renderGame(ui: UI): string {
   const live = ui.state!;
   const scrubbing = !!live.end && ui.replayAt !== null && ui.timeline[ui.replayAt] !== undefined;
-  const s = scrubbing ? ui.timeline[ui.replayAt!] : live;
-  const viewUi = scrubbing ? { ...ui, state: s } : ui;
+  const playingCatchup = !live.end && ui.catchupAt !== null && ui.catchup[ui.catchupAt] !== undefined;
+  const s = scrubbing ? ui.timeline[ui.replayAt!] : playingCatchup ? ui.catchup[ui.catchupAt!].state : live;
+  const fx = scrubbing ? null : playingCatchup ? ui.catchup[ui.catchupAt!].fx : ui.sel ? null : ui.activeFx;
+  const viewUi = scrubbing || playingCatchup ? { ...ui, state: s, activeFx: fx } : { ...ui, activeFx: fx };
   const leads = courtLeads(s.players.map((p) => p.court));
-  const cl = scrubbing ? { regions: new Set<number>(), chips: new Set<string>(), slots: new Set<number>(), prompt: '' } : clickables(ui);
+  const emptyCl: Clickables = { regions: new Set<number>(), chips: new Set<string>(), slots: new Set<number>(), prompt: '' };
+  const cl = scrubbing || playingCatchup ? emptyCl : clickables(ui);
   const seat = viewerSeat(ui);
   const me = seat !== null ? s.players[seat] : null;
-  const myTurn = !scrubbing && canAct(ui);
+  const myTurn = !scrubbing && !playingCatchup && canAct(ui);
   const passPlay = !ui.mp && isPassAndPlay(s);
   const selCard = ui.sel?.card;
   const portrait = PORTRAIT.matches;
@@ -1431,6 +1573,10 @@ function renderGame(ui: UI): string {
   const fullTitle = TERMS.title(s.map.name);
   const shortTitle = TERMS.title(s.map.shortName ?? s.map.name);
   const handTitle = !me ? 'Spectating' : passPlay && me.name !== 'You' ? `${me.name}'s cards` : 'Your cards';
+  const banner = renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
+  const promptText = playingCatchup
+    ? `Replaying opponent moves (${ui.catchupAt! + 1}/${ui.catchup.length})`
+    : cl.prompt;
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
@@ -1444,20 +1590,22 @@ function renderGame(ui: UI): string {
     </header>
     ${renderOrder(viewUi, cl)}
     ${renderTrack(viewUi)}
-    <section class="board">${renderMap(viewUi, cl)}</section>
+    <section class="board">${renderMap(viewUi, cl)}${banner}</section>
     <section class="status">
       <div class="players">
         ${s.players
           .map((p, i) => {
             const seatInfo = ui.mp?.room?.seats[i];
             const connDot = seatInfo && seatInfo.kind === 'human' ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${seatInfo.connected ? 'Online' : 'Away'}"></span>` : '';
-            const spin = i === s.current && !s.end && !scrubbing && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
-            return `<div class="player ${i === s.current && !s.end ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
+            const spin = i === s.current && !s.end && !scrubbing && !playingCatchup && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
+            const active = playingCatchup ? fx?.actor === i : i === s.current && !s.end;
+            return `<div class="player ${active ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
               <div class="pname">${connDot}${esc(p.name)}${ui.mp && seat === i ? ' <span class="muted">(you)</span>' : ''}${spin}</div>
               <div class="court"><span class="court-lbl">${TERMS.court}:</span> ${[0, 1, 2]
                 .map((f) => {
                   const fa = flashAttrs(ui, `p:${i}:${f}`);
-                  return factionDot(s, f, p.court[f], fa.cls, { style: fa.style });
+                  const fxCourt = playingCatchup && fx?.moveKind === 'summon' && fx.actor === i && fx.badgeFaction === f;
+                  return factionDot(s, f, p.court[f], fxCourt ? 'flash' : fa.cls, { style: fxCourt ? '' : fa.style });
                 })
                 .join('')}</div>
               <div class="muted pmeta">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} · ${Math.min(...p.court)} set${Math.min(...p.court) === 1 ? '' : 's'}</div>
@@ -1474,13 +1622,14 @@ function renderGame(ui: UI): string {
         live.end
           ? renderEnd(ui)
           : `<div class="prompt ${myTurn ? 'mine' : ''}">
-        <div class="prompt-text" aria-live="polite">${esc(cl.prompt)}</div>
+        <div class="prompt-text" aria-live="polite">${esc(promptText)}</div>
         ${ui.mp?.error ? `<div class="mp-err">${esc(ui.mp.error)}</div>` : ''}
         <div class="row">
-          ${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}
-          ${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}
-          ${ui.sel ? '<button data-act="cancel" class="ghost">Cancel</button>' : ''}
-          ${myTurn && s.phase === 'act' && !ui.sel ? '<button data-act="pass" class="primary">Pass</button>' : ''}
+          ${
+            playingCatchup
+              ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="Previous move">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="Next move">▶</button><button data-act="catchup-stop" class="primary">Done</button>`
+              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? '<button data-act="cancel" class="ghost">Cancel</button>' : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="Replay opponent moves since your last turn">↺ Replay${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? '<button data-act="pass" class="primary">Pass</button>' : ''}`
+          }
         </div>
       </div>
       ${!portrait && ui.setup.hints ? renderStandings(ui) : ''}
@@ -1599,10 +1748,13 @@ function renderOrder(ui: UI, cl: Clickables): string {
       const pickRegion = !o.resolved && cl.regions.has(ri);
       const clickable = cl.slots.has(i) || pickRegion;
       const fa = flashAttrs(ui, `s:${i}`);
-      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', clickable ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fa.cls].join(' ');
+      const fxSlot =
+        ui.activeFx &&
+        (ui.activeFx.swappedSlots?.includes(i) || ui.activeFx.sealedSlot === i);
+      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', clickable ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fxSlot ? 'flash' : fa.cls].join(' ');
       const sealed = o.sealed && !o.resolved;
       const label = `#${i + 1} ${r.name}${sealed ? `, ${TERMS.seal}ed` : ''}${statusText}${i === next ? ', next' : ''}`;
-      return `<button class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>
+      return `<button class="${cls}" ${!fxSlot && fa.style ? `style="${fa.style}"` : ''} data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>
         <span class="slot-top"><span class="num">${i + 1}</span><span class="swatch" style="background:${fills[ri]}"></span><span class="slot-end">${sealed ? `<span class="seal" title="${TERMS.seal}ed">🔒</span>` : ''}${status}</span></span>
         <span class="rname">${esc(r.name)}</span></button>`;
     })
@@ -1922,6 +2074,10 @@ function renderMap(ui: UI, cl: Clickables): string {
     parts.push(regionPieces(ui, cl, i, x, y, offs, R, K, picked, rot));
     parts.push('</g>');
   });
+  if (ui.activeFx) {
+    const centers: [number, number][] = m.regions.map((r, i) => (pieces ? pieces[i].c : P(r.label.x, r.label.y)));
+    parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, K, performance.now() - ui.activeFx.at));
+  }
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
   return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
 }
@@ -1998,6 +2154,10 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     parts.push(regionPieces(ui, cl, i, x, y, offs, R, rot ? R / 13 : 1, picked, rot));
     parts.push('</g>');
   });
+  if (ui.activeFx) {
+    const centers: [number, number][] = tiles.map((t) => mid(t));
+    parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, rot ? R / 13 : 1, performance.now() - ui.activeFx.at));
+  }
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
   return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map schem ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
 }

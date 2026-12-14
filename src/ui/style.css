@@ -185,7 +185,7 @@ button.ghost { background: transparent; }
 .track { display: none; }
 .card-tip { position: fixed; z-index: 20; max-width: min(280px, calc(100vw - 16px)); background: var(--ink); color: var(--paper); padding: 8px 11px; border-radius: 8px; font-size: 13px; line-height: 1.35; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); pointer-events: none; }
 .order { grid-column: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
-.board { grid-column: 1; min-height: 0; display: flex; }
+.board { grid-column: 1; min-height: 0; display: flex; position: relative; }
 .status { grid-column: 1; display: flex; gap: 10px; min-height: 0; }
 .side { grid-column: 2; grid-row: 2 / 5; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 @media (max-width: 900px) {
@@ -396,11 +396,60 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .dot.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
 @keyframes dot-flash { 0%, 30% { transform: scale(1.3); box-shadow: 0 0 0 3px var(--ping-shadow); } }
 .log .new { background: var(--new); }
+
+/* Floating opponent move callout + SVG flight arcs & +/- delta badges */
+.move-banner {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+  z-index: 4; pointer-events: none; max-width: calc(100% - 16px);
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1.5px solid var(--accent); color: var(--ink);
+  font-size: 12.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  animation: banner-in 0.22s ease-out both;
+}
+.move-banner .card-ico { width: 22px; height: 15px; flex: none; color: var(--ink); }
+.mb-step { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--sel); color: var(--accent); flex: none; }
+.mb-dot { width: 11px; height: 11px; border-radius: 50%; border: 1.4px solid #1d1d1d; flex: none; }
+.mb-pass { font-size: 12px; color: var(--muted); flex: none; }
+.mb-text { overflow: hidden; text-overflow: ellipsis; }
+.mb-detail { color: var(--muted); }
+@keyframes banner-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+.fx-layer { pointer-events: none; }
+.fx-arc-g { animation: fx-fade 2.6s ease-out var(--fd, 0s) forwards; }
+.fx-arc-halo { fill: none; stroke: rgba(255, 255, 255, 0.72); stroke-width: 6.5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+[data-theme='dark'] .fx-arc-halo { stroke: rgba(12, 18, 22, 0.82); }
+.fx-arc { fill: none; stroke-width: 3; stroke-dasharray: 6 5; stroke-linecap: round; vector-effect: non-scaling-stroke; animation: fx-dash 0.75s linear infinite; }
+@keyframes fx-dash { to { stroke-dashoffset: -22; } }
+@keyframes fx-fade { 0%, 72% { opacity: 1; } 100% { opacity: 0.15; } }
+.fx-flyer text { font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 800; text-anchor: middle; }
+.fx-delta text { font-family: ui-sans-serif, system-ui, sans-serif; font-weight: 800; text-anchor: middle; }
+.fx-delta.fx-add { animation: fx-pop-add 2.4s ease-out var(--fd, 0s) forwards; }
+.fx-delta.fx-sub { animation: fx-pop-sub 2.4s ease-out var(--fd, 0s) forwards; }
+@keyframes fx-pop-add {
+  0% { opacity: 0; transform: translateY(10px); }
+  14% { opacity: 1; transform: translateY(-2px); }
+  75% { opacity: 1; transform: translateY(-6px); }
+  100% { opacity: 0; transform: translateY(-10px); }
+}
+@keyframes fx-pop-sub {
+  0% { opacity: 0; transform: translateY(4px); }
+  16% { opacity: 1; transform: translateY(-6px); }
+  75% { opacity: 1; transform: translateY(-14px); }
+  100% { opacity: 0; transform: translateY(-20px); }
+}
+.replay-btn { font-size: 13px; color: var(--muted); }
+.replay-btn:hover { color: var(--ink); }
+
 @media (prefers-reduced-motion: reduce) {
   .chip .ping, .unrest-slot .ping { display: none; }
   .marker.flash > * { animation: none; }
   .dot.flash { animation-name: dot-flash-still; }
   @keyframes dot-flash-still { 0%, 30% { box-shadow: 0 0 0 3px var(--ping-shadow); } }
+  .move-banner, .fx-arc, .fx-arc-g, .fx-delta.fx-add, .fx-delta.fx-sub { animation: none; }
+  .fx-flyer { display: none; }
 }
 
 /* ---------- phones */
@@ -509,6 +558,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .track i.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
 
   .board { grid-area: board; min-height: 0; justify-content: center; }
+  .move-banner { top: 6px; padding: 3px 8px; gap: 4px; font-size: 11px; max-width: calc(100% - 10px); }
+  .move-banner .card-ico { width: 18px; height: 12px; }
   /* Portrait fits on one screen without page scrolling, so let the map own touch gestures for pinching. */
   .map { touch-action: none; }
   .map.rot { width: 100%; height: 100%; max-height: none; }
