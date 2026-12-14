@@ -10,7 +10,7 @@ export const newJersey: MapDef = {
   id: 'new-jersey',
   name: 'New Jersey',
   shortName: 'NJ',
-  viewBox: '0 0 580 560',
+  viewBox: '28 0 456 560',
   water: '#e3faff',
   portraitTurn: 'none',
   regions: [
@@ -97,11 +97,15 @@ export const newJersey: MapDef = {
   seaLanes: [
     { between: ['jersey-shore', 'meadowlands'], path: 'M294,215 L289,186' },
   ],
+  waterLabels: [
+    { name: 'Atlantic Ocean', x: 382, y: 356, rotate: -68 },
+    { name: 'Delaware Bay', x: 102, y: 512, rotate: 24 },
+  ],
   factions: factionsWithHomes(['cape-may', 'skylands', 'meadowlands']),
   otherRegions: ['pinelands', 'central-jersey', 'delaware-valley', 'jersey-shore', 'north-jersey'],
   offshore: {
     name: 'New York',
-    label: { x: 455, y: 126 },
+    label: { x: 405, y: 146 },
     shape: [
       '200,11 210,26 339,102 332,126 320,152 319,173 315,180 316,184 321,186 320,190 330,191 332,197 358,187 392,188 431,178 433,181 449,179 580,129 580,80 571,83 566,90 549,102 528,104 519,108 465,107 460,108 458,116 446,121 426,116 419,110 417,118 404,112 400,119 391,119 381,122 374,131 365,129 357,144 352,133 355,131 357,135 357,125 377,105 377,99 365,80 405,56 394,39 395,24 325,34 325,9 322,5 322,0 201,0',
       '281,206 304,196 312,186 310,175 293,175 290,178 288,193 282,197',

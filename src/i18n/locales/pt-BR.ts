@@ -253,6 +253,7 @@ const ptBR: TranslationTable = {
   'UK': 'RU',
   'France': 'França',
   'Japan': 'Japão',
+  'JP': 'JP',
   'Korea': 'Coreia',
   'Pastel': 'Pastel',
   'Bold': 'Vibrante',

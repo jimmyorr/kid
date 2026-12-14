@@ -351,7 +351,8 @@ button.ghost { background: transparent; }
 .tlabel.light { fill: #ffffff; stroke: rgba(0, 0, 0, 0.45); }
 .tile-off { stroke-dasharray: 5 4; }
 .map { width: 100%; height: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--water-mid); box-shadow: inset 0 0 0 4px var(--water-lo), inset 0 0 0 5px var(--neatline); }
-.water-decor, .land-finish, .bathymetry, .offshore-hatch, .compass { pointer-events: none; }
+.water-decor, .water-labels, .land-finish, .bathymetry, .offshore-hatch, .compass { pointer-events: none; }
+.water-label { font: italic 500 12.5px Georgia, 'Iowan Old Style', serif; letter-spacing: 0.16em; text-anchor: middle; fill: var(--compass-ink); opacity: 0.65; user-select: none; }
 .bathy-outer polygon { fill: none; stroke: var(--bathy-outer); stroke-width: 13; stroke-linejoin: round; stroke-linecap: round; }
 .bathy-inner polygon { fill: none; stroke: var(--bathy-inner); stroke-width: 5.5; stroke-linejoin: round; stroke-linecap: round; }
 .coast-shadow polygon { fill: var(--coast-shadow); stroke: none; transform: translate(1.8px, 2.2px); }

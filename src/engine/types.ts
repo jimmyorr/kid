@@ -24,6 +24,14 @@ export interface FactionDef {
   home: RegionId;
 }
 
+export interface WaterLabel {
+  name: string;
+  x: number;
+  y: number;
+  /** Optional clockwise rotation in degrees to follow a strait or shoreline. */
+  rotate?: number;
+}
+
 export interface MapDef {
   id: string;
   name: string;
@@ -40,6 +48,8 @@ export interface MapDef {
   offshore: { name: string; shape: string[]; label: { x: number; y: number } };
   /** Borders that cross water, drawn as dashed lines (an SVG path each). */
   seaLanes?: { between: [RegionId, RegionId]; path: string }[];
+  /** Subtle italic cartographic water names drawn in open water. */
+  waterLabels?: WaterLabel[];
   viewBox: string;
   /** Which way the board turns on an upright phone. Default 'cw' (the map's left end on top); 'none' keeps it upright. */
   portraitTurn?: 'cw' | 'ccw' | 'none';

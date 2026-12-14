@@ -95,6 +95,10 @@ export const portWashington: MapDef = {
     ['main-street', 'salem'],
     ['beacon-hill', 'salem'],
   ],
+  waterLabels: [
+    { name: 'Long Island Sound', x: 145, y: 120, rotate: -14 },
+    { name: 'Manhasset Bay', x: 258, y: 332, rotate: 42 },
+  ],
   factions: factionsWithHomes(['sands-point', 'baxter-estates', 'beacon-hill']),
   otherRegions: ['main-street', 'salem', 'the-terrace', 'soundview', 'manorhaven'],
   offshore: {

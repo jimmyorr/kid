@@ -14,7 +14,7 @@ export const manhattan: MapDef = {
   id: 'manhattan',
   name: 'Manhattan',
   shortName: 'NYC',
-  viewBox: '0 0 940 359',
+  viewBox: '16 14 908 338',
   water: '#e3faff',
   // On an upright phone, turn so north is on top.
   portraitTurn: 'ccw',
@@ -55,7 +55,7 @@ export const manhattan: MapDef = {
     {
       id: 'hells-kitchen',
       name: "Hell's Kitchen",
-      label: { x: 315, y: 170 },
+      label: { x: 298, y: 164 },
       shape: [
         '168,181 199,167 203,163 209,165 219,160 224,159 227,155 238,151 240,147 243,145 246,146 265,141 283,142 287,139 292,141 297,140 300,141 311,141 316,145 337,144 342,141 363,141 363,187 329,188 299,185 285,185 256,190 241,195 217,211 178,226 168,227',
       ],
@@ -63,7 +63,7 @@ export const manhattan: MapDef = {
     {
       id: 'midtown',
       name: 'Midtown',
-      label: { x: 255, y: 220 },
+      label: { x: 268, y: 228 },
       shape: [
         '363,233 329,232 295,230 275,231 251,237 241,241 217,260 178,274 168,276 168,227 178,226 217,211 241,195 256,190 285,185 299,185 329,188 363,187',
       ],
@@ -100,11 +100,15 @@ export const manhattan: MapDef = {
     ['midtown', 'downtown'],
     ['murray-hill', 'downtown'],
   ],
+  waterLabels: [
+    { name: 'Hudson River', x: 505, y: 112 },
+    { name: 'East River', x: 530, y: 318, rotate: -6 },
+  ],
   factions: factionsWithHomes(['inwood',  'hells-kitchen',  'murray-hill']),
   otherRegions: ['downtown',  'midtown',  'upper-west-side',  'harlem',  'upper-east-side'],
   offshore: {
     name: 'New Jersey',
-    label: { x: 470, y: 52 },
+    label: { x: 470, y: 44 },
     shape: [
       '0,199 15,178 25,170 35,164 91,144 102,143 115,143 125,134 139,127 155,124 168,125 184,115 199,112 223,98 258,90 290,88 326,92 342,90 377,89 393,90 582,85 602,87 615,82 636,81 649,82 666,87 705,79 726,66 742,62 760,62 777,68 829,67 849,61 879,59 899,62 915,69 927,79 940,97 940,0 0,0',
     ],

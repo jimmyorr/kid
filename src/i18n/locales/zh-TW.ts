@@ -253,6 +253,7 @@ const zhTW: TranslationTable = {
   'UK': '英國',
   'France': '法國',
   'Japan': '日本',
+  'JP': '日本',
   'Korea': '韓國',
   'Pastel': '柔和',
   'Bold': '鮮明',

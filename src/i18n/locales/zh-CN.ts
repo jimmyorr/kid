@@ -253,6 +253,7 @@ const zhCN: TranslationTable = {
   'UK': '英国',
   'France': '法国',
   'Japan': '日本',
+  'JP': '日本',
   'Korea': '韩国',
   'Pastel': '柔和',
   'Bold': '鲜明',

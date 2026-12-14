@@ -2282,6 +2282,16 @@ function renderMap(ui: UI, cl: Clickables): string {
   if (turn !== 'none') parts.push('</g>');
   let supplyPts: [number, number][];
   if (!rot) {
+    if (m.waterLabels?.length) {
+      parts.push(
+        `<g class="water-labels" aria-hidden="true">${m.waterLabels
+          .map((wl) => {
+            const tf = wl.rotate ? ` transform="rotate(${wl.rotate} ${wl.x} ${wl.y})"` : '';
+            return `<text x="${wl.x}" y="${wl.y}" class="water-label"${tf}>${esc(wl.name)}</text>`;
+          })
+          .join('')}</g>`,
+      );
+    }
     const { supply, compass } = pickBoardExtras(m, box);
     if (compass) parts.push(renderCompassRose(compass.x, compass.y, compass.r, m.northDeg ?? 0));
     parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');

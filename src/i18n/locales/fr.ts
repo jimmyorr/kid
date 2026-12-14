@@ -253,6 +253,7 @@ const fr: TranslationTable = {
   'UK': 'R-U',
   'France': 'France',
   'Japan': 'Japon',
+  'JP': 'JP',
   'Korea': 'Corée',
   'Pastel': 'Pastel',
   'Bold': 'Vif',
