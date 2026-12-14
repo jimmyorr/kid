@@ -43,6 +43,8 @@ export interface MapDef {
   viewBox: string;
   /** Which way the board turns on an upright phone. Default 'cw' (the map's left end on top); 'none' keeps it upright. */
   portraitTurn?: 'cw' | 'ccw' | 'none';
+  /** Compass heading of true North in degrees clockwise from up (0 = north up, 90 = north right). */
+  northDeg?: number;
   /** Background color (water) for the schematic. */
   water: string;
 }

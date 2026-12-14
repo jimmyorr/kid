@@ -2049,7 +2049,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   if (turn !== 'none') parts.push('</g>');
   if (!rot) {
     const compass = pickCompassCorner(m, box);
-    if (compass) parts.push(renderCompassRose(compass.x, compass.y, compass.r));
+    if (compass) parts.push(renderCompassRose(compass.x, compass.y, compass.r, m.northDeg ?? 0));
     parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
   }
   const pieces = rot ? layoutPieces(s, P, R) : null;

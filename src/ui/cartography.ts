@@ -142,7 +142,8 @@ export function renderCompassRose(x: number, y: number, r: number, northDeg = 0)
   const s = r * 0.24;
   const d = r * 0.56;
   const ds = r * 0.16;
-  const nY = -r - 4;
+  const nY = -r - 6;
+  const nRot = northDeg ? ` transform="rotate(${-northDeg} 0 ${nY.toFixed(1)})"` : '';
   return (
     `<g class="compass" transform="translate(${x} ${y}) rotate(${northDeg})" aria-hidden="true">` +
     `<circle r="${(r * 0.72).toFixed(1)}" class="compass-ring"/>` +
@@ -159,7 +160,7 @@ export function renderCompassRose(x: number, y: number, r: number, northDeg = 0)
     `<polygon points="${-r},0 0,${-s} 0,0" class="compass-dark"/>` +
     `<polygon points="${-r},0 0,${s} 0,0" class="compass-light"/>` +
     `<circle r="${(ds * 0.9).toFixed(1)}" class="compass-hub"/>` +
-    `<text x="0" y="${nY.toFixed(1)}" class="compass-n" text-anchor="middle">N</text>` +
+    `<text x="0" y="${nY.toFixed(1)}" class="compass-n" text-anchor="middle" dominant-baseline="central"${nRot}>N</text>` +
     `</g>`
   );
 }

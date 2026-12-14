@@ -18,6 +18,7 @@ export const manhattan: MapDef = {
   water: '#e3faff',
   // On an upright phone, turn so north is on top.
   portraitTurn: 'ccw',
+  northDeg: 61,
   regions: [
     {
       id: 'inwood',

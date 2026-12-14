@@ -20,6 +20,7 @@ export const japan: MapDef = {
   water: '#e3faff',
   // On an upright phone, turn so north is on top.
   portraitTurn: 'ccw',
+  northDeg: 38,
   regions: [
     {
       id: 'hokkaido',

@@ -14,6 +14,7 @@ export const greatBritain: MapDef = {
   viewBox: '0 0 940 440',
   water: '#e3faff',
   portraitTurn: 'ccw',
+  northDeg: 90,
   regions: [
     {
       id: 'highlands',
