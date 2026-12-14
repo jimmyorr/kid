@@ -62,6 +62,41 @@ describe('moveFx', () => {
     expect(fx.sealedSlot).toBe(bargain.kind === 'bargain' ? bargain.seal : undefined);
   });
 
+  it('launches a flying supply arc for rally (Place 2)', () => {
+    const before = createGame(longIsland, { players: PLAYERS, seed: 42 });
+    const rally = legalMoves(before).find((m) => m.kind === 'rally' && m.region !== null)!;
+    const after = applyMove(before, rally);
+    const fx = buildMoveFx(before, after, rally, 4000);
+
+    expect(fx.arcs).toHaveLength(1);
+    expect(fx.arcs[0].fromSupply).toBe(true);
+    expect(fx.arcs[0].to).toBe(rally.kind === 'rally' ? rally.region : -1);
+    expect(fx.arcs[0].count).toBeGreaterThan(0);
+
+    const centers: [number, number][] = longIsland.regions.map((r) => [r.label.x, r.label.y]);
+    const supplyPts: [number, number][] = [[740, 360], [770, 360], [800, 360]];
+    const svg = renderMoveFxSvg(fx, after, centers, 11, 1, 50, supplyPts);
+    expect(svg).toContain('fx-arc');
+    expect(svg).toContain('animateMotion');
+    expect(svg).toContain(`+${fx.arcs[0].count}`);
+  });
+
+  it('launches up to three flying supply arcs for gather (Place 3)', () => {
+    const before = createGame(longIsland, { players: PLAYERS, seed: 42 });
+    const gather = legalMoves(before).find((m) => m.kind === 'gather' && m.regions.every((r) => r !== null))!;
+    const after = applyMove(before, gather);
+    const fx = buildMoveFx(before, after, gather, 5000);
+
+    expect(fx.arcs).toHaveLength(3);
+    expect(fx.arcs.every((a) => a.fromSupply)).toBe(true);
+    expect(fx.arcs.map((a) => a.faction)).toEqual([0, 1, 2]);
+
+    const centers: [number, number][] = longIsland.regions.map((r) => [r.label.x, r.label.y]);
+    const supplyPts: [number, number][] = [[740, 360], [770, 360], [800, 360]];
+    const svg = renderMoveFxSvg(fx, after, centers, 11, 1, 50, supplyPts);
+    expect(svg.match(/class="fx-arc"/g)).toHaveLength(3);
+  });
+
   it('builds opposite-bowing quadratic curves for opposite travel directions', () => {
     const ab = arcPath(100, 100, 300, 100, 1);
     const ba = arcPath(300, 100, 100, 100, 1);

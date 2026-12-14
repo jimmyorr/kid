@@ -22,7 +22,7 @@ import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schem
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { TERMS } from '../terms';
-import { mapDefs, pickCompassCorner, renderCoastBathymetry, renderCompassRose } from './cartography';
+import { mapDefs, pickBoardExtras, renderCoastBathymetry, renderCompassRose } from './cartography';
 import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, stripSetupUrl, THEMES, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { cueForTransition, playCue } from './sound';
 import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
@@ -664,6 +664,7 @@ function noteChanges(ui: UI, before: GameState, after: GameState, byHuman: boole
     if (o.resolved !== b.resolved || (!byHuman && (o.region !== b.region || o.sealed !== b.sealed))) add(`s:${i}`);
   });
   for (let u = before.unrest; u < after.unrest; u++) add(`u:${u}`);
+  for (let f = 0; f < 3; f++) if (after.supply[f] !== before.supply[f]) add(`sup:${f}`);
   if (!byHuman) {
     after.players.forEach((p, i) => p.court.forEach((n, f) => n !== before.players[i].court[f] && add(`p:${i}:${f}`)));
   }
@@ -1549,6 +1550,22 @@ function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: n
   return `<div class="move-banner" role="status" aria-live="polite">${stepTag}${badge}<span class="mb-text"><b>${esc(fx.actorName)}</b> ${esc(fx.headline)} ${detail}</span></div>`;
 }
 
+/** Portrait phone docked Supply pill anchored at the bottom of the map frame. */
+function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string {
+  const dots = [0, 1, 2]
+    .map((f) => {
+      const fa = flashAttrs(ui, `sup:${f}`);
+      const fxSup = fx?.arcs.some((a) => a.fromSupply && a.faction === f);
+      const empty = s.supply[f] === 0 ? ' empty' : '';
+      return factionDot(s, f, s.supply[f], `small${empty} ${fxSup ? 'flash' : fa.cls}`, {
+        style: fxSup ? '' : fa.style,
+        title: `${factionName(s, f)} supply: ${s.supply[f]}`,
+      });
+    })
+    .join('');
+  return `<div class="board-supply" aria-label="Follower supply"><span class="bs-lbl">Supply</span>${dots}</div>`;
+}
+
 function renderGame(ui: UI): string {
   const live = ui.state!;
   const scrubbing = !!live.end && ui.replayAt !== null && ui.timeline[ui.replayAt] !== undefined;
@@ -1574,6 +1591,7 @@ function renderGame(ui: UI): string {
   const shortTitle = TERMS.title(s.map.shortName ?? s.map.name);
   const handTitle = !me ? 'Spectating' : passPlay && me.name !== 'You' ? `${me.name}'s cards` : 'Your cards';
   const banner = renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
+  const supplyPill = portrait ? renderBoardSupplyPill(ui, s, fx) : '';
   const promptText = playingCatchup
     ? `Replaying opponent moves (${ui.catchupAt! + 1}/${ui.catchup.length})`
     : cl.prompt;
@@ -1590,7 +1608,7 @@ function renderGame(ui: UI): string {
     </header>
     ${renderOrder(viewUi, cl)}
     ${renderTrack(viewUi)}
-    <section class="board">${renderMap(viewUi, cl)}${banner}</section>
+    <section class="board">${renderMap(viewUi, cl)}${banner}${supplyPill}</section>
     <section class="status">
       <div class="players">
         ${s.players
@@ -1612,7 +1630,6 @@ function renderGame(ui: UI): string {
             </div>`;
           })
           .join('')}
-        <div class="supply muted">Supply: ${[0, 1, 2].map((f) => factionDot(s, f, s.supply[f], 'small')).join('')}</div>
         ${portrait && ui.setup.hints && !live.end ? renderStandings(ui) : ''}
       </div>
       ${renderLog(viewUi)}
@@ -2047,10 +2064,18 @@ function renderMap(ui: UI, cl: Clickables): string {
     parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
   }
   if (turn !== 'none') parts.push('</g>');
+  let supplyPts: [number, number][];
   if (!rot) {
-    const compass = pickCompassCorner(m, box);
+    const { supply, compass } = pickBoardExtras(m, box);
     if (compass) parts.push(renderCompassRose(compass.x, compass.y, compass.r, m.northDeg ?? 0));
     parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px">`, ...text, '</g>');
+    parts.push(renderSupplyTraySvg(ui, s, supply.x, supply.y, supply.w, supply.h, supply.chipPts));
+    supplyPts = supply.chipPts;
+  } else {
+    // Portrait phones dock the Supply pill along the bottom-center of `.board`.
+    const sx = box[0] + box[2] / 2;
+    const sy = box[1] + box[3] - 10;
+    supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
   }
   const pieces = rot ? layoutPieces(s, P, R) : null;
   const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
@@ -2076,10 +2101,60 @@ function renderMap(ui: UI, cl: Clickables): string {
   });
   if (ui.activeFx) {
     const centers: [number, number][] = m.regions.map((r, i) => (pieces ? pieces[i].c : P(r.label.x, r.label.y)));
-    parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, K, performance.now() - ui.activeFx.at));
+    parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, K, performance.now() - ui.activeFx.at, supplyPts));
   }
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
   return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+}
+
+/** Cartographic on-board Supply tray showing remaining follower tokens for each faction. */
+function renderSupplyTraySvg(
+  ui: UI,
+  s: GameState,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  chipPts: [number, number][],
+  schem = false,
+): string {
+  const m = s.map;
+  const r = schem ? CHIP_R : 11;
+  const chips = [0, 1, 2]
+    .map((f) => {
+      const [px, py] = chipPts[f];
+      const n = s.supply[f];
+      const fd = m.factions[f];
+      const fa = flashAttrs(ui, `sup:${f}`);
+      const fxSup = ui.activeFx?.arcs.some((a) => a.fromSupply && a.faction === f);
+      const cls = ['chip', 'supply-chip', n === 0 ? 'empty' : '', fxSup ? 'flash' : fa.cls].filter(Boolean).join(' ');
+      const style = !fxSup && fa.style ? ` style="${fa.style}"` : '';
+      const ping = fxSup || fa.cls ? `<circle class="ping" cx="${px}" cy="${py}" r="${r}"/>` : '';
+      const desc = `${n} ${fd.name} in supply`;
+      return (
+        `<g class="${cls}"${style}>${ping}` +
+        (n > 0 ? `<circle class="chip-drop" cx="${px}" cy="${py + 1.4}" r="${r}"/>` : '') +
+        `<circle class="chip-base" cx="${px}" cy="${py}" r="${r}" fill="${n > 0 ? fd.color : 'none'}"/>` +
+        (n > 0 ? `<circle class="chip-sheen" cx="${px}" cy="${py}" r="${(r - 0.6).toFixed(2)}" fill="url(#kid-chip-sheen)"/>` : '') +
+        `<text x="${px}" y="${py + 4.5}" fill="${n > 0 ? fd.ink : 'var(--muted)'}">${n}</text><title>${esc(desc)}</title></g>`
+      );
+    })
+    .join('');
+  const rect = `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="10" class="${schem ? 'supply-tray schem-supply' : 'supply-tray'}"/>`;
+  if (schem) {
+    return (
+      `${rect}<g class="cluster supply-group" style="transform-origin:${cx}px ${cy}px" aria-label="Follower supply">` +
+      `<text x="${cx}" y="${cy - 10}" class="offshore-name">Supply</text>` +
+      chips +
+      `</g>`
+    );
+  }
+  return (
+    `<g class="cluster supply-group" style="transform-origin:${cx}px ${cy}px" aria-label="Follower supply">` +
+    `${rect}<text x="${cx}" y="${cy - 12}" class="supply-title">Supply</text>` +
+    chips +
+    `</g>`
+  );
 }
 
 /**
@@ -2116,6 +2191,17 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
       parts.push(`<g class="unrest-slot ${k < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>${ping}<circle cx="${x}" cy="${y}" r="10"/><text x="${x}" y="${y + 4}">✕</text></g>`);
     }
     parts.push('</g>');
+  }
+  let supplyPts: [number, number][];
+  if (sc.supply) {
+    const sup = sc.supply;
+    const [sx, sy] = mid(sup);
+    supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 34, sy + 15]);
+    parts.push(renderSupplyTraySvg(ui, s, sx, sy, sup.w, sup.h, supplyPts, true));
+  } else {
+    const sx = box[0] + box[2] / 2;
+    const sy = box[1] + box[3] - 10;
+    supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
   }
   const regionOrder = m.regions.map((_, i) => i).sort((a, b) => Number(cl.regions.has(a)) - Number(cl.regions.has(b)));
   const rect = (t: Tile) => `<rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="10"`;
@@ -2156,7 +2242,7 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
   });
   if (ui.activeFx) {
     const centers: [number, number][] = tiles.map((t) => mid(t));
-    parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, rot ? R / 13 : 1, performance.now() - ui.activeFx.at));
+    parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, rot ? R / 13 : 1, performance.now() - ui.activeFx.at, supplyPts));
   }
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
   return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map schem ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;

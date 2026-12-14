@@ -283,6 +283,26 @@ button.ghost { background: transparent; }
 .marker.unrest .unrest-seal { fill: #262223; stroke: #0e0c0d; stroke-width: 1.6; }
 .marker.unrest .unrest-ring { fill: none; stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; }
 .marker.unrest text { fill: #fff; font: 700 15px sans-serif; text-anchor: middle; }
+/* On-map Supply tray (desktop geographic & schematic maps) */
+.supply-tray { fill: rgba(253, 250, 243, 0.84); stroke: var(--neatline); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.supply-tray.schem-supply { fill: var(--offshore); stroke: var(--offshore-line); stroke-width: 0.9; stroke-dasharray: 5 4; }
+.supply-title { font: italic 600 11.5px Georgia, 'Iowan Old Style', serif; letter-spacing: 0.04em; text-anchor: middle; fill: var(--muted); pointer-events: none; }
+.supply-chip.empty .chip-base { stroke: var(--offshore-line); stroke-width: 1.4; stroke-dasharray: 3 2; }
+.supply-chip.empty text { opacity: 0.72; }
+/* Portrait phone docked Supply pill anchored at the bottom of `.board` */
+.board-supply {
+  position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
+  z-index: 4; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  white-space: nowrap;
+}
+.bs-lbl { font: italic 600 11px Georgia, 'Iowan Old Style', serif; color: var(--muted); letter-spacing: 0.02em; }
+.board-supply .dot { margin-right: 0; }
+.board-supply .dot.empty { background: transparent; color: var(--muted); border: 1.2px dashed var(--offshore-line); }
 
 /* ---------- side panel */
 .prompt { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; font-size: 14px; }
@@ -297,7 +317,6 @@ button.ghost { background: transparent; }
 .card[aria-disabled='true'] { opacity: 0.45; cursor: default; }
 .card.selected { border-color: var(--hl); box-shadow: 0 0 0 2px var(--hl); border-left-color: var(--fc, #9aa5ab); }
 .players { display: flex; gap: 8px; align-items: stretch; flex: none; }
-.players .supply { align-self: center; white-space: nowrap; }
 .player { position: relative; overflow: hidden; min-width: 150px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px 7px 16px; display: grid; gap: 3px; font-size: 13px; }
 .lead-stripe { position: absolute; inset: 0 auto 0 0; width: 6px; display: flex; flex-direction: column; }
 .lead-stripe i { flex: 1; }
@@ -361,6 +380,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 [data-theme='dark'] .map .link { stroke: #56646d; }
 [data-theme='dark'] .map.schem { background: var(--panel); }
 [data-theme='dark'] .rl-bg { fill: rgba(12, 22, 28, 0.8); stroke: rgba(180, 210, 225, 0.22); }
+[data-theme='dark'] .supply-tray { fill: rgba(14, 24, 30, 0.82); stroke: var(--neatline); }
+[data-theme='dark'] .supply-tray.schem-supply { fill: var(--offshore); stroke: var(--offshore-line); }
 [data-theme='dark'] .chip-drop { fill: rgba(0, 0, 0, 0.45); }
 [data-theme='dark'] .pal-strip { border-color: rgba(255, 255, 255, 0.2); }
 [data-theme='dark'] .end { box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); border: 1px solid var(--line); }
@@ -573,7 +594,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .player .pname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .player .pmeta { flex: 1 0 100%; font-size: 11px; white-space: nowrap; }
   .court-lbl { display: none; }
-  .players .supply { align-self: flex-start; font-size: 12px; padding-left: 2px; }
   .players .standings { flex: none; padding: 6px 8px; gap: 4px; font-size: 11.5px; line-height: 1.35; }
   .players .standings .st-label { font-size: 10px; }
   .players .standings .st-next { padding-bottom: 4px; }

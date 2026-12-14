@@ -36,6 +36,8 @@ export interface Schematic {
   tiles: Tile[];
   /** Landscape only: the invader's tile, in a corner the regions leave empty. */
   offshore: Tile | null;
+  /** Landscape only: the follower Supply tray, in the opposite empty corner from offshore. */
+  supply: Tile | null;
   portrait: boolean;
 }
 
@@ -77,17 +79,20 @@ export function layoutSchematic(map: MapDef, portrait: boolean, real: (i: number
     return at(best.fx ? cols - 1 - c : c, best.fy ? rows - 1 - r : r);
   });
   let offshore: Tile | null = null;
+  let supply: Tile | null = null;
   if (!portrait) {
     // The top or bottom corner beside the far tip and its neighbor (columns 0 and 1), whichever is nearer the
-    // invader on the real map.
+    // invader on the real map; Supply takes the opposite empty corner.
     const tip = tiles[0];
     const left = Math.min(tip.x, tiles[1].x);
     const top = real(0)[1] > (map.offshore.label.y ?? 0);
-    const t = at(0, top ? 0 : rows - 1);
-    offshore = { x: left, y: t.y, w: 2 * S.w + S.gx, h: S.h };
+    const tOff = at(0, top ? 0 : rows - 1);
+    const tSup = at(0, top ? rows - 1 : 0);
+    offshore = { x: left, y: tOff.y, w: 2 * S.w + S.gx, h: S.h };
+    supply = { x: left, y: tSup.y, w: 2 * S.w + S.gx, h: S.h };
   }
   const box: [number, number, number, number] = [0, 0, 2 * S.m + cols * S.w + (cols - 1) * S.gx, 2 * S.m + rows * S.h + (rows - 1) * S.gy];
-  return { box, tiles, offshore, portrait };
+  return { box, tiles, offshore, supply, portrait };
 }
 
 /** Splits a name over two lines when it's longer than `max` characters, as evenly as the spaces allow. */

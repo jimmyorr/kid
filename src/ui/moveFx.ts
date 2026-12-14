@@ -8,6 +8,8 @@ export interface MoveArc {
   count: number;
   /** Slight curve scale multiplier when two arcs travel in the same direction (e.g. Swap 1-for-2 with two colors). */
   curveScale: number;
+  /** When true, the token launches from the on-map Supply chip for `faction` instead of `centers[from]`. */
+  fromSupply?: boolean;
 }
 
 export interface RegionDelta {
@@ -39,7 +41,7 @@ export interface MoveFx {
 let nextFxId = 1;
 
 /**
- * Extracts rich visual animation data (flying swap arcs, +/- region deltas,
+ * Extracts rich visual animation data (flying swap/supply arcs, +/- region deltas,
  * card badge, and concise headline) from a committed state transition.
  */
 export function buildMoveFx(before: GameState, after: GameState, move: Move, at = Date.now()): MoveFx {
@@ -93,14 +95,22 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
       badgeFaction = f;
       const added = after.regions[move.region].followers[f] - before.regions[move.region].followers[f];
       detail = regionName(move.region);
-      if (added > 0) deltas.push({ region: move.region, faction: f, delta: added });
+      if (added > 0) {
+        arcs.push({ from: -1, fromSupply: true, to: move.region, faction: f, count: added, curveScale: 0.85 });
+        deltas.push({ region: move.region, faction: f, delta: added });
+      }
     } else if (move.kind === 'gather') {
       const placedNames: string[] = [];
+      const regionHits = new Map<number, number>();
       for (let f = 0; f < 3; f++) {
         const r = move.regions[f];
         if (r === null || r === undefined) continue;
         const added = after.regions[r].followers[f] - before.regions[r].followers[f];
         if (added > 0) {
+          const hit = regionHits.get(r) ?? 0;
+          regionHits.set(r, hit + 1);
+          const curveScale = hit === 0 ? 0.75 : hit === 1 ? -0.75 : 1.35;
+          arcs.push({ from: -1, fromSupply: true, to: r, faction: f, count: added, curveScale });
           deltas.push({ region: r, faction: f, delta: added });
           if (!placedNames.includes(regionName(r))) placedNames.push(regionName(r));
         }
@@ -181,7 +191,7 @@ export function arcPath(x1: number, y1: number, x2: number, y2: number, curveSca
   return `M${x1.toFixed(1)},${y1.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
 }
 
-/** Renders flying curved swap arcs + floating +/- delta pills directly inside the map SVG coordinate space. */
+/** Renders flying curved swap/supply arcs + floating +/- delta pills directly inside the map SVG coordinate space. */
 export function renderMoveFxSvg(
   fx: MoveFx,
   state: GameState,
@@ -189,6 +199,7 @@ export function renderMoveFxSvg(
   R: number,
   K: number,
   ageMs: number,
+  supplyPts?: [number, number][],
 ): string {
   const m = state.map;
   const parts: string[] = [];
@@ -209,7 +220,7 @@ export function renderMoveFxSvg(
   }
 
   for (const arc of fx.arcs) {
-    const p1 = centers[arc.from];
+    const p1 = arc.fromSupply ? supplyPts?.[arc.faction] : centers[arc.from];
     const p2 = centers[arc.to];
     if (!p1 || !p2) continue;
     const f = m.factions[arc.faction];

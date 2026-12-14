@@ -24,22 +24,22 @@ function pointInPoly(p: Point, pts: [number, number][]): boolean {
   return inside;
 }
 
-/**
- * Picks the corner of `box` (`[vx, vy, vw, vh]`) in open water furthest from all land
- * (both playable regions and offshore landmass), for placing a small cartographic compass rose.
- * Returns null if every corner is crowded.
- */
-export function pickCompassCorner(m: MapDef, box: [number, number, number, number]): { x: number; y: number; r: number } | null {
-  const [vx, vy, vw, vh] = box;
-  const r = Math.max(16, Math.min(28, Math.min(vw, vh) * 0.068));
-  const pad = r + 14;
-  const candidates: Point[] = [
-    { x: vx + vw - pad, y: vy + vh - pad }, // bottom-right
-    { x: vx + pad, y: vy + vh - pad }, // bottom-left
-    { x: vx + vw - pad, y: vy + pad }, // top-right
-    { x: vx + pad, y: vy + pad }, // top-left
-  ];
+export interface SupplySlot {
+  /** Center of the Supply tray in SVG viewBox coordinates. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Exact SVG center coordinates of the 3 faction chips (Red, Blue, Yellow). */
+  chipPts: [number, number][];
+}
 
+export interface BoardExtras {
+  supply: SupplySlot;
+  compass: { x: number; y: number; r: number } | null;
+}
+
+function collectMapObstacles(m: MapDef): { obstacles: Point[]; landPolys: [number, number][][] } {
   const obstacles: Point[] = [
     { x: m.offshore.label.x, y: m.offshore.label.y },
     { x: m.offshore.label.x, y: m.offshore.label.y + 22 },
@@ -59,23 +59,106 @@ export function pickCompassCorner(m: MapDef, box: [number, number, number, numbe
     landPolys.push(pts);
     for (let i = 0; i < pts.length; i += 2) obstacles.push({ x: pts[i][0], y: pts[i][1] });
   }
+  return { obstacles, landPolys };
+}
 
-  let best: Point | null = null;
-  let bestDist = 0;
-  for (const c of candidates) {
-    if (landPolys.some((pts) => pointInPoly(c, pts))) continue;
-    let minD = Infinity;
-    for (const o of obstacles) {
-      const d = Math.hypot(c.x - o.x, c.y - o.y);
-      if (d < minD) minD = d;
-    }
-    if (minD > bestDist) {
-      bestDist = minD;
-      best = c;
+function minClearance(p: Point, obstacles: Point[], landPolys: [number, number][][]): number {
+  if (landPolys.some((pts) => pointInPoly(p, pts))) return -1;
+  let minD = Infinity;
+  for (const o of obstacles) {
+    const d = Math.hypot(p.x - o.x, p.y - o.y);
+    if (d < minD) minD = d;
+  }
+  return minD;
+}
+
+/**
+ * Places the on-map Supply tray in the clearest open-water corner of `box`, and places
+ * the cartographic compass rose in the best remaining open-water spot (either another
+ * clear corner or beside Supply along the ocean edge) without overlapping land or Supply.
+ */
+export function pickBoardExtras(m: MapDef, box: [number, number, number, number]): BoardExtras {
+  const [vx, vy, vw, vh] = box;
+  const { obstacles, landPolys } = collectMapObstacles(m);
+
+  // Supply tray geometry (108 x 54): italic header + 3 tactile faction chips.
+  const sw = 108;
+  const sh = 54;
+  const sxPad = sw / 2 + 14;
+  const syPad = sh / 2 + 14;
+  const supplyCorners: Point[] = [
+    { x: vx + vw - sxPad, y: vy + vh - syPad }, // bottom-right
+    { x: vx + vw - sxPad, y: vy + syPad }, // top-right
+    { x: vx + sxPad, y: vy + syPad }, // top-left
+    { x: vx + sxPad, y: vy + vh - syPad }, // bottom-left
+  ];
+
+  let bestSup = supplyCorners[0];
+  let bestSupDist = -Infinity;
+  for (const c of supplyCorners) {
+    // Check center and left/right edges of the tray so the full box stays in open water.
+    const d = Math.min(
+      minClearance(c, obstacles, landPolys),
+      minClearance({ x: c.x - sw * 0.42, y: c.y }, obstacles, landPolys),
+      minClearance({ x: c.x + sw * 0.42, y: c.y }, obstacles, landPolys),
+    );
+    if (d > bestSupDist) {
+      bestSupDist = d;
+      bestSup = c;
     }
   }
-  if (!best || bestDist < r * 1.35) return null;
-  return { x: Math.round(best.x), y: Math.round(best.y), r: Math.round(r) };
+
+  const sx = Math.round(bestSup.x);
+  const sy = Math.round(bestSup.y);
+  const chipY = sy + 9;
+  const supply: SupplySlot = {
+    x: sx,
+    y: sy,
+    w: sw,
+    h: sh,
+    chipPts: [
+      [sx - 30, chipY],
+      [sx, chipY],
+      [sx + 30, chipY],
+    ],
+  };
+
+  // Compass rose: prefer another open corner, or tuck cleanly alongside Supply in open ocean.
+  const r = Math.max(16, Math.min(26, Math.min(vw, vh) * 0.064));
+  const cPad = r + 16;
+  const compassCandidates: Point[] = [
+    { x: vx + vw - cPad, y: vy + vh - cPad },
+    { x: vx + cPad, y: vy + vh - cPad },
+    { x: vx + vw - cPad, y: vy + cPad },
+    { x: vx + cPad, y: vy + cPad },
+    // Adjacent open-water fallback along the same horizontal edge as Supply (e.g. Long Island Atlantic).
+    { x: sx > vx + vw / 2 ? sx - sw / 2 - r - 20 : sx + sw / 2 + r + 20, y: sy },
+  ];
+
+  let bestComp: Point | null = null;
+  let bestCompDist = 0;
+  for (const c of compassCandidates) {
+    // Keep clear of the Supply tray bounding box.
+    const hitsSupply = Math.abs(c.x - sx) < sw / 2 + r + 12 && Math.abs(c.y - sy) < sh / 2 + r + 10;
+    if (hitsSupply) continue;
+    if (c.x - r < vx + 6 || c.x + r > vx + vw - 6 || c.y - r < vy + 6 || c.y + r > vy + vh - 6) continue;
+    const d = minClearance(c, obstacles, landPolys);
+    if (d > bestCompDist) {
+      bestCompDist = d;
+      bestComp = c;
+    }
+  }
+  const compass = bestComp && bestCompDist >= r * 1.35 ? { x: Math.round(bestComp.x), y: Math.round(bestComp.y), r: Math.round(r) } : null;
+  return { supply, compass };
+}
+
+/**
+ * Picks the corner of `box` (`[vx, vy, vw, vh]`) in open water furthest from all land
+ * (both playable regions and offshore landmass), for placing a small cartographic compass rose.
+ * Returns null if every corner is crowded.
+ */
+export function pickCompassCorner(m: MapDef, box: [number, number, number, number]): { x: number; y: number; r: number } | null {
+  return pickBoardExtras(m, box).compass;
 }
 
 /**
