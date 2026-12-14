@@ -238,8 +238,7 @@ button.ghost { background: transparent; }
 .daily-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
 .daily-info { display: grid; gap: 2px; font-size: 14px; }
 .daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }
-.settings-modal input, .settings-modal select { font: inherit; font-size: 16px; min-height: 42px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
-.settings-modal select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
+.settings-modal input { font: inherit; font-size: 16px; min-height: 42px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
 .seg { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--field); width: fit-content; max-width: 100%; }
 .seg button { border: 0; border-radius: 0; min-height: 44px; padding: 8px 16px; background: transparent; color: var(--ink); }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -499,8 +498,20 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .fname-blue { color: var(--fname-blue); }
 .fname-yellow { color: var(--fname-yellow); }
 .end.settings-modal { width: min(420px, calc(100vw - 32px)); padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-.settings-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 18px 22px 22px; display: grid; gap: 14px; }
+.settings-head { padding: 16px 22px 12px; flex: none; }
+.settings-head-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.settings-head-left h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rules-head button.settings-back { font-size: 22px; padding-bottom: 2px; }
+.settings-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 4px 22px 22px; display: grid; gap: 14px; }
 .settings-modal .field > span { font-weight: 600; }
+.setting-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 14px; font-weight: 600; text-align: left; }
+.setting-nav:hover { border-color: var(--accent); background: var(--sel); }
+.setting-nav:focus-visible { outline: 3px solid var(--hl); outline-offset: 2px; }
+.setting-nav-val { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; color: var(--muted); min-width: 0; }
+.setting-nav-val i { font-style: normal; font-size: 19px; line-height: 1; opacity: 0.75; }
+.lang-list .lang-opt { min-height: 42px; padding: 8px 14px; }
+.lang-name { flex: 1; min-width: 0; font-size: 14.5px; }
+.lang-check { flex: none; width: 18px; text-align: right; color: var(--accent); font-size: 15px; font-weight: 700; }
 .setting-toggles { display: grid; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
 .setting-row + .setting-row { border-top: 1px solid var(--line); }
@@ -653,7 +664,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .prompt { padding: 8px 10px; }
   .end, .rules-modal { width: calc(100vw - 24px); max-width: 520px; padding: 16px; }
   .end.settings-modal { padding: 0; }
-  .settings-body { padding: 16px 16px 18px; }
+  .settings-head { padding: 14px 16px 10px; }
+  .settings-body { padding: 2px 16px 18px; }
   .rules-modal { max-height: calc(100dvh - 24px); }
   .map.rot { height: auto; max-height: none; }
   .map.rot .chip text { font-size: 15px; }

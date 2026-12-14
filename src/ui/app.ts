@@ -99,6 +99,8 @@ interface UI {
   dailyCopied?: boolean;
   /** The settings dialog is showing (setup screen or in a game). */
   showSettings?: boolean;
+  /** Active sub-view inside the settings dialog. */
+  settingsPage?: 'main' | 'language';
   /** In a game: the "leave this game?" dialog is showing. */
   confirmLeave?: boolean;
   /** In a game: the rules are showing. */
@@ -1056,12 +1058,42 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'settings') {
     ui.showSettings = true;
+    ui.settingsPage = 'main';
     render(ui);
-    (ui.root.querySelector('.settings-modal [role="radio"][aria-checked="true"]') as HTMLElement | null)?.focus();
+    (ui.root.querySelector('.settings-modal [data-act="settings-lang"], .settings-modal [role="radio"][aria-checked="true"]') as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'settings-lang') {
+    ui.settingsPage = 'language';
+    render(ui);
+    const body = ui.root.querySelector<HTMLElement>('.settings-body');
+    if (body) body.scrollTop = 0;
+    const active = ui.root.querySelector<HTMLElement>('.lang-list [role="radio"][aria-checked="true"]');
+    active?.focus();
+    active?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (act === 'settings-back') {
+    ui.settingsPage = 'main';
+    render(ui);
+    const body = ui.root.querySelector<HTMLElement>('.settings-body');
+    if (body) body.scrollTop = 0;
+    (ui.root.querySelector('[data-act="settings-lang"]') as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'set-lang') {
+    ui.settingsPage = 'main';
+    void setLanguageChoice(v as LangChoice).then(() => {
+      render(ui);
+      const body = ui.root.querySelector<HTMLElement>('.settings-body');
+      if (body) body.scrollTop = 0;
+      (ui.root.querySelector('[data-act="settings-lang"]') as HTMLElement | null)?.focus();
+    });
     return;
   }
   if (act === 'settings-close' || (act === 'backdrop' && e.target === t && ui.showSettings)) {
     ui.showSettings = false;
+    ui.settingsPage = 'main';
     render(ui);
     (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
@@ -1175,7 +1207,16 @@ function onClick(ui: UI, e: Event) {
 
 function onKey(ui: UI, e: KeyboardEvent) {
   if (e.key === 'Escape' && ui.showSettings) {
+    if (ui.settingsPage === 'language') {
+      ui.settingsPage = 'main';
+      render(ui);
+      const body = ui.root.querySelector<HTMLElement>('.settings-body');
+      if (body) body.scrollTop = 0;
+      (ui.root.querySelector('[data-act="settings-lang"]') as HTMLElement | null)?.focus();
+      return;
+    }
     ui.showSettings = false;
+    ui.settingsPage = 'main';
     render(ui);
     (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
@@ -1210,15 +1251,16 @@ function onKey(ui: UI, e: KeyboardEvent) {
   if (!group || !step) return;
   e.preventDefault();
   const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
-  radios[(radios.indexOf(t) + step + radios.length) % radios.length]?.click();
+  const next = radios[(radios.indexOf(t) + step + radios.length) % radios.length];
+  if (group.classList.contains('lang-list')) {
+    next?.focus();
+    return;
+  }
+  next?.click();
 }
 
 function onChange(ui: UI, e: Event) {
-  const el = e.target as HTMLInputElement | HTMLSelectElement;
-  if (el.name === 'language' && e.type === 'change') {
-    void setLanguageChoice(el.value as LangChoice).then(() => render(ui));
-    return;
-  }
+  const el = e.target as HTMLInputElement;
   if (el.name === 'name') {
     ui.setup.name = el.value;
     if (ui.mp && !ui.state && e.type === 'change') ui.mp.conn.setName(customPlayerName(el.value));
@@ -1483,6 +1525,26 @@ function renderSettings(ui: UI): string {
   const langChoice = getLangChoice();
   const autoLang = browserLanguage();
   const autoName = LANGUAGE_OPTIONS.find((o) => o.id === autoLang)?.label ?? 'English';
+  const langLabel = (id: LangChoice) =>
+    id === 'auto' ? `${t('Auto')} (${autoName})` : (LANGUAGE_OPTIONS.find((o) => o.id === id)?.label ?? 'English');
+  if (ui.settingsPage === 'language') {
+    return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-t">
+      <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="rules-head settings-head">
+        <div class="settings-head-left">
+          <button type="button" data-act="settings-back" class="ghost settings-back" aria-label="${esc(t('Settings'))}">‹</button>
+          <h2 id="settings-t">${esc(t('Language'))}</h2>
+        </div>
+        <button data-act="settings-close" class="ghost" aria-label="${esc(t('Close settings'))}">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="seg pal-list lang-list" role="radiogroup" aria-label="${esc(t('Language'))}">${LANGUAGE_OPTIONS.map((o) => {
+          const on = o.id === langChoice;
+          return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt lang-opt ${on ? 'on' : ''}" data-act="set-lang" data-n="0" data-v="${o.id}"><span class="lang-name">${esc(langLabel(o.id))}</span><span class="lang-check" aria-hidden="true">${on ? '✓' : ''}</span></button>`;
+        }).join('')}</div>
+      </div>
+    </div></div>`;
+  }
   const offOn = [
     { id: 'off', label: t('Off') },
     { id: 'on', label: t('On') },
@@ -1490,9 +1552,9 @@ function renderSettings(ui: UI): string {
   const strip = (p: Palette) => `<span class="pal-strip">${regionColors(map, p).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
   return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-t">
     <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="rules-head settings-head"><h2 id="settings-t">${esc(t('Settings'))}</h2><button data-act="settings-close" class="ghost" aria-label="${esc(t('Close settings'))}">✕</button></div>
     <div class="settings-body">
-      <div class="rules-head"><h2 id="settings-t">${esc(t('Settings'))}</h2><button data-act="settings-close" class="ghost" aria-label="${esc(t('Close settings'))}">✕</button></div>
-      <label class="field"><span>${esc(t('Language'))}</span><select name="language" aria-label="${esc(t('Language'))}">${LANGUAGE_OPTIONS.map((o) => `<option value="${o.id}" ${o.id === langChoice ? 'selected' : ''}>${esc(o.id === 'auto' ? `${t('Auto')} (${autoName})` : o.label)}</option>`).join('')}</select></label>
+      <button type="button" class="setting-nav" data-act="settings-lang"><span>${esc(t('Language'))}</span><span class="setting-nav-val">${esc(langLabel(langChoice))}<i aria-hidden="true">›</i></span></button>
       <div class="field"><span>${esc(t('Theme'))}</span>${seg(t('Theme'), 'set-theme', 0, localizedThemes(), ui.setup.theme ?? 'system', 'seg-full')}</div>
       <div class="setting-toggles">
         <div class="setting-row" title="${esc(t('Show who leads each upcoming region and who would win if the game ended now'))}"><span>${esc(t('Hints'))}</span>${seg(t('Hints'), 'set-hints', 0, offOn, ui.setup.hints ? 'on' : 'off', 'seg-compact')}</div>
