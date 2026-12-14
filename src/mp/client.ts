@@ -4,9 +4,11 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'cl
 
 const TOKEN_PREFIX = 'kid.mp.token.v1.';
 
+const DEFAULT_MP_URL = 'https://kid-mp.jimmyorr.workers.dev';
+
 export function defaultServerUrl(): string {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return normalizeServerUrl(env?.VITE_MP_URL ?? '');
+  return normalizeServerUrl(env?.VITE_MP_URL || DEFAULT_MP_URL);
 }
 
 export function normalizeServerUrl(raw: string): string {
