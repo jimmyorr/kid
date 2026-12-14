@@ -343,7 +343,7 @@ export function startApp(root: HTMLElement) {
   const saved = load();
   const roomLink = parseRoomLink(location.hash, location.search);
   const fromUrl = parseSetupUrl(location.hash, location.search);
-  const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: 'You', bots: ['normal'] };
+  const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal'] };
   const mergedSetup: Setup = {
     ...baseSetup,
     ...(fromUrl ?? {}),
@@ -1067,6 +1067,8 @@ function onChange(ui: UI, e: Event) {
   if (t.name === 'join-code') {
     ui.joinCode = t.value.toUpperCase();
     ui.mpError = null;
+    const btn = ui.root.querySelector<HTMLButtonElement>('button[data-act="mp-join"]');
+    if (btn) btn.disabled = !normalizeRoomCode(ui.joinCode);
     return;
   }
   if (t.name === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
@@ -1139,9 +1141,10 @@ function renderSetup(ui: UI): string {
   <main class="setup">
     <div class="setup-head"><h1>${esc(TERMS.title(map.name))}</h1>${settingsButton()}</div>
     <p class="lede">A game of shifting loyalties. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
-    <label>Your name <input name="name" value="${esc(st.name)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
+    <label>Your name <input name="name" value="${esc(customPlayerName(st.name))}" placeholder="You" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
     <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
-    <fieldset><legend>Opponents (local)</legend>
+    <section class="setup-card">
+      <h2 class="section-lbl">Opponents (local)</h2>
       ${st.bots
         .map((b, i) => {
           const fallback = b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1}`;
@@ -1152,15 +1155,17 @@ function renderSetup(ui: UI): string {
         ${st.bots.length < 2 ? '<button data-act="add-bot" class="ghost">+ Add opponent</button>' : ''}
         ${st.bots.length > 1 ? '<button data-act="remove-bot" class="ghost">− Remove opponent</button>' : ''}
       </div>
-    </fieldset>
-    <button data-act="start" class="primary">Start game</button>
-    <fieldset class="mp-box"><legend>Online multiplayer</legend>
-      <div class="row">
-        <button data-act="mp-create" class="ghost" ${ui.mpBusy ? 'disabled' : ''}>${ui.mpBusy ? 'Creating room…' : 'Create online room'}</button>
-        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="Room code" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button data-act="mp-join" class="ghost">Join</button></div>
+    </section>
+    <button data-act="start" class="primary setup-cta">Start game</button>
+    <section class="setup-card mp-box">
+      <h2 class="section-lbl">Online multiplayer</h2>
+      <div class="mp-row">
+        <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy ? 'disabled' : ''}>${ui.mpBusy ? 'Creating room…' : 'Create room'}</button>
+        <span class="mp-or">or</span>
+        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="Room code" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button data-act="mp-join" class="ghost" ${normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>Join</button></div>
       </div>
       ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
-    </fieldset>
+    </section>
     <details class="rules"><summary>How to play</summary>${rulesHtml(map)}</details>
   </main>`;
 }
@@ -1195,7 +1200,8 @@ function renderLobby(ui: UI): string {
           ? `<div class="field"><span>Map</span>${seg('Map', 'mp-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>`
           : `<div class="muted">Map: <b>${esc(map.name)}</b></div>`
       }
-      <fieldset><legend>Seats</legend>
+      <section class="setup-card">
+        <h2 class="section-lbl">Seats</h2>
         ${room.seats
           .map((seat, i) => {
             const you = room.mySeat === i ? ' <span class="muted">(you)</span>' : '';
@@ -1222,8 +1228,8 @@ function renderLobby(ui: UI): string {
           </div>`
             : ''
         }
-      </fieldset>
-      <div class="row">
+      </section>
+      <div class="row lobby-actions">
         ${isHost ? `<button data-act="mp-start" class="primary" ${room.canStart ? '' : 'disabled'}>${room.canStart ? 'Start game' : 'Waiting for players…'}</button>` : '<span class="muted">Waiting for host to start…</span>'}
         <button data-act="mp-leave" class="ghost">Leave room</button>
       </div>`
