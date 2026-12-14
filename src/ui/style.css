@@ -158,17 +158,18 @@ button.ghost { background: transparent; }
   color: var(--gold);
   line-height: 1;
 }
-.atlas-titles h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-titles h1 { font-size: clamp(22px, 4.6vw, 28px); line-height: 1.08; overflow-wrap: break-word; }
 .atlas-sil {
   flex: 0 0 auto;
-  width: 112px;
-  height: 52px;
+  width: 96px;
+  height: 46px;
   display: grid;
   place-items: center;
-  opacity: 0.78;
+  opacity: 0.8;
   pointer-events: none;
+  overflow: hidden;
 }
-.atlas-sil-svg { width: 100%; height: 100%; overflow: visible; }
+.atlas-sil-svg { width: 100%; height: 100%; display: block; overflow: hidden; }
 .atlas-sil-svg polygon {
   fill: var(--hero-land);
   stroke: var(--hero-land-stroke);
@@ -197,8 +198,8 @@ button.ghost { background: transparent; }
 @media (max-width: 480px) {
   .atlas-hero-main { gap: 8px; padding: 12px 12px 8px; }
   .atlas-brand { gap: 9px; }
-  .atlas-titles h1 { font-size: 24px; }
-  .atlas-sil { width: 72px; height: 42px; }
+  .atlas-titles h1 { font-size: 22px; }
+  .atlas-sil { width: 68px; height: 38px; }
 }
 @media (max-width: 370px) {
   .atlas-sil { display: none; }

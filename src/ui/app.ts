@@ -1290,10 +1290,30 @@ function crownCrestSvg(size = 34): string {
   </svg>`;
 }
 
-/** Lightweight cartographic silhouette of the selected map for the landing masthead. */
+/** Lightweight cartographic silhouette of the selected map, tightly cropped to its landmass bounds. */
 function mapSilhouetteSvg(map: MapDef): string {
-  const polys = map.regions.map((r) => r.shape.map((p) => `<polygon points="${p}"/>`).join('')).join('');
-  return `<svg class="atlas-sil-svg" viewBox="${map.viewBox}" aria-hidden="true"><g>${polys}</g></svg>`;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const polys = map.regions
+    .map((r) =>
+      r.shape
+        .map((p) => {
+          for (const pt of p.trim().split(/\s+/)) {
+            const [x, y] = pt.split(',').map(Number);
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+          return `<polygon points="${p}"/>`;
+        })
+        .join(''),
+    )
+    .join('');
+  const pad = Math.max(x1 - x0, y1 - y0) * 0.04;
+  const vb = Number.isFinite(x0)
+    ? `${(x0 - pad).toFixed(1)} ${(y0 - pad).toFixed(1)} ${(x1 - x0 + 2 * pad).toFixed(1)} ${(y1 - y0 + 2 * pad).toFixed(1)}`
+    : map.viewBox;
+  return `<svg class="atlas-sil-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g>${polys}</g></svg>`;
 }
 
 /** Royal Atlas masthead used on the Setup and Lobby screens, keeping the map silhouette clear of the Settings button. */
