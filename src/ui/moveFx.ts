@@ -1,6 +1,11 @@
 import { cardLabel } from '../engine/game';
 import type { CardKind, GameState, Move } from '../engine/types';
 
+export const FX_FLIGHT_MS = 520;
+const STAGGER_STEP_MS = 240;
+const STAGGER_PAIR_MS = 140;
+const LAND_SYNC_MS = 350;
+
 export interface MoveArc {
   from: number;
   to: number;
@@ -8,14 +13,20 @@ export interface MoveArc {
   count: number;
   /** Slight curve scale multiplier when two arcs travel in the same direction (e.g. Swap 1-for-2 with two colors). */
   curveScale: number;
+  /** Stagger start offset in milliseconds relative to `fx.at`. */
+  delayMs: number;
   /** When true, the token launches from the on-map Supply chip for `faction` instead of `centers[from]`. */
   fromSupply?: boolean;
+  /** Skip drawing a duplicate dashed arrow when a second token of the same color follows the same route. */
+  hideTrail?: boolean;
 }
 
 export interface RegionDelta {
   region: number;
   faction: number;
   delta: number;
+  /** Stagger start offset in milliseconds relative to `fx.at` so the pill pops on landing/launch. */
+  delayMs: number;
   /** True when the follower left the board into a player's court. */
   toCourt?: boolean;
 }
@@ -42,8 +53,17 @@ export interface MoveFx {
 
 let nextFxId = 1;
 
+/** Total milliseconds from `fx.at` until the last staggered flying piece lands (0 if no flying arcs). */
+export function fxSequenceMs(fx: MoveFx): number {
+  let end = 0;
+  for (const arc of fx.arcs) {
+    end = Math.max(end, arc.delayMs + FX_FLIGHT_MS);
+  }
+  return end;
+}
+
 /**
- * Extracts rich visual animation data (flying swap/supply arcs, +/- region deltas,
+ * Extracts rich visual animation data (staggered flying swap/supply arcs, +/- region deltas,
  * card badge, and concise headline) from a committed state transition.
  */
 export function buildMoveFx(before: GameState, after: GameState, move: Move, at = Date.now()): MoveFx {
@@ -83,7 +103,7 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
       badgeFaction = faction;
       headline = `Summon ${factionName(faction)}`;
       detail = `from ${regionName(region)}`;
-      deltas.push({ region, faction, delta: -1, toCourt: true });
+      deltas.push({ region, faction, delta: -1, delayMs: 0, toCourt: true });
     } else {
       headline = 'No summon';
     }
@@ -98,12 +118,25 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
       const added = after.regions[move.region].followers[f] - before.regions[move.region].followers[f];
       detail = regionName(move.region);
       if (added > 0) {
-        arcs.push({ from: -1, fromSupply: true, to: move.region, faction: f, count: added, curveScale: 0.85 });
-        deltas.push({ region: move.region, faction: f, delta: added });
+        // Drop each follower sequentially (pop-pop) along the same route from Supply.
+        for (let i = 0; i < added; i++) {
+          arcs.push({
+            from: -1,
+            fromSupply: true,
+            to: move.region,
+            faction: f,
+            count: 1,
+            curveScale: 0.85,
+            delayMs: i * STAGGER_PAIR_MS,
+            hideTrail: i > 0,
+          });
+        }
+        deltas.push({ region: move.region, faction: f, delta: added, delayMs: (added - 1) * STAGGER_PAIR_MS + LAND_SYNC_MS });
       }
     } else if (move.kind === 'gather') {
       const placedNames: string[] = [];
       const regionHits = new Map<number, number>();
+      let step = 0;
       for (let f = 0; f < 3; f++) {
         const r = move.regions[f];
         if (r === null || r === undefined) continue;
@@ -112,8 +145,10 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
           const hit = regionHits.get(r) ?? 0;
           regionHits.set(r, hit + 1);
           const curveScale = hit === 0 ? 0.75 : hit === 1 ? -0.75 : 1.35;
-          arcs.push({ from: -1, fromSupply: true, to: r, faction: f, count: added, curveScale });
-          deltas.push({ region: r, faction: f, delta: added });
+          const delayMs = step * STAGGER_STEP_MS;
+          step++;
+          arcs.push({ from: -1, fromSupply: true, to: r, faction: f, count: added, curveScale, delayMs });
+          deltas.push({ region: r, faction: f, delta: added, delayMs: delayMs + LAND_SYNC_MS });
           if (!placedNames.includes(regionName(r))) placedNames.push(regionName(r));
         }
       }
@@ -132,23 +167,29 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
     } else if (move.kind === 'shift' && move.a && move.b) {
       const { a, b } = move;
       detail = `${regionName(a.region)} ↔ ${regionName(b.region)}`;
-      arcs.push({ from: a.region, to: b.region, faction: a.faction, count: 1, curveScale: 1 });
-      arcs.push({ from: b.region, to: a.region, faction: b.faction, count: 1, curveScale: 1 });
-      collectRegionDeltas(before, after, [a.region, b.region], deltas);
+      arcs.push({ from: a.region, to: b.region, faction: a.faction, count: 1, curveScale: 1, delayMs: 0 });
+      arcs.push({ from: b.region, to: a.region, faction: b.faction, count: 1, curveScale: 1, delayMs: STAGGER_STEP_MS });
+      collectRegionDeltas(before, after, [a.region, b.region], arcs, deltas);
     } else if (move.kind === 'scheme' && move.a && move.region !== null && move.b.length > 0) {
       const { a, region, b } = move;
       detail = `${regionName(a.region)} ↔ ${regionName(region)}`;
-      arcs.push({ from: a.region, to: region, faction: a.faction, count: 1, curveScale: 1 });
-      // Group the 2 outgoing followers from `region` by faction so 2 of the same color fly as one "2" chip,
-      // while 2 different colors fly along gently separated parallel curves.
-      const byFaction = new Map<number, number>();
-      for (const f of b) byFaction.set(f, (byFaction.get(f) ?? 0) + 1);
-      const entries = [...byFaction.entries()];
-      entries.forEach(([f, count], idx) => {
-        const curveScale = entries.length > 1 ? (idx === 0 ? 0.72 : 1.38) : 1;
-        arcs.push({ from: region, to: a.region, faction: f, count, curveScale });
+      arcs.push({ from: a.region, to: region, faction: a.faction, count: 1, curveScale: 1, delayMs: 0 });
+      const distinctReturn = new Set(b).size > 1;
+      b.forEach((f, idx) => {
+        const sameAsPrev = idx > 0 && b[idx - 1] === f;
+        const curveScale = distinctReturn ? (idx === 0 ? 0.72 : 1.38) : 1;
+        const delayMs = STAGGER_STEP_MS + idx * (sameAsPrev ? STAGGER_PAIR_MS : STAGGER_STEP_MS);
+        arcs.push({
+          from: region,
+          to: a.region,
+          faction: f,
+          count: 1,
+          curveScale,
+          delayMs,
+          hideTrail: sameAsPrev,
+        });
       });
-      collectRegionDeltas(before, after, [a.region, region], deltas);
+      collectRegionDeltas(before, after, [a.region, region], arcs, deltas);
     }
   }
 
@@ -170,14 +211,23 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
   };
 }
 
-function collectRegionDeltas(before: GameState, after: GameState, regions: number[], out: RegionDelta[]) {
+function collectRegionDeltas(before: GameState, after: GameState, regions: number[], arcs: MoveArc[], out: RegionDelta[]) {
   const seen = new Set<number>();
   for (const r of regions) {
     if (seen.has(r)) continue;
     seen.add(r);
     for (let f = 0; f < 3; f++) {
       const d = after.regions[r].followers[f] - before.regions[r].followers[f];
-      if (d !== 0) out.push({ region: r, faction: f, delta: d });
+      if (d === 0) continue;
+      let delayMs = 0;
+      if (d > 0) {
+        const arriving = arcs.filter((a) => a.to === r && a.faction === f);
+        if (arriving.length) delayMs = Math.max(...arriving.map((a) => a.delayMs)) + LAND_SYNC_MS;
+      } else {
+        const leaving = arcs.filter((a) => a.from === r && a.faction === f);
+        if (leaving.length) delayMs = Math.min(...leaving.map((a) => a.delayMs)) + 100;
+      }
+      out.push({ region: r, faction: f, delta: d, delayMs });
     }
   }
 }
@@ -203,7 +253,13 @@ function quadAt(p0: number, pc: number, p1: number, t: number): number {
   return u * u * p0 + 2 * u * t * pc + t * t * p1;
 }
 
-/** Renders flying curved swap/supply arcs + floating +/- delta pills directly inside the map SVG coordinate space. */
+/** Formats a per-element CSS animation-delay offset (`delayMs - ageMs`). */
+function delayVar(delayMs: number, ageMs: number): string {
+  const delta = Math.round(delayMs - Math.max(0, ageMs));
+  return `--fd:${delta}ms;`;
+}
+
+/** Renders staggered flying curved swap/supply arcs + floating +/- delta pills directly inside the map SVG coordinate space. */
 export function renderMoveFxSvg(
   fx: MoveFx,
   state: GameState,
@@ -215,10 +271,6 @@ export function renderMoveFxSvg(
 ): string {
   const m = state.map;
   const parts: string[] = [];
-  const flightMs = 720;
-  const settled = ageMs >= flightMs;
-  const delayCss = `--fd:-${Math.max(0, Math.round(ageMs))}ms;`;
-  const fd = ` style="${delayCss}"`;
 
   // Unique arrowhead markers per faction color.
   if (fx.arcs.length > 0) {
@@ -238,19 +290,22 @@ export function renderMoveFxSvg(
     const f = m.factions[arc.faction];
     const [cx, cy] = arcControlPoint(p1[0], p1[1], p2[0], p2[1], arc.curveScale);
     const d = `M${p1[0].toFixed(1)},${p1[1].toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
-    parts.push(
-      `<g class="fx-arc-g"${fd}>` +
-        `<path d="${d}" class="fx-arc-halo"/>` +
-        `<path d="${d}" class="fx-arc" stroke="${f.color}" marker-end="url(#fx-arr-${fx.id}-${arc.faction})"/>` +
-        `</g>`,
-    );
-    if (!settled) {
+    const arcDelay = delayVar(arc.delayMs, ageMs);
+    if (!arc.hideTrail) {
+      parts.push(
+        `<g class="fx-arc-g" style="${arcDelay}">` +
+          `<path d="${d}" class="fx-arc-halo"/>` +
+          `<path d="${d}" class="fx-arc" stroke="${f.color}" marker-end="url(#fx-arr-${fx.id}-${arc.faction})"/>` +
+          `</g>`,
+      );
+    }
+    if (ageMs < arc.delayMs + FX_FLIGHT_MS) {
       const rChip = Math.max(8, R * 0.88);
       const vars = [0, 0.25, 0.5, 0.75, 1]
         .map((t, k) => `--x${k}:${quadAt(p1[0], cx, p2[0], t).toFixed(1)}px;--y${k}:${quadAt(p1[1], cy, p2[1], t).toFixed(1)}px;`)
         .join('');
       parts.push(
-        `<g class="fx-flyer" style="${delayCss}${vars}">` +
+        `<g class="fx-flyer" style="${arcDelay}${vars}">` +
           `<circle cx="0" cy="0" r="${rChip.toFixed(1)}" fill="${f.color}" stroke="#1a1a1a" stroke-width="1.8"/>` +
           `<text x="0" y="${(3.8 * K).toFixed(1)}" fill="${f.ink}" font-size="${(12.5 * K).toFixed(1)}">${arc.count}</text>` +
           `</g>`,
@@ -279,7 +334,7 @@ export function renderMoveFxSvg(
       const sign = item.delta > 0 ? `+${item.delta}` : item.toCourt ? `-${Math.abs(item.delta)}↑` : `${item.delta}`;
       const cls = item.delta > 0 ? 'fx-delta fx-add' : 'fx-delta fx-sub';
       parts.push(
-        `<g class="${cls}"${fd}>` +
+        `<g class="${cls}" style="${delayVar(item.delayMs, ageMs)}">` +
           `<rect x="${(x - pillW / 2).toFixed(1)}" y="${(y - pillH / 2).toFixed(1)}" width="${pillW.toFixed(1)}" height="${pillH.toFixed(1)}" rx="${(pillH / 2).toFixed(1)}" fill="${f.color}" stroke="#1a1a1a" stroke-width="1.4"/>` +
           `<text x="${x.toFixed(1)}" y="${(y + 3.8 * K).toFixed(1)}" fill="${f.ink}" font-size="${(11 * K).toFixed(1)}">${sign}</text>` +
           `</g>`,

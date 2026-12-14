@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyMove, createGame, legalMoves } from '../src/engine/game';
 import { longIsland } from '../src/maps/longIsland';
-import { arcPath, buildMoveFx, renderMoveFxSvg } from '../src/ui/moveFx';
+import { FX_FLIGHT_MS, arcPath, buildMoveFx, fxSequenceMs, renderMoveFxSvg } from '../src/ui/moveFx';
 
 const PLAYERS = [
   { name: 'You', bot: null },
@@ -9,7 +9,7 @@ const PLAYERS = [
 ];
 
 describe('moveFx', () => {
-  it('builds flying swap arcs and deltas for shift (Swap 1-for-1)', () => {
+  it('builds staggered flying swap arcs and deltas for shift (Swap 1-for-1)', () => {
     const before = createGame(longIsland, { players: PLAYERS, seed: 42 });
     const shift = legalMoves(before).find((m) => m.kind === 'shift' && m.a && m.b);
     expect(shift).toBeDefined();
@@ -21,8 +21,10 @@ describe('moveFx', () => {
     expect(fx.arcs).toHaveLength(2);
     expect(fx.arcs[0].from).toBe(shift!.kind === 'shift' ? shift!.a!.region : -1);
     expect(fx.arcs[0].to).toBe(shift!.kind === 'shift' ? shift!.b!.region : -1);
+    expect(fx.arcs[0].delayMs).toBe(0);
     expect(fx.arcs[1].from).toBe(fx.arcs[0].to);
     expect(fx.arcs[1].to).toBe(fx.arcs[0].from);
+    expect(fx.arcs[1].delayMs).toBeGreaterThan(0);
     expect(fx.deltas.length).toBeGreaterThan(0);
 
     const centers: [number, number][] = longIsland.regions.map((r) => [r.label.x, r.label.y]);
@@ -64,27 +66,30 @@ describe('moveFx', () => {
     expect(fx.sealedSlot).toBe(bargain.kind === 'bargain' ? bargain.seal : undefined);
   });
 
-  it('launches a flying supply arc for rally (Place 2)', () => {
+  it('launches staggered single-token supply drops for rally (Place 2)', () => {
     const before = createGame(longIsland, { players: PLAYERS, seed: 42 });
     const rally = legalMoves(before).find((m) => m.kind === 'rally' && m.region !== null)!;
     const after = applyMove(before, rally);
     const fx = buildMoveFx(before, after, rally, 4000);
 
-    expect(fx.arcs).toHaveLength(1);
-    expect(fx.arcs[0].fromSupply).toBe(true);
-    expect(fx.arcs[0].to).toBe(rally.kind === 'rally' ? rally.region : -1);
-    expect(fx.arcs[0].count).toBeGreaterThan(0);
+    expect(fx.arcs).toHaveLength(2);
+    expect(fx.arcs.every((a) => a.fromSupply && a.count === 1)).toBe(true);
+    expect(fx.arcs[0].delayMs).toBe(0);
+    expect(fx.arcs[1].delayMs).toBeGreaterThan(0);
+    expect(fx.arcs[1].hideTrail).toBe(true);
+    expect(fx.deltas[0].delta).toBe(2);
+    expect(fx.deltas[0].delayMs).toBeGreaterThan(fx.arcs[1].delayMs);
 
     const centers: [number, number][] = longIsland.regions.map((r) => [r.label.x, r.label.y]);
     const supplyPts: [number, number][] = [[740, 360], [770, 360], [800, 360]];
     const svg = renderMoveFxSvg(fx, after, centers, 11, 1, 50, supplyPts);
-    expect(svg).toContain('fx-arc');
-    expect(svg).toContain('fx-flyer');
+    expect(svg.match(/class="fx-arc"/g)).toHaveLength(1);
+    expect(svg.match(/class="fx-flyer"/g)).toHaveLength(2);
     expect(svg).toContain(`--x0:${supplyPts[fx.arcs[0].faction][0].toFixed(1)}px;`);
-    expect(svg).toContain(`+${fx.arcs[0].count}`);
+    expect(svg).toContain('+2');
   });
 
-  it('launches up to three flying supply arcs for gather (Place 3)', () => {
+  it('launches three sequentially staggered supply arcs for gather (Place 3)', () => {
     const before = createGame(longIsland, { players: PLAYERS, seed: 42 });
     const gather = legalMoves(before).find((m) => m.kind === 'gather' && m.regions.every((r) => r !== null))!;
     const after = applyMove(before, gather);
@@ -93,11 +98,16 @@ describe('moveFx', () => {
     expect(fx.arcs).toHaveLength(3);
     expect(fx.arcs.every((a) => a.fromSupply)).toBe(true);
     expect(fx.arcs.map((a) => a.faction)).toEqual([0, 1, 2]);
+    expect(fx.arcs[0].delayMs).toBe(0);
+    expect(fx.arcs[1].delayMs).toBeGreaterThan(fx.arcs[0].delayMs);
+    expect(fx.arcs[2].delayMs).toBeGreaterThan(fx.arcs[1].delayMs);
+    expect(fxSequenceMs(fx)).toBe(fx.arcs[2].delayMs + FX_FLIGHT_MS);
 
     const centers: [number, number][] = longIsland.regions.map((r) => [r.label.x, r.label.y]);
     const supplyPts: [number, number][] = [[740, 360], [770, 360], [800, 360]];
     const svg = renderMoveFxSvg(fx, after, centers, 11, 1, 50, supplyPts);
     expect(svg.match(/class="fx-arc"/g)).toHaveLength(3);
+    expect(svg.match(/class="fx-flyer"/g)).toHaveLength(3);
   });
 
   it('builds opposite-bowing quadratic curves for opposite travel directions', () => {

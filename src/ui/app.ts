@@ -29,7 +29,7 @@ import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection,
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
 import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
 import { renderWinGraph } from './replay';
-import { buildMoveFx, renderMoveFxSvg, type MoveFx } from './moveFx';
+import { buildMoveFx, fxSequenceMs, renderMoveFxSvg, type MoveFx } from './moveFx';
 
 const SAVE_KEY = 'kid.save.v1';
 const SETUP_KEY = 'kid.setup.v1';
@@ -558,12 +558,13 @@ function recordOpponentMove(ui: UI, before: GameState, after: GameState, move: M
   ui.activeFx = fx;
   if (autoFade) {
     const id = fx.id;
+    const linger = Math.max(FX_LINGER_MS, fxSequenceMs(fx) + 1800);
     ui.fxTimer = window.setTimeout(() => {
       if (ui.activeFx?.id === id) {
         ui.activeFx = null;
         render(ui);
       }
-    }, FX_LINGER_MS);
+    }, linger);
   }
 }
 
@@ -575,12 +576,13 @@ function recordOwnMove(ui: UI, before: GameState, after: GameState, move: Move) 
   if (fx.arcs.length === 0 && fx.deltas.length === 0) return;
   ui.activeFx = fx;
   const id = fx.id;
+  const linger = Math.max(OWN_FX_LINGER_MS, fxSequenceMs(fx) + 850);
   ui.fxTimer = window.setTimeout(() => {
     if (ui.activeFx?.id === id) {
       ui.activeFx = null;
       render(ui);
     }
-  }, OWN_FX_LINGER_MS);
+  }, linger);
 }
 
 function scheduleCatchupNext(ui: UI) {
@@ -710,8 +712,10 @@ function maybeBot(ui: UI, afterHuman = false) {
   ui.thinking = true;
   const id = ++ui.requestId;
   render(ui);
-  // Give the previous bot's card animation a full beat to land before the next action fires.
-  const delay = s.phase === 'summon' ? BOT_SUMMON_DELAY_MS : afterHuman ? BOT_ACT_AFTER_HUMAN_MS : BOT_ACT_AFTER_BOT_MS;
+  // Give the previous move's staggered piece flight a full beat to land before the next bot action fires.
+  const base = s.phase === 'summon' ? BOT_SUMMON_DELAY_MS : afterHuman ? BOT_ACT_AFTER_HUMAN_MS : BOT_ACT_AFTER_BOT_MS;
+  const seqMs = ui.activeFx ? fxSequenceMs(ui.activeFx) : 0;
+  const delay = Math.max(base, seqMs > 0 ? seqMs + 280 : 0);
   setTimeout(() => {
     if (id !== ui.requestId) return;
     ui.worker.postMessage({ id, state: s, level });
@@ -1569,13 +1573,15 @@ function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: n
 
 /** Portrait phone docked Supply pill anchored at the bottom of the map frame. */
 function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string {
+  const fxAge = fx ? Math.max(0, performance.now() - fx.at) : 0;
   const dots = [0, 1, 2]
     .map((f) => {
       const fa = flashAttrs(ui, `sup:${f}`);
-      const fxSup = fx?.arcs.some((a) => a.fromSupply && a.faction === f);
+      const fxArc = fx?.arcs.find((a) => a.fromSupply && a.faction === f);
       const empty = s.supply[f] === 0 ? ' empty' : '';
-      return factionDot(s, f, s.supply[f], `small${empty} ${fxSup ? 'flash' : fa.cls}`, {
-        style: fxSup ? '' : fa.style,
+      const delayStyle = fxArc ? `--fd:${Math.round(fxArc.delayMs - fxAge)}ms;` : fa.style;
+      return factionDot(s, f, s.supply[f], `small${empty} ${fxArc ? 'flash' : fa.cls}`, {
+        style: delayStyle,
         title: `${factionName(s, f)} supply: ${s.supply[f]}`,
       });
     })
@@ -2137,16 +2143,18 @@ function renderSupplyTraySvg(
 ): string {
   const m = s.map;
   const r = schem ? CHIP_R : 11;
+  const fxAge = ui.activeFx ? Math.max(0, performance.now() - ui.activeFx.at) : 0;
   const chips = [0, 1, 2]
     .map((f) => {
       const [px, py] = chipPts[f];
       const n = s.supply[f];
       const fd = m.factions[f];
       const fa = flashAttrs(ui, `sup:${f}`);
-      const fxSup = ui.activeFx?.arcs.some((a) => a.fromSupply && a.faction === f);
-      const cls = ['chip', 'supply-chip', n === 0 ? 'empty' : '', fxSup ? 'flash' : fa.cls].filter(Boolean).join(' ');
-      const style = !fxSup && fa.style ? ` style="${fa.style}"` : '';
-      const ping = fxSup || fa.cls ? `<circle class="ping" cx="${px}" cy="${py}" r="${r}"/>` : '';
+      const fxArc = ui.activeFx?.arcs.find((a) => a.fromSupply && a.faction === f);
+      const cls = ['chip', 'supply-chip', n === 0 ? 'empty' : '', fxArc ? 'flash' : fa.cls].filter(Boolean).join(' ');
+      const styleVal = fxArc ? `--fd:${Math.round(fxArc.delayMs - fxAge)}ms;` : fa.style;
+      const style = styleVal ? ` style="${styleVal}"` : '';
+      const ping = fxArc || fa.cls ? `<circle class="ping" cx="${px}" cy="${py}" r="${r}"/>` : '';
       const desc = `${n} ${fd.name} in supply`;
       return (
         `<g class="${cls}"${style}>${ping}` +
