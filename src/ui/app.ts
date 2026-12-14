@@ -44,6 +44,7 @@ import {
 
 const SAVE_KEY = 'kid.save.v1';
 const SETUP_KEY = 'kid.setup.v1';
+const SHOW_PALETTE_SETTING = false;
 const BOT_ACT_AFTER_HUMAN_MS = 650;
 const BOT_ACT_AFTER_BOT_MS = 1050;
 const BOT_SUMMON_DELAY_MS = 1150;
@@ -385,6 +386,7 @@ export function startApp(root: HTMLElement) {
   const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal', 'normal'] };
   const mergedSetup: Setup = {
     ...baseSetup,
+    ...(!SHOW_PALETTE_SETTING ? { palette: undefined } : {}),
     ...(fromUrl ?? {}),
     ...(roomLink?.server ? { mpServer: roomLink.server } : {}),
   };
@@ -1561,10 +1563,14 @@ function renderSettings(ui: UI): string {
         <div class="setting-row" title="${esc(t('Draw every region as an equal tile, with lines for borders'))}"><span>${esc(t('Schematic'))}</span>${seg(t('Schematic'), 'set-schematic', 0, offOn, ui.setup.schematic ? 'on' : 'off', 'seg-compact')}</div>
         <div class="setting-row" title="${esc(t('Play subtle tabletop sound effects on moves and showdowns'))}"><span>${esc(t('Sound'))}</span>${seg(t('Sound'), 'set-sound', 0, offOn, ui.setup.sound === false ? 'off' : 'on', 'seg-compact')}</div>
       </div>
-      <div class="field"><span>${esc(t('Map colors'))}</span><div class="seg pal-list" role="radiogroup" aria-label="${esc(t('Map colors'))}">${PALETTES.map((p) => {
-        const on = p.id === current;
-        return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(t(p.label))}</span> ${strip(p)}</button>`;
-      }).join('')}</div></div>
+      ${
+        SHOW_PALETTE_SETTING
+          ? `<div class="field"><span>${esc(t('Map colors'))}</span><div class="seg pal-list" role="radiogroup" aria-label="${esc(t('Map colors'))}">${PALETTES.map((p) => {
+              const on = p.id === current;
+              return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(t(p.label))}</span> ${strip(p)}</button>`;
+            }).join('')}</div></div>`
+          : ''
+      }
     </div>
   </div></div>`;
 }

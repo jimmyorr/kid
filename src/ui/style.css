@@ -513,8 +513,10 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .lang-name { flex: 1; min-width: 0; font-size: 14.5px; }
 .lang-check { flex: none; width: 18px; text-align: right; color: var(--accent); font-size: 15px; font-weight: 700; }
 .setting-toggles { display: grid; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.setting-toggles:last-child { border-bottom: 0; }
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
 .setting-row + .setting-row { border-top: 1px solid var(--line); }
+.setting-toggles:last-child .setting-row:last-child { padding-bottom: 0; }
 .setting-row > span { font-size: 14px; font-weight: 600; color: var(--ink); flex: 1; min-width: 0; }
 
 /* Dark map: night water, and region fills dimmed a touch so the pastels don't glare. Labels stay readable on dark pills. */

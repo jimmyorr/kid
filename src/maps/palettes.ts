@@ -43,7 +43,7 @@ export const PALETTES: Palette[] = [
   },
 ];
 
-export const DEFAULT_PALETTE = 'pastel';
+export const DEFAULT_PALETTE = 'vintage';
 
 export const paletteById = (id: string | undefined): Palette =>
   PALETTES.find((p) => p.id === id) ?? PALETTES.find((p) => p.id === DEFAULT_PALETTE)!;
