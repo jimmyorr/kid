@@ -238,7 +238,8 @@ button.ghost { background: transparent; }
 .daily-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
 .daily-info { display: grid; gap: 2px; font-size: 14px; }
 .daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }
-.settings-modal input { font: inherit; font-size: 16px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
+.settings-modal input, .settings-modal select { font: inherit; font-size: 16px; min-height: 42px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
+.settings-modal select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
 .seg { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--field); width: fit-content; max-width: 100%; }
 .seg button { border: 0; border-radius: 0; min-height: 44px; padding: 8px 16px; background: transparent; color: var(--ink); }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -761,9 +762,11 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .prompt .row { gap: 6px; }
   .prompt button { min-height: 34px; padding: 4px 12px; font-size: 13.5px; }
   .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; overflow: visible; padding: 0; }
-  .card { min-height: 40px; padding: 4px 5px 4px 8px; border-left-width: 5px; align-content: center; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  .card { min-height: 40px; padding: 4px 7px 4px 7px; border-left-width: 5px; align-content: center; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   .card[aria-disabled='true'] { opacity: 0.45; cursor: default; }
-  .card-name { font-size: 12.5px; line-height: 1.15; }
+  .card-head { gap: 3px; }
+  .card-ico { width: 19px; height: 13px; }
+  .card-name { font-size: 12px; line-height: 1.15; min-width: 0; overflow-wrap: break-word; }
   .card-help { display: none; }
   .hand .muted { margin: 0; }
 }

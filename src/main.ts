@@ -1,13 +1,16 @@
+import { initI18n, t } from './i18n';
 import { startApp } from './ui/app';
 
-startApp(document.getElementById('app')!);
+void initI18n().then(() => {
+  startApp(document.getElementById('app')!);
+});
 
 function showUpdateToast() {
   if (document.querySelector('.pwa-update')) return;
   const bar = document.createElement('div');
   bar.className = 'pwa-update';
   bar.setAttribute('role', 'status');
-  bar.innerHTML = '<span>Update ready</span><button type="button" class="primary">Reload</button><button type="button" class="pwa-dismiss" aria-label="Dismiss">✕</button>';
+  bar.innerHTML = `<span>${t('Update ready')}</span><button type="button" class="primary">${t('Reload')}</button><button type="button" class="pwa-dismiss" aria-label="${t('Dismiss')}">✕</button>`;
   bar.querySelector('.primary')?.addEventListener('click', () => location.reload());
   bar.querySelector('.pwa-dismiss')?.addEventListener('click', () => bar.remove());
   document.body.appendChild(bar);

@@ -1,0 +1,252 @@
+import { UNREST_LIMIT, factionRanking } from '../engine/game';
+import type { Card, GameState, LogEvent, MapDef } from '../engine/types';
+import { joinList, t } from './index';
+
+/** Localizes default seat names ("You", "Bot 1", "Player 2") while keeping custom names untouched. */
+export function displayName(name: string): string {
+  if (name === 'You') return t('You');
+  const bot = /^Bot (\d+)$/.exec(name);
+  if (bot) return t('Bot {n}', { n: bot[1] });
+  const pl = /^Player (\d+)$/.exec(name);
+  if (pl) return t('Player {n}', { n: pl[1] });
+  return name;
+}
+
+export function mapTitle(map: MapDef): string {
+  return t('King of {map}', { map: localizeMapName(map) });
+}
+
+export function localizeMapName(map: MapDef): string {
+  return t(map.name);
+}
+
+export function localizeMapShortName(map: MapDef): string {
+  return t(map.shortName ?? map.name);
+}
+
+export function localizeOffshore(map: MapDef): string {
+  return t(map.offshore.name);
+}
+
+export function localizeFaction(s: GameState, f: number): string {
+  return t(s.map.factions[f].name);
+}
+
+export function localizeCard(s: GameState, c: Card): string {
+  switch (c.kind) {
+    case 'rally':
+      return t('Rally {faction}', { faction: localizeFaction(s, c.faction!) });
+    case 'gather':
+      return t('Place 3');
+    case 'bargain':
+      return t('Swap order');
+    case 'shift':
+      return t('Swap 1-for-1');
+    case 'scheme':
+      return t('Swap 1-for-2');
+  }
+}
+
+export function localizeCardShort(s: GameState, c: Card): string {
+  switch (c.kind) {
+    case 'rally':
+      return t("Add 2 {faction} next to {faction}'s home or regions.", { faction: localizeFaction(s, c.faction!) });
+    case 'gather':
+      return t('Add 1 of each faction anywhere.');
+    case 'bargain':
+      return t('Swap two regions in the order, seal one.');
+    case 'shift':
+      return t('Swap 1 follower for 1 elsewhere.');
+    case 'scheme':
+      return t('Swap 1 follower for 2 next door.');
+  }
+}
+
+export function localizeCardHelp(s: GameState, c: Card): string {
+  switch (c.kind) {
+    case 'rally':
+      return t("Put 2 {faction} followers into an open region that borders a region {faction} controls, or borders {faction}'s home while the home is still open.", {
+        faction: localizeFaction(s, c.faction!),
+      });
+    case 'gather':
+      return t('Put one follower of each faction from the supply into any open regions.');
+    case 'bargain':
+      return t('Swap two upcoming regions in the order, and seal one of them so it can’t be swapped again.');
+    case 'shift':
+      return t('Swap one follower in a region with one follower in another region.');
+    case 'scheme':
+      return t('Swap one follower in a region with two followers in a bordering region.');
+  }
+}
+
+function best(ids: number[], score: (i: number) => number): number[] {
+  const top = Math.max(...ids.map(score));
+  return ids.filter((i) => score(i) === top);
+}
+
+/** Formats the game-over explanation in the viewer's active language directly from structured state. */
+export function formatEndExplanation(s: GameState): string[] {
+  const end = s.end;
+  if (!end) return [];
+  const all = s.players.map((_, i) => i);
+  if (end.kind === 'invasion') {
+    const sets = s.players.map((p) => Math.min(...p.court));
+    const tied = best(all, (i) => sets[i]);
+    const lines = [
+      t('Invasion! {limit} unrest markers reached {offshore}.', {
+        limit: UNREST_LIMIT,
+        offshore: localizeOffshore(s.map),
+      }),
+      ...s.players.map((p, i) =>
+        sets[i] === 1
+          ? t('{player}: 1 complete set.', { player: displayName(p.name) })
+          : t('{player}: {n} complete sets.', { player: displayName(p.name), n: sets[i] }),
+      ),
+    ];
+    if (tied.length > 1) {
+      const n = sets[tied[0]];
+      const winners = best(tied, (i) => s.players[i].lastPlayedSeq);
+      if (winners.length === 1) {
+        lines.push(
+          t('Tied on {n} sets; {player} played a card most recently.', {
+            n,
+            player: displayName(s.players[winners[0]].name),
+          }),
+        );
+      } else {
+        lines.push(t('Tied on {n} sets with no tie-break left: a shared win.', { n }));
+      }
+    }
+    return lines;
+  }
+
+  const ranking = end.ranking ?? factionRanking(s);
+  const [top, second] = ranking;
+  const topName = localizeFaction(s, top);
+  const secondName = localizeFaction(s, second);
+  const lines = [
+    t('Crowning! Every region is decided. {faction} is the strongest faction.', { faction: topName }),
+    ...s.players.map((p) =>
+      t('{player}: {n1} {f1}, {n2} {f2}.', {
+        player: displayName(p.name),
+        n1: p.court[top],
+        f1: topName,
+        n2: p.court[second],
+        f2: secondName,
+      }),
+    ),
+  ];
+  let winners = best(all, (i) => s.players[i].court[top]);
+  if (winners.length > 1) {
+    const tiedTop = winners;
+    winners = best(tiedTop, (i) => s.players[i].court[second]);
+    if (winners.length === 1) {
+      lines.push(
+        t('{players} tied on {f1}; {winner} has the most {f2}.', {
+          players: joinList(tiedTop.map((i) => displayName(s.players[i].name))),
+          f1: topName,
+          winner: displayName(s.players[winners[0]].name),
+          f2: secondName,
+        }),
+      );
+    } else {
+      const tiedBoth = winners;
+      winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
+      if (winners.length === 1) {
+        lines.push(
+          t('Tied on {f1} and {f2}; {winner} played all cards first.', {
+            f1: topName,
+            f2: secondName,
+            winner: displayName(s.players[winners[0]].name),
+          }),
+        );
+      } else {
+        lines.push(t('Tied on {f1} and {f2} with no tie-break left: a shared win.', { f1: topName, f2: secondName }));
+      }
+    }
+  }
+  return lines;
+}
+
+/** Formats a single structured LogEvent in the active language. */
+export function formatLogEvent(s: GameState, ev: LogEvent, endLines?: string[]): string {
+  const rName = (r: number) => s.map.regions[r]?.name ?? '';
+  const fName = (f: number) => localizeFaction(s, f);
+  const pName = (pi: number) => displayName(s.players[pi]?.name ?? '');
+  switch (ev.kind) {
+    case 'start':
+      return t('First turn: {player}.', { player: pName(ev.player) });
+    case 'pass':
+      return t('{player} passes.', { player: pName(ev.player) });
+    case 'summon':
+      return t('{player} brings a {faction} follower from {region} to court.', {
+        player: pName(ev.player),
+        faction: fName(ev.faction),
+        region: rName(ev.region),
+      });
+    case 'no_effect':
+      return t('{player} plays {card}, with no effect.', {
+        player: pName(ev.player),
+        card: localizeCard(s, ev.card),
+      });
+    case 'rally':
+      return t('{player} plays {card}: {n} {faction} into {region}.', {
+        player: pName(ev.player),
+        card: localizeCard(s, { kind: 'rally', faction: ev.faction }),
+        n: ev.count,
+        faction: fName(ev.faction),
+        region: rName(ev.region),
+      });
+    case 'gather': {
+      const parts = ev.placements.map((pl) =>
+        t('{faction} into {region}', { faction: fName(pl.faction), region: rName(pl.region) }),
+      );
+      return t('{player} plays {card}: {details}.', {
+        player: pName(ev.player),
+        card: localizeCard(s, { kind: 'gather' }),
+        details: parts.join(t(', ')),
+      });
+    }
+    case 'bargain':
+      return t('{player} plays {card}: {r1} moves to #{s1} and {r2} moves to #{s2}; {sealR} (#{sealS}) is sealed.', {
+        player: pName(ev.player),
+        card: localizeCard(s, { kind: 'bargain' }),
+        r1: rName(ev.regions[0]),
+        s1: ev.slots[0] + 1,
+        r2: rName(ev.regions[1]),
+        s2: ev.slots[1] + 1,
+        sealR: rName(ev.sealRegion),
+        sealS: ev.sealSlot + 1,
+      });
+    case 'shift':
+      return t('{player} plays {card}: {f1} in {r1} swaps with {f2} in {r2}.', {
+        player: pName(ev.player),
+        card: localizeCard(s, { kind: 'shift' }),
+        f1: fName(ev.a.faction),
+        r1: rName(ev.a.region),
+        f2: fName(ev.b.faction),
+        r2: rName(ev.b.region),
+      });
+    case 'scheme':
+      return t('{player} plays {card}: {f1} in {r1} swaps with {f2} in {r2}.', {
+        player: pName(ev.player),
+        card: localizeCard(s, { kind: 'scheme' }),
+        f1: fName(ev.a.faction),
+        r1: rName(ev.a.region),
+        f2: ev.b.map((f) => fName(f)).join(' + '),
+        r2: rName(ev.region),
+      });
+    case 'showdown_win':
+      return t('{region} falls to {faction}.', { region: rName(ev.region), faction: fName(ev.faction) });
+    case 'showdown_unrest':
+      return t('{region}: no clear winner, unrest ({n}/{limit}).', {
+        region: rName(ev.region),
+        n: ev.unrest,
+        limit: UNREST_LIMIT,
+      });
+    case 'end_line': {
+      const lines = endLines ?? formatEndExplanation(s);
+      return lines[ev.index] ?? s.end?.explanation[ev.index] ?? '';
+    }
+  }
+}

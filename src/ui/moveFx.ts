@@ -1,5 +1,6 @@
-import { cardLabel } from '../engine/game';
 import type { CardKind, GameState, Move } from '../engine/types';
+import { t } from '../i18n';
+import { displayName, localizeCard, localizeFaction } from '../i18n/format';
 
 export const FX_FLIGHT_MS = 520;
 const STAGGER_STEP_MS = 240;
@@ -68,10 +69,10 @@ export function fxSequenceMs(fx: MoveFx): number {
  */
 export function buildMoveFx(before: GameState, after: GameState, move: Move, at = Date.now()): MoveFx {
   const actor = before.current;
-  const actorName = before.players[actor]?.name ?? 'Player';
+  const actorName = displayName(before.players[actor]?.name ?? t('Player'));
   const map = before.map;
   const regionName = (r: number) => map.regions[r]?.name ?? '';
-  const factionName = (f: number) => map.factions[f]?.name ?? '';
+  const factionName = (f: number) => localizeFaction(before, f);
 
   const arcs: MoveArc[] = [];
   const deltas: RegionDelta[] = [];
@@ -91,26 +92,31 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
   let sealedSlot: number | undefined;
 
   if (move.kind === 'pass') {
-    headline = 'Passed';
+    headline = t('Passed');
     if (showdownRegions.length) {
       const r = showdownRegions[0];
       const marker = after.regions[r].marker;
-      detail = marker === 'unrest' ? `${regionName(r)}: Unrest` : marker !== null ? `${regionName(r)}: ${factionName(marker)}` : '';
+      detail =
+        marker === 'unrest'
+          ? t('{region}: Unrest', { region: regionName(r) })
+          : marker !== null
+            ? `${regionName(r)}: ${factionName(marker)}`
+            : '';
     }
   } else if (move.kind === 'summon') {
     if (move.pick) {
       const { region, faction } = move.pick;
       badgeFaction = faction;
-      headline = `Summon ${factionName(faction)}`;
-      detail = `from ${regionName(region)}`;
+      headline = t('Summon {faction}', { faction: factionName(faction) });
+      detail = t('from {region}', { region: regionName(region) });
       deltas.push({ region, faction, delta: -1, delayMs: 0, toCourt: true });
     } else {
-      headline = 'No summon';
+      headline = t('No summon');
     }
   } else {
     const card = before.players[actor]?.hand[move.card];
     cardKind = card?.kind;
-    headline = card ? cardLabel(before, card) : move.kind;
+    headline = card ? localizeCard(before, card) : move.kind;
 
     if (move.kind === 'rally' && move.region !== null && card && card.kind === 'rally' && card.faction !== undefined) {
       const f = card.faction;
@@ -152,7 +158,7 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
           if (!placedNames.includes(regionName(r))) placedNames.push(regionName(r));
         }
       }
-      detail = placedNames.length <= 2 ? placedNames.join(', ') : `${placedNames.length} regions`;
+      detail = placedNames.length <= 2 ? placedNames.join(t(', ')) : t('{n} regions', { n: placedNames.length });
     } else if (move.kind === 'bargain') {
       if (move.slots) {
         swappedSlots = move.slots;
@@ -162,7 +168,8 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
       }
       if (move.seal !== null) {
         sealedSlot = move.seal;
-        detail = detail ? `${detail} · seal #${move.seal + 1}` : `seal #${move.seal + 1}`;
+        const sealTxt = t('seal #{n}', { n: move.seal + 1 });
+        detail = detail ? `${detail} · ${sealTxt}` : sealTxt;
       }
     } else if (move.kind === 'shift' && move.a && move.b) {
       const { a, b } = move;

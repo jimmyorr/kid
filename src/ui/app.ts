@@ -1,9 +1,7 @@
 import {
   applyMove,
-  cardLabel,
   createGame,
   crowningResult,
-  factionName,
   invasionResult,
   movesForCard,
   nextSlot,
@@ -21,7 +19,6 @@ import { applyZoom, initZoom, resetZoom } from './zoom';
 import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schematic';
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
-import { TERMS } from '../terms';
 import { mapDefs, pickBoardExtras, renderCoastBathymetry, renderCompassRose } from './cartography';
 import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, stripSetupUrl, THEMES, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { cueForTransition, playCue } from './sound';
@@ -30,6 +27,20 @@ import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } f
 import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
 import { renderWinGraph } from './replay';
 import { buildMoveFx, fxSequenceMs, renderMoveFxSvg, type MoveFx } from './moveFx';
+import { LANGUAGE_OPTIONS, getLangChoice, joinList, setLanguageChoice, t, type LangChoice } from '../i18n';
+import {
+  displayName,
+  formatEndExplanation,
+  formatLogEvent,
+  localizeCard,
+  localizeCardHelp,
+  localizeCardShort,
+  localizeFaction,
+  localizeMapName,
+  localizeMapShortName,
+  localizeOffshore,
+  mapTitle,
+} from '../i18n/format';
 
 const SAVE_KEY = 'kid.save.v1';
 const SETUP_KEY = 'kid.setup.v1';
@@ -369,7 +380,7 @@ export function startApp(root: HTMLElement) {
   const saved = load();
   const roomLink = parseRoomLink(location.hash, location.search);
   const fromUrl = parseSetupUrl(location.hash, location.search);
-  const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal'] };
+  const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal', 'normal'] };
   const mergedSetup: Setup = {
     ...baseSetup,
     ...(fromUrl ?? {}),
@@ -756,35 +767,38 @@ function clickables(ui: UI): Clickables {
   const seat = viewerSeat(ui);
   if (!canAct(ui) || seat === null) {
     const cur = s.players[s.current];
+    const curName = displayName(cur.name);
     if (ui.mp && ui.mp.status !== 'connected') {
-      c.prompt = 'Reconnecting to room…';
+      c.prompt = t('Reconnecting to room…');
     } else if (ui.mp && seat === null) {
-      c.prompt = `Spectating — ${cur.name}'s turn.`;
+      c.prompt = t("Spectating — {player}'s turn.", { player: curName });
     } else if (ui.mp && seat === s.current) {
-      c.prompt = 'Sending move…';
+      c.prompt = t('Sending move…');
     } else {
-      c.prompt = cur.bot ? `${cur.name} is thinking…` : `Waiting for ${cur.name}…`;
+      c.prompt = cur.bot ? t('{player} is thinking…', { player: curName }) : t('Waiting for {player}…', { player: curName });
     }
     return c;
   }
   const passPlay = !ui.mp && isPassAndPlay(s);
-  const who = s.players[seat].name;
-  const possTurn = !passPlay || who === 'You' ? 'Your' : `${who}'s`;
+  const rawWho = s.players[seat].name;
+  const who = displayName(rawWho);
+  const selfTurn = !passPlay || rawWho === 'You';
   if (s.phase === 'summon') {
     for (const m of summonMoves(s)) if (m.kind === 'summon' && m.pick) c.chips.add(chipKey(m.pick));
-    c.prompt =
-      passPlay && who !== 'You'
-        ? `${who}: pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`
-        : `Pick any ${TERMS.follower} on the board to join your ${TERMS.court}.`;
+    c.prompt = selfTurn
+      ? t('Pick any follower on the board to join your court.')
+      : t('{player}: pick any follower on the board to join your court.', { player: who });
     return c;
   }
   const sel = ui.sel;
   if (!sel) {
     c.prompt = s.players[seat].hand.length
-      ? `${possTurn} turn: play a card or pass.`
-      : passPlay && who !== 'You'
-        ? `${who} has no cards left and can only pass.`
-        : 'You have no cards left, so you can only pass.';
+      ? selfTurn
+        ? t('Your turn: play a card or pass.')
+        : t("{player}'s turn: play a card or pass.", { player: who })
+      : selfTurn
+        ? t('You have no cards left, so you can only pass.')
+        : t('{player} has no cards left and can only pass.', { player: who });
     return c;
   }
   const cand = movesForCard(s, sel.card);
@@ -797,20 +811,20 @@ function clickables(ui: UI): Clickables {
       (only.kind === 'scheme' && !only.a) ||
       (only.kind === 'gather' && only.regions.every((r) => r === null)));
   if (noEffect) {
-    c.prompt = 'This card has no legal target right now. You can still play it (and still take a follower).';
-    c.confirm = { label: 'Play with no effect', move: only };
+    c.prompt = t('This card has no legal target right now. You can still play it (and still take a follower).');
+    c.confirm = { label: t('Play with no effect'), move: only };
     return c;
   }
   switch (sel.kind) {
     case 'rally': {
       for (const m of cand) if (m.kind === 'rally' && m.region !== null) c.regions.add(m.region);
-      c.prompt = 'Pick a highlighted region for the 2 new followers.';
+      c.prompt = t('Pick a highlighted region for the 2 new followers.');
       break;
     }
     case 'gather': {
       const f = sel.regions.length;
       for (const m of cand) if (m.kind === 'gather' && m.regions[f] !== null) c.regions.add(m.regions[f]!);
-      c.prompt = `Pick a region for the ${factionName(s, f)} follower.`;
+      c.prompt = t('Pick a region for the {faction} follower.', { faction: localizeFaction(s, f) });
       break;
     }
     case 'bargain': {
@@ -818,15 +832,17 @@ function clickables(ui: UI): Clickables {
         for (const m of cand) if (m.kind === 'bargain' && m.slots) m.slots.forEach((x) => !sel.slots.includes(x) && c.slots.add(x));
         // Clicking the already-picked region un-picks it.
         sel.slots.forEach((x) => c.slots.add(x));
-        c.prompt = sel.slots.length ? 'Pick the second region to swap with.' : 'Pick two upcoming regions in the order bar to swap.';
+        c.prompt = sel.slots.length
+          ? t('Pick the second region to swap with.')
+          : t('Pick two upcoming regions in the order bar to swap.');
       } else {
         // The order bar now previews the swap, so each slot shows the region that will end up there.
         const shown = shownOrder(ui);
         sel.slots.forEach((x) => c.slots.add(x));
         c.choices = [...sel.slots]
           .sort((a, b) => a - b)
-          .map((x) => ({ label: `${TERMS.seal[0].toUpperCase()}${TERMS.seal.slice(1)} ${regionName(s, shown[x])} (#${x + 1})`, act: 'slot', n: x }));
-        c.prompt = `Swap previewed above. Pick which region to ${TERMS.seal} (it can’t be swapped again).`;
+          .map((x) => ({ label: t('Seal {region} (#{n})', { region: regionName(s, shown[x]), n: x + 1 }), act: 'slot', n: x }));
+        c.prompt = t('Swap previewed above. Pick which region to seal (it can’t be swapped again).');
       }
       break;
     }
@@ -837,7 +853,7 @@ function clickables(ui: UI): Clickables {
         else if (samePick(m.a, sel.a)) c.chips.add(chipKey(m.b));
         else if (samePick(m.b, sel.a)) c.chips.add(chipKey(m.a));
       }
-      c.prompt = sel.a ? 'Pick a follower in another region to swap with.' : 'Pick the first follower to swap.';
+      c.prompt = sel.a ? t('Pick a follower in another region to swap with.') : t('Pick the first follower to swap.');
       break;
     }
     case 'scheme': {
@@ -853,10 +869,10 @@ function clickables(ui: UI): Clickables {
         for (const x of rest) c.chips.add(chipKey({ region: m.region, faction: x }));
       }
       c.prompt = !sel.a
-        ? 'Pick the single follower to swap away.'
+        ? t('Pick the single follower to swap away.')
         : sel.b.length
-          ? 'Pick the second follower from that region.'
-          : 'Pick a follower in a bordering region (you’ll take two if it has two or more).';
+          ? t('Pick the second follower from that region.')
+          : t('Pick a follower in a bordering region (you’ll take two if it has two or more).');
       break;
     }
   }
@@ -1198,25 +1214,29 @@ function onKey(ui: UI, e: KeyboardEvent) {
 }
 
 function onChange(ui: UI, e: Event) {
-  const t = e.target as HTMLInputElement | HTMLSelectElement;
-  if (t.name === 'name') {
-    ui.setup.name = t.value;
-    if (ui.mp && !ui.state && e.type === 'change') ui.mp.conn.setName(customPlayerName(t.value));
+  const el = e.target as HTMLInputElement | HTMLSelectElement;
+  if (el.name === 'language' && e.type === 'change') {
+    void setLanguageChoice(el.value as LangChoice).then(() => render(ui));
+    return;
   }
-  if (t.name === 'bot-name') {
-    const i = Number(t.dataset.n);
+  if (el.name === 'name') {
+    ui.setup.name = el.value;
+    if (ui.mp && !ui.state && e.type === 'change') ui.mp.conn.setName(customPlayerName(el.value));
+  }
+  if (el.name === 'bot-name') {
+    const i = Number(el.dataset.n);
     ui.setup.botNames = [...(ui.setup.botNames ?? [])];
-    ui.setup.botNames[i] = t.value;
+    ui.setup.botNames[i] = el.value;
   }
-  if (t.name === 'join-code') {
-    ui.joinCode = t.value.toUpperCase();
+  if (el.name === 'join-code') {
+    ui.joinCode = el.value.toUpperCase();
     ui.mpError = null;
     const btn = ui.root.querySelector<HTMLButtonElement>('button[data-act="mp-join"]');
     if (btn) btn.disabled = !normalizeRoomCode(ui.joinCode);
     return;
   }
-  if (t.name === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
-    ui.replayAt = Math.max(0, Math.min(ui.timeline.length - 1, Number(t.value)));
+  if (el.name === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
+    ui.replayAt = Math.max(0, Math.min(ui.timeline.length - 1, Number(el.value)));
     render(ui);
     return;
   }
@@ -1246,10 +1266,10 @@ function syncModalScrollLock(open: boolean) {
 
 function render(ui: UI, refit = true) {
   const now = performance.now();
-  for (const [k, t] of ui.flash) if (now - t > FLASH_MS) ui.flash.delete(k);
+  for (const [k, ts] of ui.flash) if (now - ts > FLASH_MS) ui.flash.delete(k);
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
-  document.title = TERMS.title(activeMap.name);
+  document.title = mapTitle(activeMap);
   syncModalScrollLock(Boolean(ui.showSettings || ui.showRules || ui.confirmLeave));
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;
@@ -1318,13 +1338,14 @@ function mapSilhouetteSvg(map: MapDef): string {
 
 /** Royal Atlas masthead used on the Setup and Lobby screens, keeping the map silhouette clear of the Settings button. */
 function renderMasthead(map: MapDef): string {
+  const mName = localizeMapName(map);
   return `<div class="atlas-hero">
     <div class="atlas-hero-main">
       <div class="atlas-brand">
         ${crownCrestSvg(36)}
         <div class="atlas-titles">
-          <span class="atlas-eyebrow">King of</span>
-          <h1 aria-label="${esc(TERMS.title(map.name))}">${esc(map.name)}</h1>
+          <span class="atlas-eyebrow">${esc(t('King of'))}</span>
+          <h1 aria-label="${esc(mapTitle(map))}">${esc(mName)}</h1>
         </div>
       </div>
       <div class="atlas-sil" aria-hidden="true">${mapSilhouetteSvg(map)}</div>
@@ -1335,39 +1356,43 @@ function renderMasthead(map: MapDef): string {
   </div>`;
 }
 
+const localizedOpponents = () => OPPONENT_KINDS.map((o) => ({ id: o.id, label: t(o.label) }));
+const localizedThemes = () => THEMES.map((o) => ({ id: o.id, label: t(o.label) }));
+
 function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
+  const oppOpts = localizedOpponents();
   return `
   <main class="setup">
     ${renderMasthead(map)}
-    <p class="lede">A game of shifting loyalties. Win the favor of whichever faction ends up on top, or hold a balanced ${TERMS.court} if the land falls into chaos.</p>
-    <label>Your name <input name="name" value="${esc(customPlayerName(st.name))}" placeholder="You" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
-    <div class="field"><span>Map</span>${seg('Map', 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
+    <p class="lede">${esc(t('A game of shifting loyalties. Win the favor of whichever faction ends up on top, or hold a balanced court if the land falls into chaos.'))}</p>
+    <label>${esc(t('Your name'))} <input name="name" value="${esc(customPlayerName(st.name))}" placeholder="${esc(t('You'))}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
+    <div class="field"><span>${esc(t('Map'))}</span>${seg(t('Map'), 'set-map', 0, MAPS.map((m) => ({ id: m.id, label: localizeMapName(m) })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>
     <section class="setup-card">
-      <h2 class="section-lbl">Opponents (local)</h2>
+      <h2 class="section-lbl">${esc(t('Opponents (local)'))}</h2>
       ${st.bots
         .map((b, i) => {
-          const fallback = b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1}`;
-          return `<div class="field"><span>Opponent ${i + 1}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${fallback}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="Opponent ${i + 1} name">${seg(`Opponent ${i + 1} type`, 'set-bot', i, OPPONENT_KINDS, b)}</div></div>`;
+          const fallback = b === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: i + 1 });
+          return `<div class="field"><span>${esc(t('Opponent {n}', { n: i + 1 }))}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${esc(fallback)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="${esc(t('Opponent {n} name', { n: i + 1 }))}">${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b)}</div></div>`;
         })
         .join('')}
       <div class="row">
-        ${st.bots.length < 2 ? '<button data-act="add-bot" class="ghost">+ Add opponent</button>' : ''}
-        ${st.bots.length > 1 ? '<button data-act="remove-bot" class="ghost">− Remove opponent</button>' : ''}
+        ${st.bots.length < 2 ? `<button data-act="add-bot" class="ghost">${esc(t('+ Add opponent'))}</button>` : ''}
+        ${st.bots.length > 1 ? `<button data-act="remove-bot" class="ghost">${esc(t('− Remove opponent'))}</button>` : ''}
       </div>
     </section>
-    <button data-act="start" class="primary setup-cta">Start game</button>
+    <button data-act="start" class="primary setup-cta">${esc(t('Start game'))}</button>
     <section class="setup-card mp-box">
-      <h2 class="section-lbl">Online multiplayer</h2>
+      <h2 class="section-lbl">${esc(t('Online multiplayer'))}</h2>
       <div class="mp-row">
-        <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy ? 'disabled' : ''}>${ui.mpBusy ? 'Creating room…' : 'Create room'}</button>
-        <span class="mp-or">or</span>
-        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="Room code" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code"><button data-act="mp-join" class="ghost" ${normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>Join</button></div>
+        <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
+        <span class="mp-or">${esc(t('or'))}</span>
+        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}"><button data-act="mp-join" class="ghost" ${normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
       </div>
       ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
     </section>
-    <details class="rules"><summary>How to play</summary>${rulesHtml(map)}</details>
+    <details class="rules"><summary>${esc(t('How to play'))}</summary>${rulesHtml(map)}</details>
   </main>`;
 }
 
@@ -1376,63 +1401,65 @@ function renderLobby(ui: UI): string {
   const room = mp.room;
   const map = MAPS.find((m) => m.id === (room?.mapId ?? ui.setup.mapId)) ?? MAPS[0];
   const isHost = room?.mySeat === 0;
-  const statusLabel = mp.status === 'connected' ? 'Connected' : mp.status === 'reconnecting' ? 'Reconnecting…' : 'Connecting…';
-  const mySeatName = room && room.mySeat !== null ? (room.seats[room.mySeat]?.name ?? `Player ${room.mySeat + 1}`) : 'Player';
+  const statusLabel = mp.status === 'connected' ? t('Connected') : mp.status === 'reconnecting' ? t('Reconnecting…') : t('Connecting…');
+  const mySeatName =
+    room && room.mySeat !== null ? displayName(room.seats[room.mySeat]?.name ?? `Player ${room.mySeat + 1}`) : t('Player');
+  const oppOpts = localizedOpponents();
   return `
   <main class="setup lobby">
     ${renderMasthead(map)}
     <div class="mp-meta">
-      <span class="mp-code">Room ${esc(mp.conn.code)}</span>
-      <button data-act="mp-copy" class="ghost mp-copy">${mp.copied ? 'Copied!' : 'Copy invite link'}</button>
-      <span class="mp-status"><span class="mp-dot ${mp.status}"></span><span class="muted">${statusLabel}</span></span>
+      <span class="mp-code">${esc(t('Room {code}', { code: mp.conn.code }))}</span>
+      <button data-act="mp-copy" class="ghost mp-copy">${esc(mp.copied ? t('Copied!') : t('Copy invite link'))}</button>
+      <span class="mp-status"><span class="mp-dot ${mp.status}"></span><span class="muted">${esc(statusLabel)}</span></span>
     </div>
     ${mp.error ? `<div class="mp-err">${esc(mp.error)}</div>` : ''}
     ${
       !room
-        ? '<p class="muted">Joining room…</p>'
+        ? `<p class="muted">${esc(t('Joining room…'))}</p>`
         : `
       ${
         room.mySeat !== null
-          ? `<label>Your name <input name="name" value="${esc(customPlayerName(ui.setup.name))}" placeholder="${esc(mySeatName)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
-          : '<p class="muted">Room is full — you are spectating.</p>'
+          ? `<label>${esc(t('Your name'))} <input name="name" value="${esc(customPlayerName(ui.setup.name))}" placeholder="${esc(mySeatName)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
+          : `<p class="muted">${esc(t('Room is full — you are spectating.'))}</p>`
       }
       ${
         isHost
-          ? `<div class="field"><span>Map</span>${seg('Map', 'mp-map', 0, MAPS.map((m) => ({ id: m.id, label: m.name })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>`
-          : `<div class="muted">Map: <b>${esc(map.name)}</b></div>`
+          ? `<div class="field"><span>${esc(t('Map'))}</span>${seg(t('Map'), 'mp-map', 0, MAPS.map((m) => ({ id: m.id, label: localizeMapName(m) })), map.id, MAPS.length > 3 ? 'map-grid' : '')}</div>`
+          : `<div class="muted">${esc(t('Map'))}: <b>${esc(localizeMapName(map))}</b></div>`
       }
       <section class="setup-card">
-        <h2 class="section-lbl">Seats</h2>
+        <h2 class="section-lbl">${esc(t('Seats'))}</h2>
         ${room.seats
           .map((seat, i) => {
-            const you = room.mySeat === i ? ' <span class="muted">(you)</span>' : '';
+            const you = room.mySeat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : '';
             const stateTag =
               seat.kind === 'bot'
                 ? /^Bot\b/i.test(seat.name)
                   ? ''
-                  : '<span class="muted">Bot</span>'
+                  : `<span class="muted">${esc(t('Bot'))}</span>`
                 : seat.claimed
-                  ? `<span class="mp-dot ${seat.connected ? 'connected' : 'reconnecting'}"></span><span class="muted">${seat.connected ? 'Online' : 'Away'}</span>`
-                  : '<span class="muted">Waiting for player…</span>';
+                  ? `<span class="mp-dot ${seat.connected ? 'connected' : 'reconnecting'}"></span><span class="muted">${esc(seat.connected ? t('Online') : t('Away'))}</span>`
+                  : `<span class="muted">${esc(t('Waiting for player…'))}</span>`;
             const seatControl =
               isHost && i > 0
-                ? seg(`Seat ${i + 1} type`, 'mp-seat', i, OPPONENT_KINDS, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human')
+                ? seg(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, oppOpts, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human')
                 : '';
-            return `<div class="seat-row"><div class="seat-info"><b>${esc(seat.name)}</b>${you}${stateTag ? ` ${stateTag}` : ''}</div>${seatControl}</div>`;
+            return `<div class="seat-row"><div class="seat-info"><b>${esc(displayName(seat.name))}</b>${you}${stateTag ? ` ${stateTag}` : ''}</div>${seatControl}</div>`;
           })
           .join('')}
         ${
           isHost
             ? `<div class="row">
-            ${room.seats.length < 3 ? '<button data-act="mp-add-seat" class="ghost">+ Add 3rd seat</button>' : ''}
-            ${room.seats.length > 2 ? '<button data-act="mp-remove-seat" class="ghost">− Remove 3rd seat</button>' : ''}
+            ${room.seats.length < 3 ? `<button data-act="mp-add-seat" class="ghost">${esc(t('+ Add 3rd seat'))}</button>` : ''}
+            ${room.seats.length > 2 ? `<button data-act="mp-remove-seat" class="ghost">${esc(t('− Remove 3rd seat'))}</button>` : ''}
           </div>`
             : ''
         }
       </section>
       <div class="row lobby-actions">
-        ${isHost ? `<button data-act="mp-start" class="primary" ${room.canStart ? '' : 'disabled'}>${room.canStart ? 'Start game' : 'Waiting for players…'}</button>` : '<span class="muted">Waiting for host to start…</span>'}
-        <button data-act="mp-leave" class="ghost">Leave room</button>
+        ${isHost ? `<button data-act="mp-start" class="primary" ${room.canStart ? '' : 'disabled'}>${esc(room.canStart ? t('Start game') : t('Waiting for players…'))}</button>` : `<span class="muted">${esc(t('Waiting for host to start…'))}</span>`}
+        <button data-act="mp-leave" class="ghost">${esc(t('Leave room'))}</button>
       </div>`
     }
   </main>`;
@@ -1447,60 +1474,70 @@ const ICONS = {
   newGame: icon('M12 5v14M5 12h14'),
 };
 
-const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="Settings" aria-label="Settings">${GEAR}</button>`;
+const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="${esc(t('Settings'))}" aria-label="${esc(t('Settings'))}">${GEAR}</button>`;
 
-/** Settings dialog: theme, hints, schematic, sound, and map colors. */
+/** Settings dialog: language, theme, hints, schematic, sound, and map colors. */
 function renderSettings(ui: UI): string {
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const current = paletteById(ui.setup.palette).id;
+  const langChoice = getLangChoice();
+  const offOn = [
+    { id: 'off', label: t('Off') },
+    { id: 'on', label: t('On') },
+  ];
   const strip = (p: Palette) => `<span class="pal-strip">${regionColors(map, p).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
   return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-t">
-    <div class="rules-head"><h2 id="settings-t">Settings</h2><button data-act="settings-close" class="ghost" aria-label="Close settings">✕</button></div>
-    <div class="field"><span>Theme</span>${seg('Theme', 'set-theme', 0, THEMES, ui.setup.theme ?? 'system')}</div>
-    <div class="field" title="Show who leads each upcoming region and who would win if the game ended now"><span>Hints</span>${seg('Hints', 'set-hints', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.hints ? 'on' : 'off')}</div>
-    <div class="field" title="Draw every region as an equal tile, with lines for borders"><span>Schematic</span>${seg('Schematic', 'set-schematic', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.schematic ? 'on' : 'off')}</div>
-    <div class="field" title="Play subtle tabletop sound effects on moves and showdowns"><span>Sound</span>${seg('Sound', 'set-sound', 0, [{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }], ui.setup.sound === false ? 'off' : 'on')}</div>
-    <div class="field"><span>Map colors</span><div class="seg pal-list" role="radiogroup" aria-label="Map colors">${PALETTES.map((p) => {
+    <div class="rules-head"><h2 id="settings-t">${esc(t('Settings'))}</h2><button data-act="settings-close" class="ghost" aria-label="${esc(t('Close settings'))}">✕</button></div>
+    <label class="field"><span>${esc(t('Language'))}</span><select name="language" aria-label="${esc(t('Language'))}">${LANGUAGE_OPTIONS.map((o) => `<option value="${o.id}" ${o.id === langChoice ? 'selected' : ''}>${esc(o.id === 'auto' ? t('Auto') : o.label)}</option>`).join('')}</select></label>
+    <div class="field"><span>${esc(t('Theme'))}</span>${seg(t('Theme'), 'set-theme', 0, localizedThemes(), ui.setup.theme ?? 'system')}</div>
+    <div class="field" title="${esc(t('Show who leads each upcoming region and who would win if the game ended now'))}"><span>${esc(t('Hints'))}</span>${seg(t('Hints'), 'set-hints', 0, offOn, ui.setup.hints ? 'on' : 'off')}</div>
+    <div class="field" title="${esc(t('Draw every region as an equal tile, with lines for borders'))}"><span>${esc(t('Schematic'))}</span>${seg(t('Schematic'), 'set-schematic', 0, offOn, ui.setup.schematic ? 'on' : 'off')}</div>
+    <div class="field" title="${esc(t('Play subtle tabletop sound effects on moves and showdowns'))}"><span>${esc(t('Sound'))}</span>${seg(t('Sound'), 'set-sound', 0, offOn, ui.setup.sound === false ? 'off' : 'on')}</div>
+    <div class="field"><span>${esc(t('Map colors'))}</span><div class="seg pal-list" role="radiogroup" aria-label="${esc(t('Map colors'))}">${PALETTES.map((p) => {
       const on = p.id === current;
-      return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(p.label)}</span> ${strip(p)}</button>`;
+      return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" class="palette-opt ${on ? 'on' : ''}" data-act="set-palette" data-n="0" data-v="${p.id}"><span class="pal-name">${esc(t(p.label))}</span> ${strip(p)}</button>`;
     }).join('')}</div></div>
   </div></div>`;
 }
 
 function rulesHtml(map: MapDef): string {
   const f = map.factions;
+  const factionList = f
+    .map((x) => {
+      const home = map.regions.find((r) => r.id === x.home)!.name;
+      return `<b class="fname fname-${x.id}">${esc(t(x.name))}</b> (${esc(t('home: {region}', { region: home }))})`;
+    })
+    .join(t(', '));
   return `
-  <p>${map.regions.length} regions are decided one at a time, in the order shown on the order bar. Three factions compete: ${f
-    .map((x) => `<b class="fname fname-${x.id}">${esc(x.name)}</b> (home: ${esc(map.regions.find((r) => r.id === x.home)!.name)})`)
-    .join(', ')}.</p>
-  <p>On your turn, either <b>play a card</b> and then take any ${TERMS.follower} from the board into your ${TERMS.court}, or <b>pass</b>. Everyone has the same 8 cards and each card is used once.</p>
-  <p>When every player passes in a row, the next region in the order is decided: the faction with the most ${TERMS.followers} there takes ${TERMS.control}. A tie (or an empty region) adds an <b>${TERMS.unrest}</b> marker instead. Either way the region's ${TERMS.followers} go back to the supply and the region is closed.</p>
-  <p><b>Game end.</b> Once the last region is decided, the faction controlling the most regions is strongest, and whoever has the most of that faction in their ${TERMS.court} wins.</p>
-  <p><b>Early end.</b> If ${UNREST_LIMIT} ${TERMS.unrest} markers pile up first, ${esc(map.offshore.name)} invades and the game ends at once: whoever has the most complete sets (one of each faction) in their ${TERMS.court} wins.</p>
-  <p><b>Ties.</b></p>
+  <p>${t('{n} regions are decided one at a time, in the order shown on the order bar. Three factions compete: {factions}.', { n: map.regions.length, factions: factionList })}</p>
+  <p>${esc(t('On your turn, either play a card and then take any follower from the board into your court, or pass. Everyone has the same 8 cards and each card is used once.'))}</p>
+  <p>${esc(t("When every player passes in a row, the next region in the order is decided: the faction with the most followers there takes control. A tie (or an empty region) adds an unrest marker instead. Either way the region's followers go back to the supply and the region is closed."))}</p>
+  <p><b>${esc(t('Game end.'))}</b> ${esc(t('Once the last region is decided, the faction controlling the most regions is strongest, and whoever has the most of that faction in their court wins.'))}</p>
+  <p><b>${esc(t('Early end.'))}</b> ${esc(t('If {limit} unrest markers pile up first, {offshore} invades and the game ends at once: whoever has the most complete sets (one of each faction) in their court wins.', { limit: UNREST_LIMIT, offshore: localizeOffshore(map) }))}</p>
+  <p><b>${esc(t('Ties.'))}</b></p>
   <ul>
-    <li><b>Deciding a region:</b> a tie for the most ${TERMS.followers}, or an empty region, adds ${TERMS.unrest} instead of ${TERMS.control}.</li>
-    <li><b>Strongest faction:</b> if two factions control the same number of regions, the one that won a region most recently is stronger.</li>
-    <li><b>Winner, last region decided:</b> most of the strongest faction. If tied, most of the second-strongest faction. If still tied, whoever played all their cards first. If still tied, the tied players share the win.</li>
-    <li><b>Winner, invasion:</b> most complete sets. If tied, whoever played a card most recently. If still tied, the tied players share the win.</li>
+    <li><b>${esc(t('Deciding a region:'))}</b> ${esc(t('a tie for the most followers, or an empty region, adds unrest instead of control.'))}</li>
+    <li><b>${esc(t('Strongest faction:'))}</b> ${esc(t('if two factions control the same number of regions, the one that won a region most recently is stronger.'))}</li>
+    <li><b>${esc(t('Winner, last region decided:'))}</b> ${esc(t('most of the strongest faction. If tied, most of the second-strongest faction. If still tied, whoever played all their cards first. If still tied, the tied players share the win.'))}</li>
+    <li><b>${esc(t('Winner, invasion:'))}</b> ${esc(t('most complete sets. If tied, whoever played a card most recently. If still tied, the tied players share the win.'))}</li>
   </ul>
-  <p>The colored stripe on a player's panel marks each faction they hold the most of in their ${TERMS.court} (dashed: tied with someone).</p>
+  <p>${esc(t("The colored stripe on a player's panel marks each faction they hold the most of in their court (dashed: tied with someone)."))}</p>
   <ul>
-    <li><b>${TERMS.cards.rally('X')}</b>: ${TERMS.cardHelp.rally('X')}</li>
-    <li><b>${TERMS.cards.gather}</b>: ${TERMS.cardHelp.gather}</li>
-    <li><b>${TERMS.cards.bargain}</b>: ${TERMS.cardHelp.bargain}</li>
-    <li><b>${TERMS.cards.shift}</b>: ${TERMS.cardHelp.shift}</li>
-    <li><b>${TERMS.cards.scheme}</b>: ${TERMS.cardHelp.scheme}</li>
+    <li><b>${esc(t('Rally {faction}', { faction: 'X' }))}</b>: ${esc(t("Put 2 {faction} followers into an open region that borders a region {faction} controls, or borders {faction}'s home while the home is still open.", { faction: 'X' }))}</li>
+    <li><b>${esc(t('Place 3'))}</b>: ${esc(t('Put one follower of each faction from the supply into any open regions.'))}</li>
+    <li><b>${esc(t('Swap order'))}</b>: ${esc(t('Swap two upcoming regions in the order, and seal one of them so it can’t be swapped again.'))}</li>
+    <li><b>${esc(t('Swap 1-for-1'))}</b>: ${esc(t('Swap one follower in a region with one follower in another region.'))}</li>
+    <li><b>${esc(t('Swap 1-for-2'))}</b>: ${esc(t('Swap one follower in a region with two followers in a bordering region.'))}</li>
   </ul>
-  <p>You can't immediately undo another player's swap with an exact reverse swap.</p>`;
+  <p>${esc(t("You can't immediately undo another player's swap with an exact reverse swap."))}</p>`;
 }
 
 function cardShort(s: GameState, c: Card): string {
-  return c.kind === 'rally' ? TERMS.cardShort.rally(factionName(s, c.faction!)) : TERMS.cardShort[c.kind];
+  return localizeCardShort(s, c);
 }
 
 function cardHelp(s: GameState, c: Card): string {
-  return c.kind === 'rally' ? TERMS.cardHelp.rally(factionName(s, c.faction!)) : TERMS.cardHelp[c.kind];
+  return localizeCardHelp(s, c);
 }
 
 /** Compact SVG diagram illustrating a card's action so cards read at a glance. */
@@ -1547,7 +1584,7 @@ function cardIcon(s: GameState, c: Card): string {
 
 function factionDot(s: GameState, f: number, n?: number, cls = '', opts: { title?: string; style?: string } = {}): string {
   const fd = s.map.factions[f];
-  return `<span class="dot ${cls}" style="--fc:${fd.color};--fi:${fd.ink};${opts.style ?? ''}" title="${esc(opts.title ?? fd.name)}">${n ?? ''}</span>`;
+  return `<span class="dot ${cls}" style="--fc:${fd.color};--fi:${fd.ink};${opts.style ?? ''}" title="${esc(opts.title ?? localizeFaction(s, f))}">${n ?? ''}</span>`;
 }
 
 /** "Red leads 3–1", "Red and Blue tied at 2", or "Empty". */
@@ -1555,18 +1592,15 @@ function leadText(s: GameState, r: number): string {
   const fc = s.regions[r].followers;
   const ranked = [0, 1, 2].sort((a, b) => fc[b] - fc[a]);
   const [a, b] = ranked;
-  if (fc[a] === 0) return 'Empty';
+  if (fc[a] === 0) return t('Empty');
   if (fc[a] === fc[b]) {
-    const tied = ranked.filter((f) => fc[f] === fc[a]).map((f) => factionName(s, f));
-    return `${tied.slice(0, -1).join(', ')} and ${tied[tied.length - 1]} tied at ${fc[a]}`;
+    const tied = ranked.filter((f) => fc[f] === fc[a]).map((f) => localizeFaction(s, f));
+    return t('{factions} tied at {n}', { factions: joinList(tied), n: fc[a] });
   }
-  return `${factionName(s, a)} leads ${fc[a]}–${fc[b]}`;
+  return t('{faction} leads {a}–{b}', { faction: localizeFaction(s, a), a: fc[a], b: fc[b] });
 }
 
-const whoList = (s: GameState, ids: number[]) => {
-  const names = ids.map((i) => s.players[i].name);
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-};
+const whoList = (s: GameState, ids: number[]) => joinList(ids.map((i) => displayName(s.players[i].name)));
 
 /** Where things stand: what the next pass decides, regions held, and who would win right now. */
 function renderStandings(ui: UI): string {
@@ -1575,39 +1609,41 @@ function renderStandings(ui: UI): string {
   if (slot < 0) return '';
   const r = s.order[slot].region;
   const proj = projectedControl(s, r);
+  const offshore = localizeOffshore(s.map);
   const outcome =
     proj === 'unrest'
-      ? `<span class="unrest-mark">✕</span> ${esc(TERMS.unrest)} (${s.unrest + 1}/${UNREST_LIMIT})${s.unrest + 1 >= UNREST_LIMIT ? ` <b class="warn">${esc(s.map.offshore.name)} invades!</b>` : ''}`
-      : `${factionDot(s, proj, undefined, 'small')}${esc(factionName(s, proj))} ${TERMS.control}${s.order.filter((o) => !o.resolved).length === 1 ? ' <b class="warn">Game ends.</b>' : ''}`;
+      ? `<span class="unrest-mark">✕</span> ${esc(t('unrest'))} (${s.unrest + 1}/${UNREST_LIMIT})${s.unrest + 1 >= UNREST_LIMIT ? ` <b class="warn">${esc(t('{offshore} invades!', { offshore }))}</b>` : ''}`
+      : `${factionDot(s, proj, undefined, 'small')}${esc(t('{faction} control', { faction: localizeFaction(s, proj) }))}${s.order.filter((o) => !o.resolved).length === 1 ? ` <b class="warn">${esc(t('Game ends.'))}</b>` : ''}`;
   const left = passesToDecide(s);
   const pips = s.players.map((_, i) => `<i class="${i < s.consecutivePasses ? 'on' : ''}"></i>`).join('');
-  const passLine = left === 1 ? 'One more pass decides it.' : `${left} passes in a row decide it.`;
+  const passLine = left === 1 ? t('One more pass decides it.') : t('{n} passes in a row decide it.', { n: left });
 
   const held = [0, 1, 2].map((f) => s.showdowns.filter((sd) => sd.winner === f).length);
   const anyHeld = held.some((n) => n > 0);
   const mySeat = viewerSeat(ui);
   const me = (ids: number[]) => (mySeat !== null && ids.includes(mySeat) ? 'me' : '');
-  let crowning = '<span class="muted">No faction holds a region yet.</span>';
+  let crowning = `<span class="muted">${esc(t('No faction holds a region yet.'))}</span>`;
   if (anyHeld) {
     const cr = crowningResult(s);
     const top = cr.ranking![0];
-    crowning = `<b class="${me(cr.winners)}">${esc(whoList(s, cr.winners))}</b> <span class="muted">(most ${esc(factionName(s, top))}, the strongest)</span>`;
+    crowning = `<b class="${me(cr.winners)}">${esc(whoList(s, cr.winners))}</b> <span class="muted">${esc(t('(most {faction}, the strongest)', { faction: localizeFaction(s, top) }))}</span>`;
   }
   const inv = invasionResult(s);
   const sets = Math.min(...s.players[inv.winners[0]].court);
-  const invasion = `<b class="${me(inv.winners)}">${esc(whoList(s, inv.winners))}</b> <span class="muted">(${sets} set${sets === 1 ? '' : 's'})</span>`;
+  const setsLabel = sets === 1 ? t('(1 set)') : t('({n} sets)', { n: sets });
+  const invasion = `<b class="${me(inv.winners)}">${esc(whoList(s, inv.winners))}</b> <span class="muted">${esc(setsLabel)}</span>`;
 
-  return `<section class="standings" aria-label="Where things stand">
+  return `<section class="standings" aria-label="${esc(t('Where things stand'))}">
     <div class="st-next">
-      <div class="st-label">Next to be decided</div>
+      <div class="st-label">${esc(t('Next to be decided'))}</div>
       <div><b>#${slot + 1} ${esc(regionName(s, r))}</b>: ${esc(leadText(s, r))} → ${outcome}</div>
-      <div class="st-passes"><span class="pips" aria-hidden="true">${pips}</span><span>${s.consecutivePasses} of ${s.players.length} passed. ${passLine}</span></div>
+      <div class="st-passes"><span class="pips" aria-hidden="true">${pips}</span><span>${esc(t('{passed} of {total} passed.', { passed: s.consecutivePasses, total: s.players.length }))} ${esc(passLine)}</span></div>
     </div>
-    <div class="st-row"><span class="st-label">Regions held</span><span>${[0, 1, 2]
-      .map((f) => factionDot(s, f, held[f], 'small', { title: `${factionName(s, f)} holds ${held[f]}` }))
-      .join('')} <span class="muted">· ${TERMS.unrest} ${s.unrest}/${UNREST_LIMIT}</span></span></div>
-    <div class="st-row"><span class="st-label">If it ended now</span><span>${crowning}</span></div>
-    <div class="st-row"><span class="st-label">If ${esc(s.map.offshore.name)} invaded</span><span>${invasion}</span></div>
+    <div class="st-row"><span class="st-label">${esc(t('Regions held'))}</span><span>${[0, 1, 2]
+      .map((f) => factionDot(s, f, held[f], 'small', { title: t('{faction} holds {n}', { faction: localizeFaction(s, f), n: held[f] }) }))
+      .join('')} <span class="muted">· ${esc(t('unrest'))} ${s.unrest}/${UNREST_LIMIT}</span></span></div>
+    <div class="st-row"><span class="st-label">${esc(t('If it ended now'))}</span><span>${crowning}</span></div>
+    <div class="st-row"><span class="st-label">${esc(t('If {offshore} invaded', { offshore }))}</span><span>${invasion}</span></div>
   </section>`;
 }
 
@@ -1639,11 +1675,11 @@ function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string 
       const delayStyle = fxArc ? `--fd:${Math.round(fxArc.delayMs - fxAge)}ms;` : fa.style;
       return factionDot(s, f, s.supply[f], `small${empty} ${fxArc ? 'flash' : fa.cls}`, {
         style: delayStyle,
-        title: `${factionName(s, f)} supply: ${s.supply[f]}`,
+        title: t('{faction} supply: {n}', { faction: localizeFaction(s, f), n: s.supply[f] }),
       });
     })
     .join('');
-  return `<div class="board-supply" aria-label="Follower supply"><span class="bs-lbl">Supply</span>${dots}</div>`;
+  return `<div class="board-supply" aria-label="${esc(t('Follower supply'))}"><span class="bs-lbl">${esc(t('Supply'))}</span>${dots}</div>`;
 }
 
 function renderGame(ui: UI): string {
@@ -1663,17 +1699,22 @@ function renderGame(ui: UI): string {
   const selCard = ui.sel?.card;
   const portrait = PORTRAIT.matches;
   const mpBadge = ui.mp
-    ? `<button data-act="mp-copy" class="ghost mp-pill" title="Copy room invite link"><span class="mp-dot ${ui.mp.status}"></span>${esc(ui.mp.copied ? 'Copied!' : ui.mp.conn.code)}</button>`
+    ? `<button data-act="mp-copy" class="ghost mp-pill" title="${esc(t('Copy room invite link'))}"><span class="mp-dot ${ui.mp.status}"></span>${esc(ui.mp.copied ? t('Copied!') : ui.mp.conn.code)}</button>`
     : ui.dailyDate
-      ? `<span class="daily-badge" title="Daily Challenge ${esc(ui.dailyDate)}">Daily</span>`
+      ? `<span class="daily-badge" title="${esc(t('Daily Challenge {date}', { date: ui.dailyDate }))}">${esc(t('Daily'))}</span>`
       : '';
-  const fullTitle = TERMS.title(s.map.name);
-  const shortMap = s.map.shortName ?? s.map.name;
-  const handTitle = !me ? 'Spectating' : passPlay && me.name !== 'You' ? `${me.name}'s cards` : 'Your cards';
+  const fullTitle = mapTitle(s.map);
+  const mapDisplay = localizeMapName(s.map);
+  const shortMap = localizeMapShortName(s.map);
+  const handTitle = !me
+    ? t('Spectating')
+    : passPlay && me.name !== 'You'
+      ? t("{player}'s cards", { player: displayName(me.name) })
+      : t('Your cards');
   const banner = renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
   const supplyPill = portrait ? renderBoardSupplyPill(ui, s, fx) : '';
   const promptText = playingCatchup
-    ? `Replaying opponent moves (${ui.catchupAt! + 1}/${ui.catchup.length})`
+    ? t('Replaying opponent moves ({n}/{total})', { n: ui.catchupAt! + 1, total: ui.catchup.length })
     : cl.prompt;
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
@@ -1681,15 +1722,15 @@ function renderGame(ui: UI): string {
       <div class="hdr-title">
         ${crownCrestSvg(portrait ? 22 : 26)}
         <h1 class="hdr-brand" title="${esc(fullTitle)}" aria-label="${esc(fullTitle)}">
-          <span class="title-full"><span class="hdr-eyebrow">King of</span><span class="hdr-map">${esc(s.map.name)}</span></span>
-          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">King of</span> ${esc(shortMap)}</span>
+          <span class="title-full"><span class="hdr-eyebrow">${esc(t('King of'))}</span><span class="hdr-map">${esc(mapDisplay)}</span></span>
+          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">${esc(t('King of'))}</span> ${esc(shortMap)}</span>
         </h1>
         ${mpBadge}
       </div>
       <div class="hdr-actions">
-        ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="Take back your last action" aria-label="Undo">${ICONS.undo}<span class="lbl">Undo</span></button>`}
-        <button data-act="rules" class="ghost" title="How to play" aria-label="Help">${ICONS.help}<span class="lbl">Help</span></button>
-        <button data-act="menu" class="ghost" title="${ui.mp ? 'Leave room' : 'New game'}" aria-label="${ui.mp ? 'Leave room' : 'New game'}">${ICONS.newGame}<span class="lbl">${ui.mp ? 'Leave' : 'New game'}</span></button>
+        ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="${esc(t('Take back your last action'))}" aria-label="${esc(t('Undo'))}">${ICONS.undo}<span class="lbl">${esc(t('Undo'))}</span></button>`}
+        <button data-act="rules" class="ghost" title="${esc(t('How to play'))}" aria-label="${esc(t('Help'))}">${ICONS.help}<span class="lbl">${esc(t('Help'))}</span></button>
+        <button data-act="menu" class="ghost" title="${esc(ui.mp ? t('Leave room') : t('New game'))}" aria-label="${esc(ui.mp ? t('Leave room') : t('New game'))}">${ICONS.newGame}<span class="lbl">${esc(ui.mp ? t('Leave') : t('New game'))}</span></button>
         ${settingsButton()}
       </div>
     </header>
@@ -1701,19 +1742,26 @@ function renderGame(ui: UI): string {
         ${s.players
           .map((p, i) => {
             const seatInfo = ui.mp?.room?.seats[i];
-            const connDot = seatInfo && seatInfo.kind === 'human' ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${seatInfo.connected ? 'Online' : 'Away'}"></span>` : '';
+            const connDot =
+              seatInfo && seatInfo.kind === 'human'
+                ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${esc(seatInfo.connected ? t('Online') : t('Away'))}"></span>`
+                : '';
             const spin = i === s.current && !s.end && !scrubbing && !playingCatchup && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
             const active = playingCatchup ? fx?.actor === i : i === s.current && !s.end;
+            const nCards = p.hand.length;
+            const nSets = Math.min(...p.court);
+            const cardTxt = nCards === 1 ? t('1 card') : t('{n} cards', { n: nCards });
+            const setTxt = nSets === 1 ? t('1 set') : t('{n} sets', { n: nSets });
             return `<div class="player ${active ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
-              <div class="pname">${connDot}${esc(p.name)}${ui.mp && seat === i ? ' <span class="muted">(you)</span>' : ''}${spin}</div>
-              <div class="court"><span class="court-lbl">${TERMS.court}:</span> ${[0, 1, 2]
+              <div class="pname">${connDot}${esc(displayName(p.name))}${ui.mp && seat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : ''}${spin}</div>
+              <div class="court"><span class="court-lbl">${esc(t('court'))}:</span> ${[0, 1, 2]
                 .map((f) => {
                   const fa = flashAttrs(ui, `p:${i}:${f}`);
                   const fxCourt = playingCatchup && fx?.moveKind === 'summon' && fx.actor === i && fx.badgeFaction === f;
                   return factionDot(s, f, p.court[f], fxCourt ? 'flash' : fa.cls, { style: fxCourt ? '' : fa.style });
                 })
                 .join('')}</div>
-              <div class="muted pmeta">${p.hand.length} card${p.hand.length === 1 ? '' : 's'} · ${Math.min(...p.court)} set${Math.min(...p.court) === 1 ? '' : 's'}</div>
+              <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>
             </div>`;
           })
           .join('')}
@@ -1731,8 +1779,8 @@ function renderGame(ui: UI): string {
         <div class="row">
           ${
             playingCatchup
-              ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="Previous move">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="Next move">▶</button><button data-act="catchup-stop" class="primary">Done</button>`
-              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? '<button data-act="cancel" class="ghost">Cancel</button>' : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="Replay opponent moves since your last turn">↺ Replay${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? '<button data-act="pass" class="primary">Pass</button>' : ''}`
+              ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Next move'))}">▶</button><button data-act="catchup-stop" class="primary">${esc(t('Done'))}</button>`
+              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? `<button data-act="pass" class="primary">${esc(t('Pass'))}</button>` : ''}`
           }
         </div>
       </div>
@@ -1748,11 +1796,11 @@ function renderGame(ui: UI): string {
               const usable = myTurn && s.phase === 'act';
               // aria-disabled rather than disabled, so a long press can still show the card's text on an opponent's turn.
               return `<button class="card ${selCard === i ? 'selected' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
-                <span class="card-head"><span class="card-name">${esc(cardLabel(s, c)).replace(/-/g, '\u2011')}</span>${cardIcon(s, c)}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
+                <span class="card-head"><span class="card-name">${esc(localizeCard(s, c)).replace(/-/g, '\u2011')}</span>${cardIcon(s, c)}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
-            .join('') || '<p class="muted">No cards left.</p>'}
+            .join('') || `<p class="muted">${esc(t('No cards left.'))}</p>`}
         </div>`
-            : '<p class="muted">You are watching this game live.</p>'
+            : `<p class="muted">${esc(t('You are watching this game live.'))}</p>`
         }
       </div>`
       }
@@ -1766,15 +1814,15 @@ function renderModals(ui: UI): string {
   const parts: string[] = [];
   if (ui.showRules && s) {
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
-      <div class="rules-head"><h2 id="rules-t">How to play</h2><button data-act="rules-close" class="ghost" aria-label="Close rules">✕</button></div>
+      <div class="rules-head"><h2 id="rules-t">${esc(t('How to play'))}</h2><button data-act="rules-close" class="ghost" aria-label="${esc(t('Close rules'))}">✕</button></div>
       <div class="rules-body">${rulesHtml(s.map)}</div>
     </div></div>`);
   }
   if (ui.confirmLeave && s) {
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
-      <h2 id="leave-t">${ui.mp ? 'Leave this room?' : 'Leave this game?'}</h2>
-      <p>${ui.mp ? 'You can rejoin later with the same room link.' : 'Your current game will be lost.'}</p>
-      <div class="row"><button data-act="leave-no" class="primary">Keep playing</button><button data-act="leave-yes" class="ghost">${ui.mp ? 'Leave room' : 'Leave game'}</button></div>
+      <h2 id="leave-t">${esc(ui.mp ? t('Leave this room?') : t('Leave this game?'))}</h2>
+      <p>${esc(ui.mp ? t('You can rejoin later with the same room link.') : t('Your current game will be lost.'))}</p>
+      <div class="row"><button data-act="leave-no" class="primary">${esc(t('Keep playing'))}</button><button data-act="leave-yes" class="ghost">${esc(ui.mp ? t('Leave room') : t('Leave game'))}</button></div>
     </div></div>`);
   }
   if (ui.showSettings) parts.push(renderSettings(ui));
@@ -1784,25 +1832,27 @@ function renderModals(ui: UI): string {
 /** The unrest track shown on phones, where the board leaves the offshore label off. Uses a short fixed label so it never truncates. */
 function renderTrack(ui: UI): string {
   const s = ui.state!;
-  const label = TERMS.unrest[0].toUpperCase() + TERMS.unrest.slice(1);
+  const label = t('Unrest');
   const slots = Array.from({ length: UNREST_LIMIT }, (_, i) => {
     const fa = flashAttrs(ui, `u:${i}`);
     return `<i class="${i < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>✕</i>`;
   }).join('');
-  return `<div class="track" title="${esc(`${s.map.offshore.name} invades at ${UNREST_LIMIT} ${TERMS.unrest}`)}" aria-label="${esc(`${TERMS.unrest} ${s.unrest} of ${UNREST_LIMIT}`)}"><span class="track-name">${esc(label)}</span><span class="track-slots">${slots}</span></div>`;
+  return `<div class="track" title="${esc(t('{offshore} invades at {limit} unrest', { offshore: localizeOffshore(s.map), limit: UNREST_LIMIT }))}" aria-label="${esc(t('Unrest {n} of {limit}', { n: s.unrest, limit: UNREST_LIMIT }))}"><span class="track-name">${esc(label)}</span><span class="track-slots">${slots}</span></div>`;
 }
 
 /** The game log. On portrait phones it shows only the latest moves until tapped. */
 function renderLog(ui: UI): string {
   const s = ui.state!;
+  const endLines = s.end ? formatEndExplanation(s) : undefined;
+  const entries = s.events && s.events.length === s.log.length ? s.events.map((ev) => formatLogEvent(s, ev, endLines)) : s.log;
   // Collapsed: what happened since your last move (at most two lines), or else the last line.
-  const from = Math.max(Math.min(ui.logSeen, s.log.length - 1), s.log.length - 2);
-  const lines = s.log
+  const from = Math.max(Math.min(ui.logSeen, entries.length - 1), entries.length - 2);
+  const lines = entries
     .map((l, i) => `<div class="${i >= ui.logSeen && !s.end ? 'new' : ''} ${i >= from ? 'latest' : ''}">${esc(l)}</div>`)
     .join('');
   const toggle = PORTRAIT.matches ? ` data-act="log" role="button" tabindex="0" aria-expanded="${!!ui.logOpen}"` : '';
   // The wrapper keeps the log's place on phones, where the open log spreads up over the board.
-  return `<div class="log-wrap"><div class="log ${PORTRAIT.matches && ui.logOpen ? 'open' : ''}"${toggle} aria-label="Game log">${lines}</div></div>`;
+  return `<div class="log-wrap"><div class="log ${PORTRAIT.matches && ui.logOpen ? 'open' : ''}"${toggle} aria-label="${esc(t('Game log'))}">${lines}</div></div>`;
 }
 
 /** Colored stripe on a player panel: one segment per faction they lead in court, dashed when tied. */
@@ -1818,8 +1868,10 @@ function leadStripe(s: GameState, leads: Lead[]): string {
 
 function leadTitle(s: GameState, leads: Lead[]): string {
   if (!leads.length) return '';
-  const parts = leads.map(({ faction, tied }) => `${factionName(s, faction)}${tied ? ' (tied)' : ''}`);
-  return `title="${esc(`Wins if ${parts.join(' or ')} ends on top`)}"`;
+  const parts = leads.map(({ faction, tied }) =>
+    tied ? t('{faction} (tied)', { faction: localizeFaction(s, faction) }) : localizeFaction(s, faction),
+  );
+  return `title="${esc(t('Wins if {factions} ends on top', { factions: parts.join(t(' or ')) }))}"`;
 }
 
 function renderOrder(ui: UI, cl: Clickables): string {
@@ -1829,7 +1881,7 @@ function renderOrder(ui: UI, cl: Clickables): string {
   const previewing = sel.length === 2;
   const shown = shownOrder(ui);
   const fills = regionColors(s.map, paletteById(ui.setup.palette));
-  return `<nav class="order" aria-label="Order regions are decided">${s.order
+  return `<nav class="order" aria-label="${esc(t('Order regions are decided'))}">${s.order
     .map((o, i) => {
       const ri = shown[i];
       const r = s.map.regions[ri];
@@ -1837,16 +1889,18 @@ function renderOrder(ui: UI, cl: Clickables): string {
       let status = '';
       let statusText = '';
       if (o.resolved) {
-        status = mk === 'unrest' ? `<span class="unrest-mark" title="${TERMS.unrest}">✕</span>` : factionDot(s, mk as number, undefined, 'small');
-        statusText = mk === 'unrest' ? `, ${TERMS.unrest}` : `, ${factionName(s, mk as number)} ${TERMS.control}`;
+        status = mk === 'unrest' ? `<span class="unrest-mark" title="${esc(t('unrest'))}">✕</span>` : factionDot(s, mk as number, undefined, 'small');
+        statusText = mk === 'unrest' ? `, ${t('unrest')}` : `, ${t('{faction} control', { faction: localizeFaction(s, mk as number) })}`;
       } else if (ui.setup.hints) {
         // Faded forecast: who would take this region if it were decided right now.
         const proj = projectedControl(s, ri);
-        statusText = proj === 'unrest' ? ', tied now' : `, ${factionName(s, proj)} leads`;
+        statusText = proj === 'unrest' ? `, ${t('tied now')}` : `, ${t('{faction} leads', { faction: localizeFaction(s, proj) })}`;
         status =
           proj === 'unrest'
-            ? `<span class="unrest-mark proj" title="No clear leader: ${TERMS.unrest} if decided now">✕</span>`
-            : factionDot(s, proj, undefined, 'small proj', { title: `${factionName(s, proj)} would take it if decided now` });
+            ? `<span class="unrest-mark proj" title="${esc(t('No clear leader: unrest if decided now'))}">✕</span>`
+            : factionDot(s, proj, undefined, 'small proj', {
+                title: t('{faction} would take it if decided now', { faction: localizeFaction(s, proj) }),
+              });
       }
       // During Rally / Place 3 an upcoming slot can stand in for its region on the map.
       const pickRegion = !o.resolved && cl.regions.has(ri);
@@ -1857,9 +1911,9 @@ function renderOrder(ui: UI, cl: Clickables): string {
         (ui.activeFx.swappedSlots?.includes(i) || ui.activeFx.sealedSlot === i);
       const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', clickable ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fxSlot ? 'flash' : fa.cls].join(' ');
       const sealed = o.sealed && !o.resolved;
-      const label = `#${i + 1} ${r.name}${sealed ? `, ${TERMS.seal}ed` : ''}${statusText}${i === next ? ', next' : ''}`;
+      const label = `#${i + 1} ${r.name}${sealed ? `, ${t('sealed')}` : ''}${statusText}${i === next ? `, ${t('next')}` : ''}`;
       return `<button class="${cls}" ${!fxSlot && fa.style ? `style="${fa.style}"` : ''} data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>
-        <span class="slot-top"><span class="num">${i + 1}</span><span class="swatch" style="background:${fills[ri]}"></span><span class="slot-end">${sealed ? `<span class="seal" title="${TERMS.seal}ed">🔒</span>` : ''}${status}</span></span>
+        <span class="slot-top"><span class="num">${i + 1}</span><span class="swatch" style="background:${fills[ri]}"></span><span class="slot-end">${sealed ? `<span class="seal" title="${esc(t('sealed'))}">🔒</span>` : ''}${status}</span></span>
         <span class="rname">${esc(r.name)}</span></button>`;
     })
     .join('')}</nav>`;
@@ -2119,7 +2173,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   );
   const [ox, oy] = P(m.offshore.label.x, m.offshore.label.y);
   const text: string[] = [];
-  text.push(`<text x="${ox}" y="${oy}" class="offshore-name">${esc(m.offshore.name)}</text>`);
+  text.push(`<text x="${ox}" y="${oy}" class="offshore-name">${esc(localizeOffshore(m))}</text>`);
   for (let i = 0; i < UNREST_LIMIT; i++) {
     const x = ox - 30 + i * 30;
     const y = oy + 22;
@@ -2135,7 +2189,7 @@ function renderMap(ui: UI, cl: Clickables): string {
     const pickable = cl.regions.has(i);
     const fa = flashAttrs(ui, `r:${i}`);
     const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : '', fa.cls].join(' ');
-    const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
+    const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(t('Pick {name}', { name: r.name }))}"` : '';
     parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${r.shape.map((p) => `<polygon points="${p}" fill="${fills[i]}"/>`).join('')}<title>${esc(r.name)}</title></g>`);
   }
   // Subtle matte board-stock paper weave + directional relief over the playable landmass.
@@ -2191,7 +2245,7 @@ function renderMap(ui: UI, cl: Clickables): string {
     parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, K, performance.now() - ui.activeFx.at, supplyPts));
   }
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
-  return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+  return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(t('{map} map', { map: localizeMapName(m) }))}">${parts.join('')}</svg>`;
 }
 
 /** Cartographic on-board Supply tray showing remaining follower tokens for each faction. */
@@ -2219,7 +2273,7 @@ function renderSupplyTraySvg(
       const styleVal = fxArc ? `--fd:${Math.round(fxArc.delayMs - fxAge)}ms;` : fa.style;
       const style = styleVal ? ` style="${styleVal}"` : '';
       const ping = fxArc || fa.cls ? `<circle class="ping" cx="${px}" cy="${py}" r="${r}"/>` : '';
-      const desc = `${n} ${fd.name} in supply`;
+      const desc = t('{n} {faction} in supply', { n, faction: localizeFaction(s, f) });
       return (
         `<g class="${cls}"${style}>${ping}` +
         (n > 0 ? `<circle class="chip-drop" cx="${px}" cy="${py + 1.4}" r="${r}"/>` : '') +
@@ -2232,15 +2286,15 @@ function renderSupplyTraySvg(
   const rect = `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="10" class="${schem ? 'supply-tray schem-supply' : 'supply-tray'}"/>`;
   if (schem) {
     return (
-      `${rect}<g class="cluster supply-group" style="transform-origin:${cx}px ${cy}px" aria-label="Follower supply">` +
-      `<text x="${cx}" y="${cy - 10}" class="offshore-name">Supply</text>` +
+      `${rect}<g class="cluster supply-group" style="transform-origin:${cx}px ${cy}px" aria-label="${esc(t('Follower supply'))}">` +
+      `<text x="${cx}" y="${cy - 10}" class="offshore-name">${esc(t('Supply'))}</text>` +
       chips +
       `</g>`
     );
   }
   return (
-    `<g class="cluster supply-group" style="transform-origin:${cx}px ${cy}px" aria-label="Follower supply">` +
-    `${rect}<text x="${cx}" y="${cy - 12}" class="supply-title">Supply</text>` +
+    `<g class="cluster supply-group" style="transform-origin:${cx}px ${cy}px" aria-label="${esc(t('Follower supply'))}">` +
+    `${rect}<text x="${cx}" y="${cy - 12}" class="supply-title">${esc(t('Supply'))}</text>` +
     chips +
     `</g>`
   );
@@ -2257,7 +2311,7 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
   const { box, tiles } = sc;
   const R = rot ? 10 : CHIP_R;
   const LF0 = rot ? 9.5 : 12.5;
-  const mid = (t: Tile): [number, number] => [t.x + t.w / 2, t.y + t.h / 2];
+  const mid = (tl: Tile): [number, number] => [tl.x + tl.w / 2, tl.y + tl.h / 2];
   const parts: string[] = [];
   parts.push(mapDefs('kid'));
   parts.push(`<rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" class="schem-bg"/>`);
@@ -2271,7 +2325,7 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     const o = sc.offshore;
     const [ox, oy] = mid(o);
     parts.push(`<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" rx="10" class="offshore tile-off"/>`);
-    parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px"><text x="${ox}" y="${oy - 8}" class="offshore-name">${esc(m.offshore.name)}</text>`);
+    parts.push(`<g class="cluster" style="transform-origin:${ox}px ${oy}px"><text x="${ox}" y="${oy - 8}" class="offshore-name">${esc(localizeOffshore(m))}</text>`);
     for (let k = 0; k < UNREST_LIMIT; k++) {
       const x = ox + (k - (UNREST_LIMIT - 1) / 2) * 30;
       const y = oy + 16;
@@ -2293,27 +2347,27 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
   }
   const regionOrder = m.regions.map((_, i) => i).sort((a, b) => Number(cl.regions.has(a)) - Number(cl.regions.has(b)));
-  const rect = (t: Tile) => `<rect x="${t.x}" y="${t.y}" width="${t.w}" height="${t.h}" rx="10"`;
+  const rect = (tl: Tile) => `<rect x="${tl.x}" y="${tl.y}" width="${tl.w}" height="${tl.h}" rx="10"`;
   for (const i of regionOrder) {
     const r = m.regions[i];
     const st = s.regions[i];
     const pickable = cl.regions.has(i);
     const fa = flashAttrs(ui, `r:${i}`);
     const cls = ['region', pickable ? 'clickable' : '', st.marker !== null ? 'closed' : '', i === nextRegion ? 'next' : '', fa.cls].join(' ');
-    const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${r.name}`)}"` : '';
+    const a11y = pickable ? ` role="button" tabindex="0" aria-label="${esc(t('Pick {name}', { name: r.name }))}"` : '';
     parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${rect(tiles[i])} fill="${fills[i]}"/><title>${esc(r.name)}</title></g>`);
   }
   if (nextRegion >= 0) parts.push(`<g class="next-outline" aria-hidden="true">${rect(tiles[nextRegion])}/></g>`);
   m.regions.forEach((r, i) => {
-    const t = tiles[i];
+    const tl = tiles[i];
     // The name along the top of the tile (two lines if it's long on a phone), the pieces centered below it.
     const lines = wrapName(r.name, rot ? 11 : 20);
     // A long single word shrinks to fit inside the tile with breathing room at the edges.
-    const LF = Math.min(LF0, (t.w - 12) / (0.66 * Math.max(...lines.map((l) => l.length))));
+    const LF = Math.min(LF0, (tl.w - 12) / (0.66 * Math.max(...lines.map((l) => l.length))));
     const nameH = lines.length * LF * 1.15;
-    const x = t.x + t.w / 2;
-    const top = t.y + 6;
-    const y = top + nameH + (t.h - 6 - nameH) / 2;
+    const x = tl.x + tl.w / 2;
+    const top = tl.y + 6;
+    const y = top + nameH + (tl.h - 6 - nameH) / 2;
     const labelCls = isDarkFill(fills[i]) ? 'tlabel light' : 'tlabel';
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
     parts.push(
@@ -2330,11 +2384,11 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     parts.push('</g>');
   });
   if (ui.activeFx) {
-    const centers: [number, number][] = tiles.map((t) => mid(t));
+    const centers: [number, number][] = tiles.map((tl) => mid(tl));
     parts.push(renderMoveFxSvg(ui.activeFx, s, centers, R, rot ? R / 13 : 1, performance.now() - ui.activeFx.at, supplyPts));
   }
   const choosing = cl.regions.size > 0 ? 'choosing' : s.end ? 'over' : '';
-  return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map schem ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(m.name)} map">${parts.join('')}</svg>`;
+  return `<svg viewBox="${box.join(' ')}" data-box="${box.join(' ')}" class="map schem ${choosing} ${rot ? 'rot' : ''}" role="group" aria-label="${esc(t('{map} map', { map: localizeMapName(m) }))}">${parts.join('')}</svg>`;
 }
 
 /** A region's control marker, or its pieces at `offs(present factions)` from (x, y). */
@@ -2368,7 +2422,7 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
         `<path d="${banner(0)}" fill="url(#kid-chip-sheen)" class="chip-sheen"/>` +
         `<path d="${inner}" fill="none" stroke="${fd.ink}" stroke-opacity="0.38" stroke-width="1" stroke-linejoin="round"/>` +
         `<path d="${cr}" fill="${fd.ink}" fill-opacity="0.9"/>` +
-        `<title>${esc(fd.name)} ${TERMS.control}</title></g>`,
+        `<title>${esc(t('{faction} control', { faction: localizeFaction(s, st.marker) }))}</title></g>`,
     );
   } else {
     const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
@@ -2382,8 +2436,8 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
       const key = `${i}:${f}`;
       const fa = flashAttrs(ui, `c:${i}:${f}`);
       const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', fa.cls].join(' ');
-      const desc = `${n} ${fd.name} in ${r.name}`;
-      const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(`Pick ${desc}`)}"` : '';
+      const desc = t('{n} {faction} in {region}', { n, faction: localizeFaction(s, f), region: r.name });
+      const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(t('Pick {name}', { name: desc }))}"` : '';
       const ping = fa.cls ? `<circle class="ping" cx="${cx}" cy="${cy}" r="${R}"/>` : '';
       parts.push(
         `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}` +
@@ -2457,23 +2511,24 @@ function renderEnd(ui: UI): string {
   const w = end.winners;
   const seat = viewerSeat(ui);
   const soloMe = !isPassAndPlay(s) && seat !== null;
-  const names = w.map((i) => (soloMe && i === seat ? 'You' : s.players[i].name));
+  const names = w.map((i) => (soloMe && i === seat ? t('You') : displayName(s.players[i].name)));
   const title =
     w.length > 1
-      ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} share the win`
+      ? t('{players} share the win', { players: joinList(names) })
       : soloMe && w[0] === seat
-        ? 'You win!'
-        : `${s.players[w[0]].name} wins`;
+        ? t('You win!')
+        : t('{player} wins', { player: displayName(s.players[w[0]].name) });
   const actions = ui.mp
-    ? `<div class="row">${seat !== null ? '<button data-act="mp-rematch" class="primary">Rematch</button>' : ''}<button data-act="mp-leave" class="ghost">Leave room</button></div>`
+    ? `<div class="row">${seat !== null ? `<button data-act="mp-rematch" class="primary">${esc(t('Rematch'))}</button>` : ''}<button data-act="mp-leave" class="ghost">${esc(t('Leave room'))}</button></div>`
     : ui.dailyDate
-      ? `<div class="row"><button data-act="daily-share" class="primary">${ui.dailyCopied ? 'Copied!' : 'Share result'}</button><button data-act="daily-start" class="ghost">Replay daily</button><button data-act="menu" class="ghost">Menu</button></div>`
-      : `<div class="row"><button data-act="start" class="primary">Play again</button><button data-act="menu" class="ghost">Change setup</button></div>`;
+      ? `<div class="row"><button data-act="daily-share" class="primary">${esc(ui.dailyCopied ? t('Copied!') : t('Share result'))}</button><button data-act="daily-start" class="ghost">${esc(t('Replay daily'))}</button><button data-act="menu" class="ghost">${esc(t('Menu'))}</button></div>`
+      : `<div class="row"><button data-act="start" class="primary">${esc(t('Play again'))}</button><button data-act="menu" class="ghost">${esc(t('Change setup'))}</button></div>`;
   const cursor = ui.replayAt ?? Math.max(0, ui.timeline.length - 1);
+  const explanation = formatEndExplanation(s);
   return `<section class="result" role="status" aria-live="polite">
     <div class="faction-hairline result-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="result-head">${crownCrestSvg(28)}<h2>${esc(title)}</h2></div>
-    ${end.explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
+    ${explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
     ${ui.timeline.length > 1 ? renderWinGraph(ui.timeline, cursor, esc) : ''}
     ${actions}
   </section>`;

@@ -95,9 +95,13 @@ export function layoutSchematic(map: MapDef, portrait: boolean, real: (i: number
   return { box, tiles, offshore, supply, portrait };
 }
 
-/** Splits a name over two lines when it's longer than `max` characters, as evenly as the spaces allow. */
+/** Splits a name over two lines when it's longer than `max` characters, preferring spaces or halving CJK/no-space names. */
 export function wrapName(name: string, max: number): string[] {
-  if (name.length <= max || !name.includes(' ')) return [name];
+  if (name.length <= max) return [name];
+  if (!name.includes(' ')) {
+    const mid = Math.ceil(name.length / 2);
+    return [name.slice(0, mid), name.slice(mid)];
+  }
   let best: string[] = [name];
   let worst = Infinity;
   const words = name.split(' ');

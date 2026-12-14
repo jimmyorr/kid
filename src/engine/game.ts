@@ -6,6 +6,7 @@ import type {
   GameEnd,
   GameOptions,
   GameState,
+  LogEvent,
   MapDef,
   Move,
   Pick,
@@ -152,6 +153,7 @@ export function createGame(map: MapDef, opts: GameOptions): GameState {
     showdowns: [],
     end: null,
     log: [`First turn: ${players[start].name}.`],
+    events: [{ kind: 'start', player: start }],
   };
   return state;
 }
@@ -175,6 +177,7 @@ export function cloneState(s: GameState, keepLog = true): GameState {
     showdowns: s.showdowns.slice(),
     end: s.end,
     log: keepLog ? s.log.slice() : [],
+    events: keepLog ? (s.events ? s.events.slice() : undefined) : [],
   };
 }
 
@@ -383,8 +386,10 @@ export interface ApplyOptions {
 export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameState {
   if (!opt.trusted && !isLegal(s0, m)) throw new Error(`Illegal move: ${JSON.stringify(m)}`);
   const s = cloneState(s0, !opt.quiet);
-  const log = (line: string) => {
-    if (!opt.quiet) s.log.push(line);
+  const log = (line: string, ev?: LogEvent) => {
+    if (opt.quiet) return;
+    s.log.push(line);
+    if (ev && s.events) s.events.push(ev);
   };
   const p = s.players[s.current];
 
@@ -392,7 +397,10 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
     if (m.pick) {
       s.regions[m.pick.region].followers[m.pick.faction]--;
       p.court[m.pick.faction]++;
-      log(`${p.name} ${verb(p.name, 'brings', 'bring')} a ${factionName(s, m.pick.faction)} ${TERMS.follower} from ${regionName(s, m.pick.region)} to ${poss(p.name)} ${TERMS.court}.`);
+      log(
+        `${p.name} ${verb(p.name, 'brings', 'bring')} a ${factionName(s, m.pick.faction)} ${TERMS.follower} from ${regionName(s, m.pick.region)} to ${poss(p.name)} ${TERMS.court}.`,
+        { kind: 'summon', player: s.current, faction: m.pick.faction, region: m.pick.region },
+      );
     }
     s.phase = 'act';
     s.current = (s.current + 1) % s.players.length;
@@ -400,7 +408,7 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
   }
 
   if (m.kind === 'pass') {
-    log(`${p.name} ${verb(p.name, 'passes', 'pass')}.`);
+    log(`${p.name} ${verb(p.name, 'passes', 'pass')}.`, { kind: 'pass', player: s.current });
     s.consecutivePasses++;
     if (s.consecutivePasses >= s.players.length) {
       s.consecutivePasses = 0;
@@ -425,29 +433,37 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
     case 'rally': {
       const f = card.faction!;
       if (m.region === null) {
-        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`, { kind: 'no_effect', player: s.current, card });
         break;
       }
       const n = Math.min(2, s.supply[f]);
       s.supply[f] -= n;
       s.regions[m.region].followers[f] += n;
-      log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${n} ${factionName(s, f)} into ${regionName(s, m.region)}.`);
+      log(
+        `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${n} ${factionName(s, f)} into ${regionName(s, m.region)}.`,
+        { kind: 'rally', player: s.current, faction: f, count: n, region: m.region },
+      );
       break;
     }
     case 'gather': {
       const parts: string[] = [];
+      const placements: { faction: number; region: number }[] = [];
       m.regions.forEach((r, f) => {
         if (r === null || s.supply[f] <= 0) return;
         s.supply[f]--;
         s.regions[r].followers[f]++;
         parts.push(`${factionName(s, f)} into ${regionName(s, r)}`);
+        placements.push({ faction: f, region: r });
       });
-      log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${parts.join(', ') || 'no effect'}.`);
+      log(
+        `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${parts.join(', ') || 'no effect'}.`,
+        placements.length ? { kind: 'gather', player: s.current, placements } : { kind: 'no_effect', player: s.current, card },
+      );
       break;
     }
     case 'bargain': {
       if (!m.slots) {
-        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`, { kind: 'no_effect', player: s.current, card });
         break;
       }
       const [i, j] = m.slots;
@@ -457,12 +473,20 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
       s.order[m.seal!].sealed = true;
       log(
         `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${regionName(s, s.order[i].region)} moves to #${i + 1} and ${regionName(s, s.order[j].region)} moves to #${j + 1}; ${regionName(s, s.order[m.seal!].region)} (#${m.seal! + 1}) is sealed.`,
+        {
+          kind: 'bargain',
+          player: s.current,
+          slots: [i, j],
+          regions: [s.order[i].region, s.order[j].region],
+          sealSlot: m.seal!,
+          sealRegion: s.order[m.seal!].region,
+        },
       );
       break;
     }
     case 'shift': {
       if (!m.a || !m.b) {
-        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`, { kind: 'no_effect', player: s.current, card });
         break;
       }
       moveFollower(s, m.a.region, m.b.region, m.a.faction);
@@ -470,12 +494,13 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
       swap = { player: s.current, aRegion: m.a.region, aOut: [m.a.faction], bRegion: m.b.region, bOut: [m.b.faction] };
       log(
         `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with a ${factionName(s, m.b.faction)} in ${regionName(s, m.b.region)}.`,
+        { kind: 'shift', player: s.current, a: m.a, b: m.b },
       );
       break;
     }
     case 'scheme': {
       if (!m.a || m.region === null) {
-        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`);
+        log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`, { kind: 'no_effect', player: s.current, card });
         break;
       }
       moveFollower(s, m.a.region, m.region, m.a.faction);
@@ -485,6 +510,7 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
         `${p.name} ${verb(p.name, 'plays', 'play')} ${label}: a ${factionName(s, m.a.faction)} in ${regionName(s, m.a.region)} swaps with ${m.b
           .map((f) => factionName(s, f))
           .join(' + ')} in ${regionName(s, m.region)}.`,
+        { kind: 'scheme', player: s.current, a: m.a, region: m.region, b: [...m.b] },
       );
       break;
     }
@@ -516,7 +542,7 @@ export function projectedControl(s: GameState, r: number): number | 'unrest' {
 /** How many more passes in a row decide the next region (a card play starts the count over). */
 export const passesToDecide = (s: GameState) => s.players.length - s.consecutivePasses;
 
-function resolveShowdown(s: GameState, log: (l: string) => void) {
+function resolveShowdown(s: GameState, log: (l: string, ev?: LogEvent) => void) {
   const slot = nextSlot(s);
   if (slot < 0) return;
   const r = s.order[slot].region;
@@ -526,12 +552,12 @@ function resolveShowdown(s: GameState, log: (l: string) => void) {
   if (winner !== 'unrest') {
     region.marker = winner;
     s.showdowns.push({ region: r, winner });
-    log(`${regionName(s, r)} falls to ${factionName(s, winner)}.`);
+    log(`${regionName(s, r)} falls to ${factionName(s, winner)}.`, { kind: 'showdown_win', region: r, faction: winner });
   } else {
     region.marker = 'unrest';
     s.unrest++;
     s.showdowns.push({ region: r, winner: null });
-    log(`${regionName(s, r)}: no clear winner, ${TERMS.unrest} (${s.unrest}/${UNREST_LIMIT}).`);
+    log(`${regionName(s, r)}: no clear winner, ${TERMS.unrest} (${s.unrest}/${UNREST_LIMIT}).`, { kind: 'showdown_unrest', region: r, unrest: s.unrest });
   }
   for (let f = 0; f < 3; f++) s.supply[f] += fc[f];
   region.followers = [0, 0, 0];
@@ -542,10 +568,10 @@ function resolveShowdown(s: GameState, log: (l: string) => void) {
   else if (nextSlot(s) < 0) finish(s, crowningResult(s), log);
 }
 
-function finish(s: GameState, end: GameEnd, log: (l: string) => void) {
+function finish(s: GameState, end: GameEnd, log: (l: string, ev?: LogEvent) => void) {
   s.end = end;
   s.phase = 'over';
-  for (const line of end.explanation) log(line);
+  end.explanation.forEach((line, index) => log(line, { kind: 'end_line', index }));
 }
 
 /** Keeps the players with the best `score` (higher is better). */

@@ -1,5 +1,7 @@
 import { utilities } from '../bots/eval';
 import type { GameState } from '../engine/types';
+import { t } from '../i18n';
+import { displayName } from '../i18n/format';
 
 export interface ReplaySeries {
   /** Estimated win chance per player at each timeline index. */
@@ -58,18 +60,18 @@ export function renderWinGraph(timeline: GameState[], cursor: number, esc: (s: s
   const legend = players
     .map((p, pi) => {
       const pct = Math.round((probs[cursor]?.[pi] ?? 0) * 100);
-      return `<span class="wg-key"><i style="background:${LINE_COLORS[pi % LINE_COLORS.length]}"></i>${esc(p.name)} ${pct}%</span>`;
+      return `<span class="wg-key"><i style="background:${LINE_COLORS[pi % LINE_COLORS.length]}"></i>${esc(displayName(p.name))} ${pct}%</span>`;
     })
     .join('');
 
   return `<div class="replay-box">
-    <div class="wg-head"><span class="st-label">Win chance &amp; replay</span><span class="muted">Turn ${cursor}/${n - 1}</span></div>
-    <svg viewBox="0 0 ${W} ${H}" class="wg-svg" aria-label="Win probability over time">${grid}${sds}${paths}<line x1="${cx}" y1="${padY}" x2="${cx}" y2="${H - padY}" class="wg-cur"/>${dots}</svg>
+    <div class="wg-head"><span class="st-label">${esc(t('Win chance & replay'))}</span><span class="muted">${esc(t('Turn {n}/{total}', { n: cursor, total: n - 1 }))}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" class="wg-svg" aria-label="${esc(t('Win probability over time'))}">${grid}${sds}${paths}<line x1="${cx}" y1="${padY}" x2="${cx}" y2="${H - padY}" class="wg-cur"/>${dots}</svg>
     <div class="wg-legend">${legend}</div>
     <div class="replay-ctrl">
-      <button data-act="replay-step" data-n="-1" class="ghost" ${cursor <= 0 ? 'disabled' : ''} aria-label="Previous move">◀</button>
-      <input type="range" name="replay-step" min="0" max="${n - 1}" value="${cursor}" aria-label="Scrub game timeline">
-      <button data-act="replay-step" data-n="1" class="ghost" ${cursor >= n - 1 ? 'disabled' : ''} aria-label="Next move">▶</button>
+      <button data-act="replay-step" data-n="-1" class="ghost" ${cursor <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button>
+      <input type="range" name="replay-step" min="0" max="${n - 1}" value="${cursor}" aria-label="${esc(t('Scrub game timeline'))}">
+      <button data-act="replay-step" data-n="1" class="ghost" ${cursor >= n - 1 ? 'disabled' : ''} aria-label="${esc(t('Next move'))}">▶</button>
     </div>
   </div>`;
 }

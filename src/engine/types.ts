@@ -126,6 +126,20 @@ export interface GameEnd {
   explanation: string[];
 }
 
+export type LogEvent =
+  | { kind: 'start'; player: number }
+  | { kind: 'pass'; player: number }
+  | { kind: 'summon'; player: number; faction: number; region: number }
+  | { kind: 'no_effect'; player: number; card: Card }
+  | { kind: 'rally'; player: number; faction: number; count: number; region: number }
+  | { kind: 'gather'; player: number; placements: { faction: number; region: number }[] }
+  | { kind: 'bargain'; player: number; slots: [number, number]; regions: [number, number]; sealSlot: number; sealRegion: number }
+  | { kind: 'shift'; player: number; a: Pick; b: Pick }
+  | { kind: 'scheme'; player: number; a: Pick; region: number; b: number[] }
+  | { kind: 'showdown_win'; region: number; faction: number }
+  | { kind: 'showdown_unrest'; region: number; unrest: number }
+  | { kind: 'end_line'; index: number };
+
 export interface GameState {
   map: MapDef;
   /** Index lookup of borders: adj[i] = indices bordering region i. */
@@ -144,6 +158,8 @@ export interface GameState {
   showdowns: Showdown[];
   end: GameEnd | null;
   log: string[];
+  /** Structured counterparts to `log` (1:1 by index) so clients can render moves in any language. */
+  events?: LogEvent[];
 }
 
 export interface GameOptions {
