@@ -2259,6 +2259,9 @@ function renderMap(ui: UI, cl: Clickables): string {
   parts.push(`<rect ${wRect} fill="url(#kid-waves)" class="water-decor" aria-hidden="true"/>`);
   if (turn !== 'none') parts.push(turn === 'ccw' ? `<g transform="matrix(0 -1 1 0 ${-vy} ${vx + vw})">` : `<g transform="matrix(0 1 -1 0 ${vy + vh} ${-vx})">`);
   parts.push(renderCoastBathymetry(m));
+  if (m.contextLand?.length) {
+    parts.push(`<g class="context-land-g" aria-hidden="true">${m.contextLand.map((p) => `<polygon points="${p}" class="context-land"/>`).join('')}</g>`);
+  }
   parts.push(
     `<g class="offshore-g">${m.offshore.shape.map((p) => `<polygon points="${p}" class="offshore"/>`).join('')}${m.offshore.shape
       .map((p) => `<polygon points="${p}" fill="url(#kid-hatch)" class="offshore-hatch" aria-hidden="true"/>`)

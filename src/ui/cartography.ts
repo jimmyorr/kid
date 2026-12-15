@@ -210,10 +210,11 @@ export function mapDefs(idPrefix: string): string {
 export function renderCoastBathymetry(m: MapDef): string {
   const landPolys = m.regions.flatMap((r) => r.shape).map((p) => `<polygon points="${p}"/>`).join('');
   const offPolys = m.offshore.shape.map((p) => `<polygon points="${p}"/>`).join('');
+  const ctxPolys = (m.contextLand ?? []).map((p) => `<polygon points="${p}"/>`).join('');
   return (
     `<g class="bathymetry" aria-hidden="true">` +
-    `<g class="bathy-outer">${landPolys}${offPolys}</g>` +
-    `<g class="bathy-inner">${landPolys}${offPolys}</g>` +
+    `<g class="bathy-outer">${landPolys}${offPolys}${ctxPolys}</g>` +
+    `<g class="bathy-inner">${landPolys}${offPolys}${ctxPolys}</g>` +
     `<g class="coast-shadow">${landPolys}</g>` +
     `<g class="coast-ink">${landPolys}</g>` +
     `</g>`

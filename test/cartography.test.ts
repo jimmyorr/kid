@@ -40,13 +40,46 @@ describe('cartography', () => {
       }
 
       // Every cartographic water label must sit inside the viewBox and in open water.
-      const landPolys = [...map.regions.flatMap((r) => r.shape), ...map.offshore.shape].map(parsePoints);
+      const landPolys = [...map.regions.flatMap((r) => r.shape), ...map.offshore.shape, ...(map.contextLand ?? [])].map(parsePoints);
       for (const wl of map.waterLabels ?? []) {
         expect(wl.x).toBeGreaterThan(box[0]);
         expect(wl.x).toBeLessThan(box[0] + box[2]);
         expect(wl.y).toBeGreaterThan(box[1]);
         expect(wl.y).toBeLessThan(box[1] + box[3]);
         expect(landPolys.some((pts) => ptInPoly(wl.x, wl.y, pts)), `${map.name} waterLabel "${wl.name}"`).toBe(false);
+      }
+
+      // Offshore and context landmasses must bleed past letterboxing without exposed straight crop borders into water.
+      const bleed = 350;
+      const inBleed = (x: number, y: number) =>
+        x > box[0] - bleed && x < box[0] + box[2] + bleed && y > box[1] - bleed && y < box[1] + box[3] + bleed;
+      for (const poly of [...map.offshore.shape, ...(map.contextLand ?? [])]) {
+        const pts = parsePoints(poly);
+        const xs = pts.map((p) => p[0]);
+        const ys = pts.map((p) => p[1]);
+        const minX = Math.min(...xs), maxX = Math.max(...xs);
+        const minY = Math.min(...ys), maxY = Math.max(...ys);
+        for (let i = 0; i < pts.length; i++) {
+          const [ax, ay] = pts[i];
+          const [bx, by] = pts[(i + 1) % pts.length];
+          const len = Math.hypot(ax - bx, ay - by);
+          const onBBox =
+            (ax === bx && (ax === minX || ax === maxX)) ||
+            (ay === by && (ay === minY || ay === maxY));
+          if (len > 40 && onBBox && (inBleed(ax, ay) || inBleed(bx, by))) {
+            // Check both sides of the midpoint: a land-to-land border (e.g. NY-PA at 42°N) has land on both sides.
+            const mx = (ax + bx) / 2;
+            const my = (ay + by) / 2;
+            const nx = ax === bx ? 4 : 0;
+            const ny = ay === by ? 4 : 0;
+            const sideA = landPolys.some((lp) => ptInPoly(mx + nx, my + ny, lp));
+            const sideB = landPolys.some((lp) => ptInPoly(mx - nx, my - ny, lp));
+            expect(
+              sideA && sideB,
+              `${map.name} background land has straight crop edge into water: ${ax},${ay}->${bx},${by}`,
+            ).toBe(true);
+          }
+        }
       }
     });
   }

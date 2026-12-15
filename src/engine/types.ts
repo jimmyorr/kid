@@ -46,6 +46,8 @@ export interface MapDef {
   otherRegions: RegionId[];
   /** The off-board place where unrest gathers (name only). */
   offshore: { name: string; shape: string[]; label: { x: number; y: number } };
+  /** Non-playable, non-invader neighboring land drawn subtly so peninsulas and river-bordered maps sit in real geography. */
+  contextLand?: string[];
   /** Borders that cross water, drawn as dashed lines (an SVG path each). */
   seaLanes?: { between: [RegionId, RegionId]; path: string }[];
   /** Subtle italic cartographic water names drawn in open water. */
