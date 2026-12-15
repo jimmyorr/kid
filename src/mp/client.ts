@@ -1,10 +1,14 @@
 import { normalizeRoomCode, type ClientMsg, type RoomView, type SeatConfig, type ServerMsg } from './protocol';
 
-export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'closed';
+export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'closed';
 
 const TOKEN_PREFIX = 'kid.mp.token.v1.';
 
 const DEFAULT_MP_URL = 'https://kid-mp.jimmyorr.workers.dev';
+
+export function isBrowserOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
 
 export function defaultServerUrl(): string {
   const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
@@ -45,17 +49,38 @@ export function saveRoomToken(code: string, token: string | null) {
 export async function createOnlineRoom(
   serverUrl: string,
   opts: { mapId: string; seats?: SeatConfig[] },
+  timeoutMs = 10_000,
 ): Promise<string> {
   const base = normalizeServerUrl(serverUrl);
   if (!base) throw new Error('No multiplayer server URL configured.');
-  const res = await fetch(`${base}/api/rooms`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(opts),
-  });
-  const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
-  if (!res.ok || !data.code) throw new Error(data.error ?? `Server returned ${res.status}`);
-  return data.code;
+  if (!isBrowserOnline()) throw new Error('Offline — local and bot games still work.');
+
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ac ? globalThis.setTimeout(() => ac.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(`${base}/api/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(opts),
+      ...(ac ? { signal: ac.signal } : {}),
+    });
+    const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+    if (!res.ok || !data.code) throw new Error(data.error ?? `Server returned ${res.status}`);
+    return data.code;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Connection timed out.');
+    }
+    if (!isBrowserOnline()) {
+      throw new Error('Offline — local and bot games still work.');
+    }
+    if (err instanceof TypeError) {
+      throw new Error('Could not reach multiplayer server.');
+    }
+    throw err;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
 }
 
 export interface RoomConnectionHandlers {
@@ -64,20 +89,79 @@ export interface RoomConnectionHandlers {
   onError: (message: string) => void;
 }
 
-/** Auto-reconnecting WebSocket connection to a Cloudflare Durable Object GameRoom. */
+export interface RoomConnectionOptions {
+  connectTimeoutMs?: number;
+  pingIntervalMs?: number;
+  pongTimeoutMs?: number;
+  initialRetryMs?: number;
+  maxRetryMs?: number;
+}
+
+/** Auto-reconnecting WebSocket connection to a Cloudflare Durable Object GameRoom with flaky-network resilience. */
 export class RoomConnection {
   readonly code: string;
   private readonly serverUrl: string;
   private readonly handlers: RoomConnectionHandlers;
+  private readonly connectTimeoutMs: number;
+  private readonly pingIntervalMs: number;
+  private readonly pongTimeoutMs: number;
+  private readonly initialRetryMs: number;
+  private readonly maxRetryMs: number;
   private name: string;
   private token: string | undefined;
   private ws: WebSocket | null = null;
   private closed = false;
-  private retryMs = 1000;
+  private hasOpenedOnce = false;
+  private retryMs: number;
   private retryTimer = 0;
+  private connectTimer = 0;
   private pingTimer = 0;
+  private pongTimer = 0;
 
-  constructor(serverUrl: string, rawCode: string, name: string, handlers: RoomConnectionHandlers) {
+  private readonly onOnline = () => {
+    if (this.closed) return;
+    this.retryMs = this.initialRetryMs;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = 0;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      this.dropSocket();
+      this.connect(this.hasOpenedOnce);
+    } else {
+      this.checkAlive(4000);
+    }
+  };
+
+  private readonly onOffline = () => {
+    if (this.closed) return;
+    this.clearTimers();
+    this.dropSocket();
+    this.handlers.onStatus('offline');
+  };
+
+  private readonly onVisibility = () => {
+    if (this.closed || typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (!isBrowserOnline()) {
+      this.onOffline();
+      return;
+    }
+    if (!this.ws || this.ws.readyState === WebSocket.CLOSING || this.ws.readyState === WebSocket.CLOSED) {
+      this.retryMs = this.initialRetryMs;
+      clearTimeout(this.retryTimer);
+      this.retryTimer = 0;
+      this.connect(this.hasOpenedOnce);
+    } else if (this.ws.readyState === WebSocket.OPEN) {
+      // Immediately probe liveness after iOS/Android background suspension to catch silent zombie sockets.
+      this.checkAlive(4000);
+    }
+  };
+
+  constructor(
+    serverUrl: string,
+    rawCode: string,
+    name: string,
+    handlers: RoomConnectionHandlers,
+    opts: RoomConnectionOptions = {},
+  ) {
     const code = normalizeRoomCode(rawCode);
     if (!code) throw new Error('Invalid room code.');
     this.code = code;
@@ -85,23 +169,128 @@ export class RoomConnection {
     this.name = name;
     this.token = loadRoomToken(code);
     this.handlers = handlers;
+    this.connectTimeoutMs = opts.connectTimeoutMs ?? 8000;
+    this.pingIntervalMs = opts.pingIntervalMs ?? 20_000;
+    this.pongTimeoutMs = opts.pongTimeoutMs ?? 7000;
+    this.initialRetryMs = opts.initialRetryMs ?? 1000;
+    this.maxRetryMs = opts.maxRetryMs ?? 8000;
+    this.retryMs = this.initialRetryMs;
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', this.onOnline);
+      window.addEventListener('offline', this.onOffline);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', this.onVisibility);
+    }
     queueMicrotask(() => this.connect(false));
+  }
+
+  private clearTimers() {
+    clearTimeout(this.retryTimer);
+    clearTimeout(this.connectTimer);
+    clearInterval(this.pingTimer);
+    clearTimeout(this.pongTimer);
+    this.retryTimer = 0;
+    this.connectTimer = 0;
+    this.pingTimer = 0;
+    this.pongTimer = 0;
+  }
+
+  private dropSocket() {
+    const ws = this.ws;
+    this.ws = null;
+    if (!ws) return;
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onclose = null;
+    ws.onerror = null;
+    try {
+      ws.close();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private scheduleReconnect() {
+    if (this.closed) return;
+    if (!isBrowserOnline()) {
+      this.handlers.onStatus('offline');
+      return;
+    }
+    this.handlers.onStatus('reconnecting');
+    // Jittered exponential backoff (±20%) prevents synchronized reconnect bursts.
+    const jitter = 0.8 + Math.random() * 0.4;
+    const delay = Math.round(this.retryMs * jitter);
+    this.retryMs = Math.min(this.maxRetryMs, this.retryMs * 2);
+    clearTimeout(this.retryTimer);
+    this.retryTimer = globalThis.setTimeout(() => {
+      this.retryTimer = 0;
+      this.connect(true);
+    }, delay) as unknown as number;
+  }
+
+  private armPongWatchdog(timeoutMs = this.pongTimeoutMs) {
+    if (this.pongTimer) return;
+    this.pongTimer = globalThis.setTimeout(() => {
+      this.pongTimer = 0;
+      if (this.closed) return;
+      // Half-open zombie socket: no server response within watchdog window. Force reconnect.
+      this.clearTimers();
+      this.dropSocket();
+      this.scheduleReconnect();
+    }, timeoutMs) as unknown as number;
   }
 
   private connect(isRetry: boolean) {
     if (this.closed) return;
+    if (!isBrowserOnline()) {
+      this.handlers.onStatus('offline');
+      return;
+    }
+    this.clearTimers();
+    this.dropSocket();
     this.handlers.onStatus(isRetry ? 'reconnecting' : 'connecting');
-    const ws = new WebSocket(wsUrlForRoom(this.serverUrl, this.code));
+
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrlForRoom(this.serverUrl, this.code));
+    } catch {
+      this.scheduleReconnect();
+      return;
+    }
     this.ws = ws;
+
+    this.connectTimer = globalThis.setTimeout(() => {
+      this.connectTimer = 0;
+      if (this.closed || ws !== this.ws || ws.readyState === WebSocket.OPEN) return;
+      this.dropSocket();
+      this.scheduleReconnect();
+    }, this.connectTimeoutMs) as unknown as number;
+
     ws.onopen = () => {
       if (this.closed || ws !== this.ws) return;
-      this.retryMs = 1000;
+      clearTimeout(this.connectTimer);
+      this.connectTimer = 0;
+      this.hasOpenedOnce = true;
+      this.retryMs = this.initialRetryMs;
       this.handlers.onStatus('connected');
       this.send({ type: 'join', name: this.name, token: this.token });
-      this.pingTimer = globalThis.setInterval(() => this.send({ type: 'ping' }), 25000) as unknown as number;
+      this.armPongWatchdog(this.pongTimeoutMs);
+      this.pingTimer = globalThis.setInterval(() => {
+        if (this.send({ type: 'ping' })) {
+          this.armPongWatchdog(this.pongTimeoutMs);
+        }
+      }, this.pingIntervalMs) as unknown as number;
     };
+
     ws.onmessage = (ev) => {
       if (this.closed || ws !== this.ws) return;
+      // Any message from the server proves the socket is alive.
+      if (this.pongTimer) {
+        clearTimeout(this.pongTimer);
+        this.pongTimer = 0;
+      }
       let msg: ServerMsg;
       try {
         msg = JSON.parse(String(ev.data)) as ServerMsg;
@@ -120,22 +309,50 @@ export class RoomConnection {
         this.handlers.onError(msg.message);
       }
     };
+
     ws.onclose = () => {
-      clearInterval(this.pingTimer);
       if (this.closed || ws !== this.ws) return;
-      this.handlers.onStatus('reconnecting');
-      const delay = this.retryMs;
-      this.retryMs = Math.min(8000, this.retryMs * 2);
-      this.retryTimer = globalThis.setTimeout(() => this.connect(true), delay) as unknown as number;
+      this.ws = null;
+      this.clearTimers();
+      this.scheduleReconnect();
     };
+
     ws.onerror = () => {
       /* close event triggers reconnect */
     };
   }
 
-  send(msg: ClientMsg) {
+  /** Probes an open socket for liveness or kicks off an immediate reconnect if disconnected. */
+  checkAlive(timeoutMs = 4000) {
+    if (this.closed) return;
+    if (!isBrowserOnline()) {
+      this.onOffline();
+      return;
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      if (this.send({ type: 'ping' })) {
+        clearTimeout(this.pongTimer);
+        this.pongTimer = 0;
+        this.armPongWatchdog(timeoutMs);
+      }
+      return;
+    }
+    if (!this.ws || this.ws.readyState !== WebSocket.CONNECTING) {
+      this.retryMs = this.initialRetryMs;
+      this.connect(true);
+    }
+  }
+
+  send(msg: ClientMsg): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    try {
       this.ws.send(JSON.stringify(msg));
+      return true;
+    } catch {
+      this.clearTimers();
+      this.dropSocket();
+      this.scheduleReconnect();
+      return false;
     }
   }
 
@@ -146,16 +363,14 @@ export class RoomConnection {
 
   close() {
     this.closed = true;
-    clearTimeout(this.retryTimer);
-    clearInterval(this.pingTimer);
-    if (this.ws) {
-      const ws = this.ws;
-      this.ws = null;
-      try {
-        ws.close();
-      } catch {
-        /* ignore */
-      }
+    this.clearTimers();
+    this.dropSocket();
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('online', this.onOnline);
+      window.removeEventListener('offline', this.onOffline);
+    }
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this.onVisibility);
     }
     this.handlers.onStatus('closed');
   }

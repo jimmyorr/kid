@@ -5,15 +5,47 @@ export const GA_MEASUREMENT_ID = 'G-6RNVL7JZVJ';
 
 declare global {
   interface Window {
+    dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
   }
 }
 
 let gameStartedAt: number | null = null;
+let analyticsInitialized = false;
 
 function isLiveHost(): boolean {
   if (typeof location === 'undefined') return false;
   return !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|)$/.test(location.hostname);
+}
+
+/** Lazily loads GA4 on live hosts once online so flaky/offline PWA startup is never delayed. */
+export function initAnalytics(): void {
+  if (analyticsInitialized || typeof window === 'undefined' || typeof document === 'undefined' || !isLiveHost()) return;
+  analyticsInitialized = true;
+  window.dataLayer = window.dataLayer || [];
+  if (typeof window.gtag !== 'function') {
+    window.gtag = function gtag(...args: unknown[]) {
+      window.dataLayer!.push(args);
+    };
+  }
+  window.gtag('js', new Date());
+  window.gtag('config', GA_MEASUREMENT_ID);
+
+  const loadScript = () => {
+    if (document.querySelector('script[data-kid-ga]')) return;
+    const s = document.createElement('script');
+    s.async = true;
+    s.dataset.kidGa = '1';
+    s.src = `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`;
+    s.onerror = () => s.remove();
+    document.head.appendChild(s);
+  };
+
+  if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+    loadScript();
+  } else {
+    window.addEventListener('online', loadScript, { once: true });
+  }
 }
 
 /** Sends a GA4 custom event on live hosts; silently no-ops locally, in tests, or when blocked. */

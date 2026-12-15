@@ -12,8 +12,8 @@ import {
   total,
   UNREST_LIMIT,
 } from '../engine/game';
-import type { Card, GameState, MapDef, Move, Pick } from '../engine/types';
-import { BOT_LEVELS } from '../bots/bots';
+import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
+import { BOT_LEVELS, chooseMove } from '../bots/bots';
 import { MAPS } from '../maps';
 import { applyZoom, initZoom, resetZoom } from './zoom';
 import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schematic';
@@ -22,7 +22,7 @@ import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palet
 import { mapDefs, pickBoardExtras, renderCoastBathymetry, renderCompassRose } from './cartography';
 import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, stripSetupUrl, THEMES, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { cueForTransition, playCue } from './sound';
-import { createOnlineRoom, defaultServerUrl, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
+import { createOnlineRoom, defaultServerUrl, isBrowserOnline, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
 import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
 import { renderWinGraph } from './replay';
@@ -71,6 +71,7 @@ interface OnlineState {
   status: ConnectionStatus;
   error: string | null;
   pendingSeq: number | null;
+  pendingTimer?: number;
   copied?: boolean;
 }
 
@@ -81,7 +82,8 @@ interface UI {
   setup: Setup;
   thinking: boolean;
   requestId: number;
-  worker: Worker;
+  worker: Worker | null;
+  pendingBot?: { id: number; state: GameState; level: BotLevel } | null;
   history: GameState[];
   /** Every GameState snapshot recorded in the current game, for post-game replay & win graph. */
   timeline: GameState[];
@@ -230,11 +232,18 @@ function setRoomQueryUrl(ui: UI, code: string | null) {
   }
 }
 
-function leaveOnlineRoom(ui: UI) {
-  if (ui.mp) {
-    ui.mp.conn.close();
-    ui.mp = null;
+function closeOnline(ui: UI) {
+  if (!ui.mp) return;
+  if (ui.mp.pendingTimer !== undefined) {
+    clearTimeout(ui.mp.pendingTimer);
+    ui.mp.pendingTimer = undefined;
   }
+  ui.mp.conn.close();
+  ui.mp = null;
+}
+
+function leaveOnlineRoom(ui: UI) {
+  closeOnline(ui);
   ui.state = null;
   ui.timeline = [];
   ui.replayAt = null;
@@ -244,6 +253,7 @@ function leaveOnlineRoom(ui: UI) {
   ui.logOpen = false;
   ui.requestId++;
   ui.thinking = false;
+  ui.pendingBot = null;
   setRoomQueryUrl(ui, null);
   render(ui);
 }
@@ -267,7 +277,7 @@ function connectOnlineRoom(ui: UI, code: string) {
     render(ui);
     return;
   }
-  if (ui.mp) ui.mp.conn.close();
+  closeOnline(ui);
   ui.mpError = null;
   ui.state = null;
   ui.timeline = [];
@@ -279,25 +289,34 @@ function connectOnlineRoom(ui: UI, code: string) {
   ui.logSeen = 0;
   ui.requestId++;
   ui.thinking = false;
+  ui.pendingBot = null;
   const playerName = customPlayerName(ui.setup.name);
   const online: OnlineState = {
     conn: null!,
     room: null,
-    status: 'connecting',
+    status: isBrowserOnline() ? 'connecting' : 'offline',
     error: null,
     pendingSeq: null,
+  };
+  const clearPendingMove = () => {
+    online.pendingSeq = null;
+    if (online.pendingTimer !== undefined) {
+      clearTimeout(online.pendingTimer);
+      online.pendingTimer = undefined;
+    }
   };
   ui.mp = online;
   online.conn = new RoomConnection(server, normalized, playerName, {
     onStatus: (status) => {
       if (ui.mp !== online) return;
       online.status = status;
+      if (status !== 'connected') clearPendingMove();
       render(ui);
     },
     onError: (message) => {
       if (ui.mp !== online) return;
       online.error = message;
-      online.pendingSeq = null;
+      clearPendingMove();
       render(ui);
     },
     onRoom: (room) => {
@@ -306,7 +325,7 @@ function connectOnlineRoom(ui: UI, code: string) {
       const before = ui.state;
       online.room = room;
       online.error = null;
-      if (online.pendingSeq !== null && room.seq !== online.pendingSeq) online.pendingSeq = null;
+      clearPendingMove();
       if (room.state) {
         const nextState = deserializeState(room.state);
         if (nextState) {
@@ -382,6 +401,26 @@ async function createAndJoinOnlineRoom(ui: UI) {
 
 // ---------------------------------------------------------------- app
 
+function createBotWorker(): Worker | null {
+  if (typeof Worker === 'undefined') return null;
+  try {
+    return new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' });
+  } catch {
+    return null;
+  }
+}
+
+function runBotOnMainThread(ui: UI, id: number, state: GameState, level: BotLevel) {
+  setTimeout(() => {
+    if (id !== ui.requestId || !ui.state || ui.mp) return;
+    const move = chooseMove(state, level);
+    if (id !== ui.requestId || !ui.state || ui.mp) return;
+    ui.thinking = false;
+    ui.pendingBot = null;
+    commit(ui, move);
+  }, 0);
+}
+
 export function startApp(root: HTMLElement) {
   const saved = load();
   const roomLink = parseRoomLink(location.hash, location.search);
@@ -400,7 +439,8 @@ export function startApp(root: HTMLElement) {
     setup: mergedSetup,
     thinking: false,
     requestId: 0,
-    worker: new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' }),
+    worker: createBotWorker(),
+    pendingBot: null,
     history: [],
     timeline: !fromUrl && !roomLink && saved.state ? [saved.state] : [],
     replayAt: null,
@@ -414,13 +454,42 @@ export function startApp(root: HTMLElement) {
     catchupAt: null,
     logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
   };
-  ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
-    if (e.data.id !== ui.requestId || !ui.state || ui.mp) return;
-    ui.thinking = false;
-    commit(ui, e.data.move);
+  const handleWorkerFailure = () => {
+    if (ui.worker) {
+      try {
+        ui.worker.terminate();
+      } catch {
+        /* ignore */
+      }
+      ui.worker = null;
+    }
+    const pending = ui.pendingBot;
+    if (pending && pending.id === ui.requestId && ui.state && !ui.mp) {
+      runBotOnMainThread(ui, pending.id, pending.state, pending.level);
+    }
   };
+  if (ui.worker) {
+    ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
+      if (e.data.id !== ui.requestId || !ui.state || ui.mp) return;
+      ui.thinking = false;
+      ui.pendingBot = null;
+      commit(ui, e.data.move);
+    };
+    ui.worker.onerror = (ev) => {
+      ev.preventDefault();
+      handleWorkerFailure();
+    };
+    ui.worker.onmessageerror = handleWorkerFailure;
+  }
   applyTheme(ui.setup.theme);
   darkQuery.addEventListener('change', () => applyTheme(ui.setup.theme));
+  window.addEventListener('online', () => {
+    if (ui.mpError) ui.mpError = null;
+    render(ui);
+  });
+  window.addEventListener('offline', () => {
+    render(ui);
+  });
   window.addEventListener('hashchange', () => {
     const rl = parseRoomLink(location.hash, location.search);
     if (rl) {
@@ -430,10 +499,7 @@ export function startApp(root: HTMLElement) {
     }
     const next = parseSetupUrl(location.hash);
     if (!next) return;
-    if (ui.mp) {
-      ui.mp.conn.close();
-      ui.mp = null;
-    }
+    closeOnline(ui);
     ui.setup = { ...ui.setup, ...next };
     ui.state = null;
     ui.timeline = [];
@@ -444,6 +510,7 @@ export function startApp(root: HTMLElement) {
     ui.showRules = false;
     ui.requestId++;
     ui.thinking = false;
+    ui.pendingBot = null;
     applyTheme(ui.setup.theme);
     render(ui);
   });
@@ -471,10 +538,7 @@ export function startApp(root: HTMLElement) {
 }
 
 function newGame(ui: UI) {
-  if (ui.mp) {
-    ui.mp.conn.close();
-    ui.mp = null;
-  }
+  closeOnline(ui);
   const map = MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const anyOtherHuman = ui.setup.bots.some((b) => b === 'human');
   const players = [
@@ -499,6 +563,7 @@ function newGame(ui: UI) {
   ui.logOpen = false;
   ui.requestId++;
   ui.thinking = false;
+  ui.pendingBot = null;
   resetZoom(ui.root);
   try {
     const clean = stripSetupUrl(location.pathname, location.search, location.hash);
@@ -513,10 +578,7 @@ function newGame(ui: UI) {
 }
 
 function startDaily(ui: UI) {
-  if (ui.mp) {
-    ui.mp.conn.close();
-    ui.mp = null;
-  }
+  closeOnline(ui);
   const spec = dailySpec(todayKey());
   const players = [
     { name: ui.setup.name.trim() || 'You', bot: null },
@@ -538,6 +600,7 @@ function startDaily(ui: UI) {
   ui.logOpen = false;
   ui.requestId++;
   ui.thinking = false;
+  ui.pendingBot = null;
   resetZoom(ui.root);
   try {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -634,11 +697,38 @@ function stepCatchup(ui: UI, index: number, autoAdvance: boolean) {
 function commit(ui: UI, move: Move) {
   if (!ui.state) return;
   if (ui.mp) {
-    ui.mp.pendingSeq = ui.mp.room?.seq ?? null;
+    const online = ui.mp;
+    if (online.status !== 'connected') {
+      online.error = t('Connection lost — reconnecting…');
+      render(ui);
+      return;
+    }
+    if (online.pendingTimer !== undefined) {
+      clearTimeout(online.pendingTimer);
+      online.pendingTimer = undefined;
+    }
+    const seq = online.room?.seq ?? null;
     ui.sel = null;
     stopCatchup(ui);
     clearActiveFx(ui);
-    ui.mp.conn.send({ type: 'move', move });
+    if (!online.conn.send({ type: 'move', move })) {
+      online.pendingSeq = null;
+      online.error = t('Connection lost — reconnecting…');
+      render(ui);
+      return;
+    }
+    online.pendingSeq = seq;
+    // Probe a half-open socket if the server hasn't acknowledged the move, and never lock the turn forever.
+    online.pendingTimer = window.setTimeout(() => {
+      if (ui.mp !== online || online.pendingSeq !== seq) return;
+      online.conn.checkAlive(3000);
+      online.pendingTimer = window.setTimeout(() => {
+        if (ui.mp !== online || online.pendingSeq !== seq) return;
+        online.pendingTimer = undefined;
+        online.pendingSeq = null;
+        render(ui);
+      }, 4000);
+    }, 6000);
     render(ui);
     return;
   }
@@ -731,14 +821,28 @@ function maybeBot(ui: UI, afterHuman = false) {
   if (!level) return;
   ui.thinking = true;
   const id = ++ui.requestId;
+  ui.pendingBot = { id, state: s, level };
   render(ui);
   // Give the previous move's staggered piece flight a full beat to land before the next bot action fires.
   const base = s.phase === 'summon' ? BOT_SUMMON_DELAY_MS : afterHuman ? BOT_ACT_AFTER_HUMAN_MS : BOT_ACT_AFTER_BOT_MS;
   const seqMs = ui.activeFx ? fxSequenceMs(ui.activeFx) : 0;
   const delay = Math.max(base, seqMs > 0 ? seqMs + 280 : 0);
   setTimeout(() => {
-    if (id !== ui.requestId) return;
-    ui.worker.postMessage({ id, state: s, level });
+    if (id !== ui.requestId || !ui.state || ui.mp) return;
+    if (ui.worker) {
+      try {
+        ui.worker.postMessage({ id, state: s, level });
+        return;
+      } catch {
+        try {
+          ui.worker.terminate();
+        } catch {
+          /* ignore */
+        }
+        ui.worker = null;
+      }
+    }
+    runBotOnMainThread(ui, id, s, level);
   }, delay);
 }
 
@@ -778,7 +882,7 @@ function clickables(ui: UI): Clickables {
     const cur = s.players[s.current];
     const curName = displayName(cur.name);
     if (ui.mp && ui.mp.status !== 'connected') {
-      c.prompt = t('Reconnecting to room…');
+      c.prompt = ui.mp.status === 'offline' ? t('Offline — waiting for connection…') : t('Reconnecting to room…');
     } else if (ui.mp && seat === null) {
       c.prompt = t("Spectating — {player}'s turn.", { player: curName });
     } else if (ui.mp && seat === s.current) {
@@ -998,13 +1102,14 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'mp-create') {
-    if (!ui.mpBusy) {
+    if (!ui.mpBusy && isBrowserOnline()) {
       trackMultiplayer('create', ui.setup.mapId);
       void createAndJoinOnlineRoom(ui);
     }
     return;
   }
   if (act === 'mp-join') {
+    if (!isBrowserOnline()) return;
     const code = normalizeRoomCode(ui.joinCode);
     if (!code) {
       ui.mpError = 'Enter a room code (e.g. ABCD).';
@@ -1029,12 +1134,19 @@ function onClick(ui: UI, e: Event) {
     }, 1500);
     return;
   }
-  if (act === 'mp-start' && ui.mp) return ui.mp.conn.send({ type: 'start' });
+  if (act === 'mp-start' && ui.mp) {
+    ui.mp.conn.send({ type: 'start' });
+    return;
+  }
   if (act === 'mp-rematch' && ui.mp) {
     trackMultiplayer('rematch', ui.mp.room?.mapId);
-    return ui.mp.conn.send({ type: 'rematch' });
+    ui.mp.conn.send({ type: 'rematch' });
+    return;
   }
-  if (act === 'mp-map' && ui.mp) return ui.mp.conn.send({ type: 'config', mapId: t.dataset.v ?? '' });
+  if (act === 'mp-map' && ui.mp) {
+    ui.mp.conn.send({ type: 'config', mapId: t.dataset.v ?? '' });
+    return;
+  }
   if ((act === 'mp-seat' || act === 'mp-add-seat' || act === 'mp-remove-seat') && ui.mp?.room) {
     const seats: SeatConfig[] = ui.mp.room.seats.map((st) =>
       st.kind === 'bot' ? { kind: 'bot', level: st.level ?? 'normal', name: st.name } : { kind: 'human', name: st.name },
@@ -1148,6 +1260,7 @@ function onClick(ui: UI, e: Event) {
     resetCatchup(ui);
     ui.requestId++;
     ui.thinking = false;
+    ui.pendingBot = null;
     save(ui);
     return render(ui);
   }
@@ -1193,6 +1306,7 @@ function onClick(ui: UI, e: Event) {
       ui.logSeen = prev.log.length;
       ui.requestId++;
       ui.thinking = false;
+      ui.pendingBot = null;
       save(ui);
       render(ui);
     }
@@ -1256,6 +1370,7 @@ function onKey(ui: UI, e: KeyboardEvent) {
   if (e.key === 'Enter' && t instanceof HTMLInputElement) {
     if (t.name === 'join-code') {
       e.preventDefault();
+      if (!isBrowserOnline()) return;
       const code = normalizeRoomCode(ui.joinCode);
       if (code) connectOnlineRoom(ui, code);
       return;
@@ -1299,7 +1414,7 @@ function onChange(ui: UI, e: Event) {
     ui.joinCode = el.value.toUpperCase();
     ui.mpError = null;
     const btn = ui.root.querySelector<HTMLButtonElement>('button[data-act="mp-join"]');
-    if (btn) btn.disabled = !normalizeRoomCode(ui.joinCode);
+    if (btn) btn.disabled = !isBrowserOnline() || !normalizeRoomCode(ui.joinCode);
     return;
   }
   if (el.name === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
@@ -1430,6 +1545,7 @@ function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
   const oppOpts = localizedOpponents();
+  const online = isBrowserOnline();
   return `
   <main class="setup">
     ${renderMasthead(map)}
@@ -1453,10 +1569,11 @@ function renderSetup(ui: UI): string {
     <section class="setup-card mp-box">
       <h2 class="section-lbl">${esc(t('Online multiplayer'))}</h2>
       <div class="mp-row">
-        <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
+        <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
         <span class="mp-or">${esc(t('or'))}</span>
-        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}"><button data-act="mp-join" class="ghost" ${normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
+        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
       </div>
+      ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
       ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
     </section>
     <details class="rules"><summary>${esc(t('How to play'))}</summary>${rulesHtml(map)}</details>
@@ -1468,7 +1585,14 @@ function renderLobby(ui: UI): string {
   const room = mp.room;
   const map = MAPS.find((m) => m.id === (room?.mapId ?? ui.setup.mapId)) ?? MAPS[0];
   const isHost = room?.mySeat === 0;
-  const statusLabel = mp.status === 'connected' ? t('Connected') : mp.status === 'reconnecting' ? t('Reconnecting…') : t('Connecting…');
+  const statusLabel =
+    mp.status === 'connected'
+      ? t('Connected')
+      : mp.status === 'offline'
+        ? t('Offline')
+        : mp.status === 'reconnecting'
+          ? t('Reconnecting…')
+          : t('Connecting…');
   const mySeatName =
     room && room.mySeat !== null ? displayName(room.seats[room.mySeat]?.name ?? `Player ${room.mySeat + 1}`) : t('Player');
   const oppOpts = localizedOpponents();
@@ -1483,7 +1607,8 @@ function renderLobby(ui: UI): string {
     ${mp.error ? `<div class="mp-err">${esc(mp.error)}</div>` : ''}
     ${
       !room
-        ? `<p class="muted">${esc(t('Joining room…'))}</p>`
+        ? `<p class="muted">${esc(mp.status === 'offline' ? t('Offline — waiting for connection…') : t('Joining room…'))}</p>
+      <div class="row lobby-actions"><button data-act="mp-leave" class="ghost">${esc(t('Leave room'))}</button></div>`
         : `
       ${
         room.mySeat !== null

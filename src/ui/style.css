@@ -228,6 +228,7 @@ button.ghost { background: transparent; }
 .mp-join { display: flex; gap: 6px; flex: 1 1 180px; }
 .mp-join input { flex: 1; min-width: 110px; text-transform: uppercase; letter-spacing: 0.08em; }
 .mp-err { color: var(--warn); font-size: 13px; }
+.mp-offline { color: var(--muted); font-size: 13px; }
 .mp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mp-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: 0.08em; padding: 4px 9px; border-radius: 6px; background: var(--sel); font-size: 13px; }
 .mp-copy { min-width: 134px; text-align: center; white-space: nowrap; }
@@ -235,6 +236,7 @@ button.ghost { background: transparent; }
 .mp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; margin-right: 4px; vertical-align: middle; }
 .mp-dot.connected { background: #2e9d5b; }
 .mp-dot.connecting, .mp-dot.reconnecting { background: #e0911f; }
+.mp-dot.offline { background: var(--warn); }
 .mp-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 74px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .hdr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .seat-row { display: grid; gap: 6px; }

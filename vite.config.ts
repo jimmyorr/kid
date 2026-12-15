@@ -1,31 +1,102 @@
 import { createHash } from 'node:crypto';
 import { defineConfig, type Plugin } from 'vite';
 
-/** Emits `dist/sw.js` precaching the exact hashed Vite bundle so the PWA works offline. */
+/** Emits `dist/sw.js` precaching the exact hashed Vite bundle so the PWA works offline and on flaky networks. */
 function offlineServiceWorker(): Plugin {
   return {
     name: 'kid-offline-sw',
     apply: 'build',
     generateBundle(_, bundle) {
-      const staticFiles = ['./', './index.html', './manifest.webmanifest', './favicon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+      const entryFiles = ['./', './index.html', './manifest.webmanifest'];
+      const staticFiles = [...entryFiles, './favicon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
       const builtFiles = Object.keys(bundle)
         .filter((f) => f !== 'sw.js')
         .sort()
         .map((f) => `./${f}`);
       const assets = [...new Set([...staticFiles, ...builtFiles])];
-      const version = createHash('sha256').update(assets.join('\n')).digest('hex').slice(0, 10);
+      // Hash both asset list and actual emitted contents so unhashed file edits also rotate the cache.
+      const hash = createHash('sha256');
+      hash.update(assets.join('\n'));
+      for (const fileName of Object.keys(bundle).sort()) {
+        if (fileName === 'sw.js') continue;
+        const item = bundle[fileName];
+        hash.update(fileName);
+        hash.update(item.type === 'chunk' ? item.code : item.source);
+      }
+      const version = hash.digest('hex').slice(0, 10);
       const cacheName = `kid-${version}`;
       const source = `// Auto-generated offline service worker (${cacheName})
 const CACHE = ${JSON.stringify(cacheName)};
+const ENTRY_ASSETS = ${JSON.stringify(entryFiles)};
 const ASSETS = ${JSON.stringify(assets)};
 
+const isHtmlAsset = (asset) => asset === './' || asset === './index.html';
+
+const isValidAppHtml = async (res) => {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (!res.ok || res.type !== 'basic' || !ct.includes('text/html')) return false;
+  try {
+    const html = await res.clone().text();
+    return html.includes('id="app"');
+  } catch {
+    return false;
+  }
+};
+
+const isValidNonHtmlAsset = (res) => {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  return res.ok && res.type === 'basic' && !ct.includes('text/html');
+};
+
+// Safari/iOS rejects navigate responses that carry the redirected flag; unwrap if needed.
+const unwrapRedirect = async (res) =>
+  res.redirected
+    ? new Response(await res.arrayBuffer(), { status: res.status, statusText: res.statusText, headers: res.headers })
+    : res;
+
+async function precacheAll() {
+  const cache = await caches.open(CACHE);
+  const entrySet = new Set(ENTRY_ASSETS);
+  await Promise.all(
+    ASSETS.map(async (asset) => {
+      const url = new URL(asset, self.registration.scope);
+      // Bypass browser HTTP cache for unhashed entry points so index.html always matches new hashed chunks.
+      const req = new Request(url, { cache: entrySet.has(asset) ? 'reload' : 'default' });
+      const res = await fetch(req);
+      if (isHtmlAsset(asset)) {
+        if (!(await isValidAppHtml(res))) {
+          throw new Error('Invalid app shell HTML for ' + asset);
+        }
+      } else if (!isValidNonHtmlAsset(res)) {
+        throw new Error('Invalid asset response for ' + asset + ' (' + res.status + ')');
+      }
+      await cache.put(url, await unwrapRedirect(res));
+    }),
+  );
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    precacheAll().then(async () => {
+      // On first install (no active SW yet), activate immediately so offline works on the very first visit.
+      // When updating an active SW, stay waiting until the user clicks Reload so the active cache stays intact.
+      if (!self.registration.active) await self.skipWaiting();
+    }),
+  );
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') {
+    void self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('kid-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('kid-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -34,34 +105,54 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  // Never intercept API or WebSocket upgrade endpoints.
-  if (url.pathname.includes('/api/') || url.pathname.includes('/rooms/')) return;
+  // Never intercept API, WebSocket upgrade, or the service worker script itself.
+  if (url.pathname.includes('/api/') || url.pathname.includes('/rooms/') || url.pathname.endsWith('/sw.js')) return;
+
   if (req.mode === 'navigate') {
+    const appShell = new URL('./index.html', self.registration.scope);
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put('./index.html', copy));
+      caches.open(CACHE).then(async (cache) => {
+        // Cache-first navigation: instant 0ms launch offline, on lie-fi, and behind captive portals.
+        // Updates arrive atomically when a new sw.js precaches the matching index.html + hashed assets.
+        const cached = await cache.match(appShell, { ignoreVary: true });
+        if (cached) return cached;
+        try {
+          const res = await fetch(req);
+          if (await isValidAppHtml(res)) {
+            const clean = await unwrapRedirect(res);
+            void cache.put(appShell, clean.clone());
+            return clean;
           }
-          return res;
-        })
-        .catch(() => caches.match('./index.html')),
+          return (await caches.match(appShell, { ignoreVary: true })) || res;
+        } catch {
+          return (
+            (await caches.match(appShell, { ignoreVary: true })) ||
+            new Response('Offline', { status: 503, statusText: 'Offline' })
+          );
+        }
+      }),
     );
     return;
   }
+
   e.respondWith(
-    caches.match(req).then(
-      (hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        }),
-    ),
+    caches.open(CACHE).then(async (cache) => {
+      // ignoreVary prevents false cache misses when hosts send Vary: Origin on ES module/worker chunks.
+      const hit =
+        (await cache.match(req, { ignoreVary: true })) ||
+        (await caches.match(req, { ignoreVary: true })) ||
+        (await cache.match(req, { ignoreSearch: true, ignoreVary: true }));
+      if (hit) return hit;
+      try {
+        const res = await fetch(req);
+        if (isValidNonHtmlAsset(res)) {
+          void cache.put(req, res.clone());
+        }
+        return res;
+      } catch {
+        return new Response('Offline', { status: 503, statusText: 'Offline' });
+      }
+    }),
   );
 });
 `;
