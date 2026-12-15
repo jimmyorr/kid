@@ -1465,8 +1465,20 @@ function render(ui: UI, refit = true) {
   decorateLabels(ui.root);
   const settingsBody = ui.root.querySelector<HTMLElement>('.settings-body');
   if (settingsBody && prevSettingsScroll) settingsBody.scrollTop = prevSettingsScroll;
-  const log = ui.root.querySelector('.log');
-  if (log) log.scrollTop = log.scrollHeight;
+  const log = ui.root.querySelector<HTMLElement>('.log');
+  if (log) {
+    if (log.classList.contains('open')) {
+      const wrap = log.parentElement;
+      const hdr = ui.root.querySelector<HTMLElement>('.game header');
+      if (wrap && hdr) {
+        const avail = Math.floor(wrap.getBoundingClientRect().bottom - hdr.getBoundingClientRect().bottom - 6);
+        if (avail > 80) log.style.maxHeight = `${avail}px`;
+      }
+      log.scrollTop = log.scrollHeight;
+    } else if (!PORTRAIT.matches) {
+      log.scrollTop = log.scrollHeight;
+    }
+  }
   if (hadFocus && !ui.confirmLeave && !ui.showRules) {
     let q = `[data-act="${hadFocus.act}"]`;
     if (hadFocus.n !== undefined) q += `[data-n="${hadFocus.n}"]`;

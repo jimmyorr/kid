@@ -29,7 +29,7 @@ export function renderWinGraph(timeline: GameState[], cursor: number, esc: (s: s
   const n = timeline.length;
   const players = timeline[0].players;
   const W = 280;
-  const H = 74;
+  const H = 64;
   const padX = 6;
   const padY = 6;
   const xOf = (i: number) => padX + (i / (n - 1)) * (W - 2 * padX);
