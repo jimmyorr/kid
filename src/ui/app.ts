@@ -1940,8 +1940,7 @@ function cardIcon(s: GameState, c: Card, liveSupply = false): string {
   const dot = (cx: number, r: number, col: string, available: boolean) =>
     available
       ? `<circle cx="${cx}" cy="9" r="${r}" fill="${col}" stroke="#1d1d1d" stroke-width="1"/>`
-      : `<circle cx="${cx}" cy="9" r="${r}" fill="none" stroke="${col}" stroke-width="1.3" stroke-dasharray="2.1 1.4" opacity="0.8"/>` +
-        `<path d="M${(cx - 2.3).toFixed(1)} 11.3L${(cx + 2.3).toFixed(1)} 6.7" stroke="${col}" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>`;
+      : `<circle cx="${cx}" cy="9" r="${(r - 0.3).toFixed(1)}" fill="none" stroke="color-mix(in srgb, ${col} 78%, var(--ink))" stroke-width="1.5" opacity="0.82"/>`;
   switch (c.kind) {
     case 'rally': {
       const f = c.faction!;
@@ -2795,21 +2794,16 @@ function renderSupplyTraySvg(
       const fa = flashAttrs(ui, `sup:${f}`);
       const fxArc = ui.activeFx?.arcs.find((a) => a.fromSupply && a.faction === f);
       const cls = ['chip', 'supply-chip', n === 0 ? 'empty' : '', fxArc ? 'flash' : fa.cls].filter(Boolean).join(' ');
-      const styleVal = fxArc ? `--fd:${Math.round(fxArc.delayMs - fxAge)}ms;` : fa.style;
-      const style = styleVal ? ` style="${styleVal}"` : '';
+      const styleVal = `--fc:${fd.color};${fxArc ? `--fd:${Math.round(fxArc.delayMs - fxAge)}ms;` : fa.style}`;
+      const style = ` style="${styleVal}"`;
       const ping = fxArc || fa.cls ? `<circle class="ping" cx="${px}" cy="${py}" r="${r}"/>` : '';
       const desc = t('{n} {faction} in supply', { n, faction: localizeFaction(s, f) });
-      const slash =
-        n === 0
-          ? `<path class="supply-slash" d="M${(px - r * 0.68).toFixed(1)} ${(py + r * 0.68).toFixed(1)}L${(px + r * 0.68).toFixed(1)} ${(py - r * 0.68).toFixed(1)}" stroke="${fd.color}"/>`
-          : '';
       return (
         `<g class="${cls}"${style}>${ping}` +
         (n > 0 ? `<circle class="chip-drop" cx="${px}" cy="${py + 1.4}" r="${r}"/>` : '') +
-        `<circle class="chip-base" cx="${px}" cy="${py}" r="${r}" fill="${n > 0 ? fd.color : 'none'}"${n === 0 ? ` stroke="${fd.color}"` : ''}/>` +
-        slash +
+        `<circle class="chip-base" cx="${px}" cy="${py}" r="${r}" fill="${n > 0 ? fd.color : 'none'}"/>` +
         (n > 0 ? `<circle class="chip-sheen" cx="${px}" cy="${py}" r="${(r - 0.6).toFixed(2)}" fill="url(#kid-chip-sheen)"/>` : '') +
-        `<text x="${px}" y="${py + 4.5}" fill="${n > 0 ? fd.ink : 'var(--ink)'}">${n}</text><title>${esc(desc)}</title></g>`
+        `<text x="${px}" y="${py + 4.5}" fill="${n > 0 ? fd.ink : 'var(--muted)'}">${n}</text><title>${esc(desc)}</title></g>`
       );
     })
     .join('');
