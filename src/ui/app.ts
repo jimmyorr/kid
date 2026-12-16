@@ -1019,8 +1019,18 @@ function cardStart(ui: UI, card: number) {
   render(ui);
 }
 
+/** Pending +1 placement on (region, faction) during a multi-step Place 3 selection. */
+function stagedGatherDelta(ui: UI, region: number, faction: number): number {
+  return ui.sel?.kind === 'gather' && ui.sel.regions[faction] === region ? 1 : 0;
+}
+
+/** Pending -1 supply debit for `faction` during a multi-step Place 3 selection. */
+function stagedSupplyUsed(ui: UI, faction: number): number {
+  return ui.sel?.kind === 'gather' && ui.sel.regions[faction] !== undefined && ui.sel.regions[faction] !== null ? 1 : 0;
+}
+
 /** Skips factions that can't be placed, and commits once all three are decided. */
-function advanceGather(ui: UI) {
+function advanceGather(ui: UI, tapped = false) {
   const s = ui.state!;
   const sel = ui.sel as Extract<Sel, { kind: 'gather' }>;
   const cand = movesForCard(s, sel.card);
@@ -1033,16 +1043,24 @@ function advanceGather(ui: UI) {
     commit(ui, { kind: 'gather', card: sel.card, regions: sel.regions });
     return;
   }
+  if (tapped) playCue('piece', ui.setup.sound !== false);
   render(ui);
 }
 
 function onRegion(ui: UI, r: number) {
   const sel = ui.sel;
   if (!sel) return;
-  if (sel.kind === 'rally') commit(ui, { kind: 'rally', card: sel.card, region: r });
-  else if (sel.kind === 'gather') {
+  if (sel.kind === 'rally') {
+    ui.flash.set(`r:${r}`, performance.now());
+    commit(ui, { kind: 'rally', card: sel.card, region: r });
+  } else if (sel.kind === 'gather') {
+    const f = sel.regions.length;
     sel.regions.push(r);
-    advanceGather(ui);
+    const now = performance.now();
+    ui.flash.set(`r:${r}`, now);
+    ui.flash.set(`c:${r}:${f}`, now);
+    ui.flash.set(`sup:${f}`, now);
+    advanceGather(ui, true);
   }
 }
 
@@ -1054,6 +1072,8 @@ function onChip(ui: UI, pick: Pick) {
   if (sel.kind === 'shift') {
     if (!sel.a) {
       sel.a = pick;
+      ui.flash.set(`c:${pick.region}:${pick.faction}`, performance.now());
+      playCue('piece', ui.setup.sound !== false);
       render(ui);
     } else commit(ui, { kind: 'shift', card: sel.card, a: sel.a, b: pick });
   } else if (sel.kind === 'scheme') {
@@ -1064,6 +1084,8 @@ function onChip(ui: UI, pick: Pick) {
       const need = total(s.regions[pick.region].followers) >= 2 ? 2 : 1;
       if (sel.b.length >= need) return commit(ui, { kind: 'scheme', card: sel.card, a: sel.a, region: sel.region, b: [...sel.b].sort() });
     }
+    ui.flash.set(`c:${pick.region}:${pick.faction}`, performance.now());
+    playCue('piece', ui.setup.sound !== false);
     render(ui);
   }
 }
@@ -1074,6 +1096,7 @@ function onSlot(ui: UI, slot: number) {
   if (sel.slots.length < 2) {
     if (sel.slots.includes(slot)) sel.slots = sel.slots.filter((x) => x !== slot);
     else sel.slots.push(slot);
+    playCue('piece', ui.setup.sound !== false);
     render(ui);
   } else {
     // The order bar shows the swap applied, so the clicked slot is the position to seal.
@@ -1321,6 +1344,7 @@ function onClick(ui: UI, e: Event) {
       break;
     case 'cancel':
       ui.sel = null;
+      ui.flash.clear();
       render(ui);
       break;
     case 'pass':
@@ -1335,6 +1359,7 @@ function onClick(ui: UI, e: Event) {
     case 'chip': {
       const pick = { region: n, faction: Number(t.dataset.f) };
       if (cl.chips.has(chipKey(pick))) onChip(ui, pick);
+      else if (cl.regions.has(n)) onRegion(ui, n);
       break;
     }
     case 'slot':
@@ -1904,17 +1929,48 @@ function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string 
   const fxAge = fx ? Math.max(0, performance.now() - fx.at) : 0;
   const dots = [0, 1, 2]
     .map((f) => {
+      const n = Math.max(0, s.supply[f] - stagedSupplyUsed(ui, f));
       const fa = flashAttrs(ui, `sup:${f}`);
       const fxArc = fx?.arcs.find((a) => a.fromSupply && a.faction === f);
-      const empty = s.supply[f] === 0 ? ' empty' : '';
+      const empty = n === 0 ? ' empty' : '';
       const delayStyle = fxArc ? `--fd:${Math.round(fxArc.delayMs - fxAge)}ms;` : fa.style;
-      return factionDot(s, f, s.supply[f], `small${empty} ${fxArc ? 'flash' : fa.cls}`, {
+      return factionDot(s, f, n, `small${empty} ${fxArc ? 'flash' : fa.cls}`, {
         style: delayStyle,
-        title: t('{faction} supply: {n}', { faction: localizeFaction(s, f), n: s.supply[f] }),
+        title: t('{faction} supply: {n}', { faction: localizeFaction(s, f), n }),
       });
     })
     .join('');
   return `<div class="board-supply" aria-label="${esc(t('Follower supply'))}"><span class="bs-lbl">${esc(t('Supply'))}</span>${dots}</div>`;
+}
+
+/** Visual placement step indicator in the prompt bar (e.g. ✓ Red → ● Blue → ○ Yellow for Place 3). */
+function renderPromptSteps(ui: UI, s: GameState): string {
+  const sel = ui.sel;
+  if (!sel) return '';
+  if (sel.kind === 'gather') {
+    const active = sel.regions.length;
+    const pips = [0, 1, 2]
+      .map((f) => {
+        const fd = s.map.factions[f];
+        const placed = f < active && sel.regions[f] !== null;
+        const skipped = f < active && sel.regions[f] === null;
+        const cur = f === active;
+        const cls = ['ps-dot', placed ? 'done' : '', skipped ? 'skip' : '', cur ? 'active' : ''].filter(Boolean).join(' ');
+        const glyph = placed ? '✓' : skipped ? '–' : cur ? '+1' : '';
+        return `<span class="${cls}" style="--fc:${fd.color};--fi:${fd.ink}">${glyph}</span>`;
+      })
+      .join('');
+    return `<span class="place-steps" aria-hidden="true">${pips}</span>`;
+  }
+  if (sel.kind === 'rally') {
+    const seat = viewerSeat(ui);
+    const card = seat !== null ? s.players[seat].hand[sel.card] : null;
+    if (card?.kind === 'rally' && card.faction !== undefined) {
+      const fd = s.map.factions[card.faction];
+      return `<span class="place-steps" aria-hidden="true"><span class="ps-dot active" style="--fc:${fd.color};--fi:${fd.ink}">+2</span></span>`;
+    }
+  }
+  return '';
 }
 
 function renderGame(ui: UI): string {
@@ -2009,7 +2065,7 @@ function renderGame(ui: UI): string {
         live.end
           ? renderEnd(ui)
           : `<div class="prompt ${myTurn ? 'mine' : ''}">
-        <div class="prompt-text" aria-live="polite">${esc(promptText)}</div>
+        <div class="prompt-text" aria-live="polite">${playingCatchup || cl.confirm ? '' : renderPromptSteps(ui, s)}<span>${esc(promptText)}</span></div>
         ${ui.mp?.error ? `<div class="mp-err">${esc(ui.mp.error)}</div>` : ''}
         <div class="row">
           ${
@@ -2168,7 +2224,8 @@ const boxesHit = (a: PieceBox, b: PieceBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y
  * that would run into a neighbor's pieces they line up in a column instead, and clusters that still touch are
  * nudged apart a little.
  */
-function layoutPieces(s: GameState, P: (x: number, y: number) => [number, number], R: number) {
+function layoutPieces(ui: UI, P: (x: number, y: number) => [number, number], R: number) {
+  const s = ui.state!;
   const h = 1.05 * R;
   const huddle = (n: number): [number, number][] =>
     n <= 1 ? [[0, 0]] : n === 2 ? [[-h, 0], [h, 0]] : [[-h, -0.9 * R], [h, -0.9 * R], [0, 0.9 * R]];
@@ -2180,7 +2237,7 @@ function layoutPieces(s: GameState, P: (x: number, y: number) => [number, number
     y1: c[1] + Math.max(...offs.map((o) => o[1])) + R,
   });
   const L = s.map.regions.map((r, i) => {
-    const n = s.regions[i].marker === null ? s.regions[i].followers.filter((x) => x > 0).length : 0;
+    const n = s.regions[i].marker === null ? [0, 1, 2].filter((f) => s.regions[i].followers[f] + stagedGatherDelta(ui, i, f) > 0).length : 0;
     const home = P(r.label.x, r.label.y);
     const offs = huddle(n);
     return { n, home, c: [...home] as [number, number], offs, box: boxOf(home, offs) };
@@ -2379,6 +2436,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   const picked = new Set<string>();
   if (sel?.kind === 'shift' && sel.a) picked.add(chipKey(sel.a));
   if (sel?.kind === 'scheme' && sel.a) picked.add(chipKey(sel.a));
+  if (sel?.kind === 'scheme' && sel.region !== null) for (const f of sel.b) picked.add(chipKey({ region: sel.region, faction: f }));
   const next = s.end ? -1 : nextSlot(s);
   const nextRegion = next >= 0 ? s.order[next].region : -1;
   const fills = regionColors(m, paletteById(ui.setup.palette));
@@ -2466,7 +2524,7 @@ function renderMap(ui: UI, cl: Clickables): string {
     const sy = box[1] + box[3] - 10;
     supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
   }
-  const pieces = rot ? layoutPieces(s, P, R) : null;
+  const pieces = rot ? layoutPieces(ui, P, R) : null;
   const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
   m.regions.forEach((r, i) => {
     const [x, y] = P(r.label.x, r.label.y);
@@ -2513,7 +2571,7 @@ function renderSupplyTraySvg(
   const chips = [0, 1, 2]
     .map((f) => {
       const [px, py] = chipPts[f];
-      const n = s.supply[f];
+      const n = Math.max(0, s.supply[f] - stagedSupplyUsed(ui, f));
       const fd = m.factions[f];
       const fa = flashAttrs(ui, `sup:${f}`);
       const fxArc = ui.activeFx?.arcs.find((a) => a.fromSupply && a.faction === f);
@@ -2673,26 +2731,30 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
         `<title>${esc(t('{faction} control', { faction: localizeFaction(s, st.marker) }))}</title></g>`,
     );
   } else {
-    const present = [0, 1, 2].filter((f) => st.followers[f] > 0);
+    const present = [0, 1, 2].filter((f) => st.followers[f] + stagedGatherDelta(ui, i, f) > 0);
     const at = offs(present);
     present.forEach((f, k) => {
-      const n = st.followers[f];
+      const staged = stagedGatherDelta(ui, i, f);
+      const n = st.followers[f] + staged;
       const [dx, dy] = at[k];
       const cx = x + dx;
       const cy = y + dy;
       const fd = m.factions[f];
       const key = `${i}:${f}`;
       const fa = flashAttrs(ui, `c:${i}:${f}`);
-      const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', fa.cls].join(' ');
+      const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', staged ? 'staged' : '', fa.cls].filter(Boolean).join(' ');
       const desc = t('{n} {faction} in {region}', { n, faction: localizeFaction(s, f), region: r.name });
       const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(t('Pick {name}', { name: desc }))}"` : '';
       const ping = fa.cls ? `<circle class="ping" cx="${cx}" cy="${cy}" r="${R}"/>` : '';
+      const badge = staged
+        ? `<g class="staged-badge" aria-hidden="true"><circle cx="${(cx + 0.72 * R).toFixed(1)}" cy="${(cy - 0.72 * R).toFixed(1)}" r="${(7.2 * K).toFixed(1)}"/><text x="${(cx + 0.72 * R).toFixed(1)}" y="${(cy - 0.72 * R + 3.1 * K).toFixed(1)}"${fs(9.5)}>+1</text></g>`
+        : '';
       parts.push(
         `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}` +
           `<circle class="chip-drop" cx="${cx}" cy="${cy + 1.4 * K}" r="${R}"/>` +
           `<circle class="chip-base" cx="${cx}" cy="${cy}" r="${R}" fill="${fd.color}"/>` +
           `<circle class="chip-sheen" cx="${cx}" cy="${cy}" r="${(R - 0.6).toFixed(2)}" fill="url(#kid-chip-sheen)"/>` +
-          `<text x="${cx}" y="${cy + 4.5 * K}" fill="${fd.ink}"${fs(15)}>${n}</text><title>${esc(desc)}</title></g>`,
+          `<text x="${cx}" y="${cy + 4.5 * K}" fill="${fd.ink}"${fs(15)}>${n}</text>${badge}<title>${esc(desc)}</title></g>`,
       );
     });
   }
