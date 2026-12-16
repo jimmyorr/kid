@@ -25,7 +25,7 @@ import { cueForTransition, playCue } from './sound';
 import { createOnlineRoom, defaultServerUrl, isBrowserOnline, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
 import { dailyShareText, dailySpec, recordDailyResult, todayKey } from './daily';
-import { renderWinGraph } from './replay';
+import { renderWinGraph, renderWinGraphParts } from './replay';
 import { buildMoveFx, fxSequenceMs, renderMoveFxSvg, type MoveFx } from './moveFx';
 import { trackGameEnd, trackGameStart, trackMultiplayer, trackRulesOpen, trackSetting } from './analytics';
 import { LANGUAGE_OPTIONS, browserLanguage, getLangChoice, joinList, setLanguageChoice, t, type LangChoice } from '../i18n';
@@ -122,6 +122,8 @@ interface UI {
   logSeen: number;
   /** Phones: the whole log is showing instead of just the latest moves. */
   logOpen?: boolean;
+  /** Phones: the full "Where things stand" standings drawer is expanded. */
+  hintsOpen?: boolean;
 }
 
 /** A row of toggle buttons that acts as a single-choice control (radio group). */
@@ -251,6 +253,7 @@ function leaveOnlineRoom(ui: UI) {
   ui.confirmLeave = false;
   ui.showRules = false;
   ui.logOpen = false;
+  ui.hintsOpen = false;
   ui.requestId++;
   ui.thinking = false;
   ui.pendingBot = null;
@@ -267,13 +270,13 @@ function customPlayerName(raw: string | undefined): string {
 function connectOnlineRoom(ui: UI, code: string) {
   const server = effectiveServerUrl(ui);
   if (!server) {
-    ui.mpError = 'Multiplayer server is unavailable.';
+    ui.mpError = t('Multiplayer server is unavailable.');
     render(ui);
     return;
   }
   const normalized = normalizeRoomCode(code);
   if (!normalized) {
-    ui.mpError = 'Enter a valid room code.';
+    ui.mpError = t('Enter a valid room code.');
     render(ui);
     return;
   }
@@ -369,10 +372,14 @@ function connectOnlineRoom(ui: UI, code: string) {
   render(ui);
 }
 
-async function createAndJoinOnlineRoom(ui: UI) {
+function createAndJoinOnlineRoom(ui: UI) {
+  return createAndJoinOnlineRoomAsync(ui);
+}
+
+async function createAndJoinOnlineRoomAsync(ui: UI) {
   const server = effectiveServerUrl(ui);
   if (!server) {
-    ui.mpError = 'Multiplayer server is unavailable.';
+    ui.mpError = t('Multiplayer server is unavailable.');
     render(ui);
     return;
   }
@@ -394,7 +401,7 @@ async function createAndJoinOnlineRoom(ui: UI) {
     connectOnlineRoom(ui, code);
   } catch (err) {
     ui.mpBusy = false;
-    ui.mpError = err instanceof Error ? err.message : 'Could not reach multiplayer server.';
+    ui.mpError = err instanceof Error ? err.message : t('Could not reach multiplayer server.');
     render(ui);
   }
 }
@@ -508,6 +515,10 @@ export function startApp(root: HTMLElement) {
     ui.sel = null;
     ui.confirmLeave = false;
     ui.showRules = false;
+    ui.showSettings = false;
+    ui.settingsPage = 'main';
+    ui.logOpen = false;
+    ui.hintsOpen = false;
     ui.requestId++;
     ui.thinking = false;
     ui.pendingBot = null;
@@ -520,7 +531,10 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
   PORTRAIT.addEventListener('change', () => {
-    if (!PORTRAIT.matches) ui.logOpen = false;
+    if (!PORTRAIT.matches) {
+      ui.logOpen = false;
+      ui.hintsOpen = false;
+    }
     render(ui);
   });
   window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
@@ -561,6 +575,7 @@ function newGame(ui: UI) {
   resetCatchup(ui);
   ui.logSeen = 0;
   ui.logOpen = false;
+  ui.hintsOpen = false;
   ui.requestId++;
   ui.thinking = false;
   ui.pendingBot = null;
@@ -598,6 +613,7 @@ function startDaily(ui: UI) {
   resetCatchup(ui);
   ui.logSeen = 0;
   ui.logOpen = false;
+  ui.hintsOpen = false;
   ui.requestId++;
   ui.thinking = false;
   ui.pendingBot = null;
@@ -1121,10 +1137,10 @@ function onSlot(ui: UI, slot: number) {
 }
 
 function onClick(ui: UI, e: Event) {
-  const t = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
-  if (!t) return;
-  const act = t.dataset.act!;
-  const n = Number(t.dataset.n);
+  const el = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
+  if (!el) return;
+  const act = el.dataset.act!;
+  const n = Number(el.dataset.n);
   const s = ui.state;
   if (act === 'start') return newGame(ui);
   if (act === 'daily-start') return startDaily(ui);
@@ -1150,7 +1166,7 @@ function onClick(ui: UI, e: Event) {
     if (!isBrowserOnline()) return;
     const code = normalizeRoomCode(ui.joinCode);
     if (!code) {
-      ui.mpError = 'Enter a room code (e.g. ABCD).';
+      ui.mpError = t('Enter a room code (e.g. ABCD).');
       return render(ui);
     }
     trackMultiplayer('join');
@@ -1182,7 +1198,7 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'mp-map' && ui.mp) {
-    ui.mp.conn.send({ type: 'config', mapId: t.dataset.v ?? '' });
+    ui.mp.conn.send({ type: 'config', mapId: el.dataset.v ?? '' });
     return;
   }
   if ((act === 'mp-seat' || act === 'mp-add-seat' || act === 'mp-remove-seat') && ui.mp?.room) {
@@ -1190,7 +1206,7 @@ function onClick(ui: UI, e: Event) {
       st.kind === 'bot' ? { kind: 'bot', level: st.level ?? 'normal', name: st.name } : { kind: 'human', name: st.name },
     );
     if (act === 'mp-seat') {
-      const kind = (t.dataset.v ?? 'human') as OpponentKind;
+      const kind = (el.dataset.v ?? 'human') as OpponentKind;
       seats[n] = kind === 'human' ? { kind: 'human' } : { kind: 'bot', level: kind };
     } else if (act === 'mp-add-seat' && seats.length < 3) {
       seats.push({ kind: 'human' });
@@ -1200,13 +1216,14 @@ function onClick(ui: UI, e: Event) {
     ui.mp.conn.send({ type: 'config', seats });
     return;
   }
-  const v = t.dataset.v ?? '';
+  const v = el.dataset.v ?? '';
   if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
     if (act === 'set-palette') ui.setup.palette = v;
     if (act === 'set-hints') {
       ui.setup.hints = v === 'on';
+      if (!ui.setup.hints) ui.hintsOpen = false;
       trackSetting('hints', ui.setup.hints);
     }
     if (act === 'set-schematic') {
@@ -1265,7 +1282,7 @@ function onClick(ui: UI, e: Event) {
     });
     return;
   }
-  if (act === 'settings-close' || (act === 'backdrop' && e.target === t && ui.showSettings)) {
+  if (act === 'settings-close' || (act === 'backdrop' && e.target === el && ui.showSettings)) {
     ui.showSettings = false;
     ui.settingsPage = 'main';
     render(ui);
@@ -1285,15 +1302,19 @@ function onClick(ui: UI, e: Event) {
     (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus();
     return;
   }
-  if (act === 'leave-no' || act === 'rules-close' || (act === 'backdrop' && e.target === t)) {
+  if (act === 'leave-no' || act === 'rules-close' || (act === 'backdrop' && e.target === el)) {
+    const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
     ui.confirmLeave = false;
     ui.showRules = false;
-    return render(ui);
+    render(ui);
+    if (returnTo) (ui.root.querySelector(returnTo) as HTMLElement | null)?.focus();
+    return;
   }
   if (act === 'menu' || act === 'leave-yes') {
     if (ui.mp) return leaveOnlineRoom(ui);
     ui.confirmLeave = false;
     ui.logOpen = false;
+    ui.hintsOpen = false;
     ui.state = null;
     resetCatchup(ui);
     ui.requestId++;
@@ -1310,12 +1331,19 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'log' && PORTRAIT.matches) {
     ui.logOpen = !ui.logOpen;
+    if (ui.logOpen) ui.hintsOpen = false;
+    return render(ui);
+  }
+  if (act === 'hints-toggle' && PORTRAIT.matches) {
+    ui.hintsOpen = !ui.hintsOpen;
+    if (ui.hintsOpen) ui.logOpen = false;
     return render(ui);
   }
   if (act === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
     const cur = ui.replayAt ?? ui.timeline.length - 1;
     ui.replayAt = Math.max(0, Math.min(ui.timeline.length - 1, cur + n));
-    return render(ui);
+    if (!patchReplayView(ui)) render(ui);
+    return;
   }
   if (!s || s.end) return;
   if (act === 'catchup-play' && ui.catchup.length) {
@@ -1355,7 +1383,10 @@ function onClick(ui: UI, e: Event) {
   const cl = clickables(ui);
   switch (act) {
     case 'card':
-      if (s.phase === 'act') cardStart(ui, n);
+      if (s.phase === 'act') {
+        ui.hintsOpen = false;
+        cardStart(ui, n);
+      }
       break;
     case 'cancel':
       ui.sel = null;
@@ -1363,7 +1394,10 @@ function onClick(ui: UI, e: Event) {
       render(ui);
       break;
     case 'pass':
-      if (s.phase === 'act') commit(ui, { kind: 'pass' });
+      if (s.phase === 'act') {
+        ui.hintsOpen = false;
+        commit(ui, { kind: 'pass' });
+      }
       break;
     case 'confirm':
       if (cl.confirm) commit(ui, cl.confirm.move);
@@ -1372,7 +1406,7 @@ function onClick(ui: UI, e: Event) {
       if (cl.regions.has(n)) onRegion(ui, n);
       break;
     case 'chip': {
-      const pick = { region: n, faction: Number(t.dataset.f) };
+      const pick = { region: n, faction: Number(el.dataset.f) };
       if (cl.chips.has(chipKey(pick))) onChip(ui, pick);
       else if (cl.regions.has(n)) onRegion(ui, n);
       break;
@@ -1385,6 +1419,27 @@ function onClick(ui: UI, e: Event) {
 }
 
 function onKey(ui: UI, e: KeyboardEvent) {
+  if (e.key === 'Tab' && (ui.showSettings || ui.showRules || ui.confirmLeave)) {
+    const dialog = ui.root.querySelector<HTMLElement>('.overlay [role="dialog"], .overlay [role="alertdialog"]');
+    if (dialog) {
+      const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]')];
+      if (items.length) {
+        const first = items[0];
+        const last = items[items.length - 1];
+        const cur = document.activeElement as HTMLElement | null;
+        if (e.shiftKey && (!cur || cur === first || !dialog.contains(cur))) {
+          e.preventDefault();
+          last.focus();
+          return;
+        }
+        if (!e.shiftKey && (!cur || cur === last || !dialog.contains(cur))) {
+          e.preventDefault();
+          first.focus();
+          return;
+        }
+      }
+    }
+  }
   if (e.key === 'Escape' && ui.showSettings) {
     if (ui.settingsPage === 'language') {
       ui.settingsPage = 'main';
@@ -1400,11 +1455,21 @@ function onKey(ui: UI, e: KeyboardEvent) {
     (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
   }
-  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen)) {
+  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen || ui.hintsOpen)) {
+    const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
     ui.confirmLeave = false;
     ui.showRules = false;
     ui.logOpen = false;
-    return render(ui);
+    ui.hintsOpen = false;
+    render(ui);
+    if (returnTo) (ui.root.querySelector(returnTo) as HTMLElement | null)?.focus();
+    return;
+  }
+  if (e.key === 'Escape' && ui.sel) {
+    ui.sel = null;
+    ui.flash.clear();
+    render(ui);
+    return;
   }
   const t = e.target as HTMLElement;
   if (e.key === 'Enter' && t instanceof HTMLInputElement) {
@@ -1459,10 +1524,75 @@ function onChange(ui: UI, e: Event) {
   }
   if (el.name === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
     ui.replayAt = Math.max(0, Math.min(ui.timeline.length - 1, Number(el.value)));
-    render(ui);
+    if (!patchReplayView(ui)) render(ui);
     return;
   }
   save(ui);
+}
+
+/** Updates board, order, players, log, and win graph in place during replay scrubbing so `<input type="range">` keeps drag capture and focus. */
+function patchReplayView(ui: UI): boolean {
+  const live = ui.state;
+  if (!live?.end || ui.timeline.length < 2) return false;
+  const cursor = ui.replayAt ?? ui.timeline.length - 1;
+  const s = ui.timeline[cursor];
+  if (!s) return false;
+  const replayBox = ui.root.querySelector<HTMLElement>('.replay-box');
+  const boardEl = ui.root.querySelector<HTMLElement>('.board');
+  const orderEl = ui.root.querySelector<HTMLElement>('.order');
+  const trackEl = ui.root.querySelector<HTMLElement>('.track');
+  const playersEl = ui.root.querySelector<HTMLElement>('.players');
+  const logWrapEl = ui.root.querySelector<HTMLElement>('.log-wrap');
+  if (!replayBox || !boardEl || !orderEl || !playersEl || !logWrapEl) return false;
+
+  const emptyCl: Clickables = { regions: new Set<number>(), chips: new Set<string>(), slots: new Set<number>(), prompt: '' };
+  const viewUi = { ...ui, state: s, activeFx: null };
+  const portrait = PORTRAIT.matches;
+  const seat = viewerSeat(ui);
+  const leads = courtLeads(s.players.map((p) => p.court));
+
+  orderEl.outerHTML = renderOrder(viewUi, emptyCl);
+  if (trackEl) trackEl.outerHTML = renderTrack(viewUi);
+  boardEl.innerHTML = renderMap(viewUi, emptyCl) + (portrait ? renderBoardSupplyPill(ui, s, null) : '');
+  playersEl.innerHTML = renderPlayersInner(ui, s, seat, true, false, null, leads, portrait, true);
+  logWrapEl.outerHTML = renderLog(viewUi);
+
+  const parts = renderWinGraphParts(ui.timeline, cursor, esc);
+  if (parts) {
+    const turnEl = replayBox.querySelector<HTMLElement>('.wg-turn');
+    if (turnEl) turnEl.textContent = parts.turnLabel;
+    const svgEl = replayBox.querySelector<SVGElement>('.wg-svg');
+    if (svgEl) svgEl.outerHTML = parts.svg;
+    const legEl = replayBox.querySelector<HTMLElement>('.wg-legend');
+    if (legEl) legEl.innerHTML = parts.legend;
+  }
+  const slider = replayBox.querySelector<HTMLInputElement>('input[name="replay-step"]');
+  if (slider && slider.value !== String(cursor)) slider.value = String(cursor);
+  const prevBtn = replayBox.querySelector<HTMLButtonElement>('button[data-act="replay-step"][data-n="-1"]');
+  const nextBtn = replayBox.querySelector<HTMLButtonElement>('button[data-act="replay-step"][data-n="1"]');
+  if (prevBtn) prevBtn.disabled = cursor <= 0;
+  if (nextBtn) nextBtn.disabled = cursor >= ui.timeline.length - 1;
+
+  applyZoom(ui.root);
+  decorateLabels(ui.root);
+  syncLogScroll(ui);
+  return true;
+}
+
+function syncLogScroll(ui: UI) {
+  const log = ui.root.querySelector<HTMLElement>('.log');
+  if (!log) return;
+  if (log.classList.contains('open')) {
+    const wrap = log.parentElement;
+    const hdr = ui.root.querySelector<HTMLElement>('.game header');
+    if (wrap && hdr) {
+      const avail = Math.floor(wrap.getBoundingClientRect().bottom - hdr.getBoundingClientRect().bottom - 6);
+      if (avail > 80) log.style.maxHeight = `${avail}px`;
+    }
+    log.scrollTop = log.scrollHeight;
+  } else if (!PORTRAIT.matches) {
+    log.scrollTop = log.scrollHeight;
+  }
 }
 
 // ---------------------------------------------------------------- rendering
@@ -1492,34 +1622,23 @@ function render(ui: UI, refit = true) {
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = mapTitle(activeMap);
-  syncModalScrollLock(Boolean(ui.showSettings || ui.showRules || ui.confirmLeave));
+  const modalOpen = Boolean(ui.showSettings || ui.showRules || ui.confirmLeave);
+  syncModalScrollLock(modalOpen);
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
   const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-body')?.scrollTop ?? 0;
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
   ui.root.innerHTML = body + renderModals(ui);
+  if (modalOpen) (ui.root.firstElementChild as HTMLElement | null)?.setAttribute('inert', '');
   // If the board came out at a different scale than its pieces were sized for, draw it once more.
   if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
   decorateLabels(ui.root);
   const settingsBody = ui.root.querySelector<HTMLElement>('.settings-body');
   if (settingsBody && prevSettingsScroll) settingsBody.scrollTop = prevSettingsScroll;
-  const log = ui.root.querySelector<HTMLElement>('.log');
-  if (log) {
-    if (log.classList.contains('open')) {
-      const wrap = log.parentElement;
-      const hdr = ui.root.querySelector<HTMLElement>('.game header');
-      if (wrap && hdr) {
-        const avail = Math.floor(wrap.getBoundingClientRect().bottom - hdr.getBoundingClientRect().bottom - 6);
-        if (avail > 80) log.style.maxHeight = `${avail}px`;
-      }
-      log.scrollTop = log.scrollHeight;
-    } else if (!PORTRAIT.matches) {
-      log.scrollTop = log.scrollHeight;
-    }
-  }
-  if (hadFocus && !ui.confirmLeave && !ui.showRules) {
+  syncLogScroll(ui);
+  if (hadFocus && !modalOpen) {
     let q = `[data-act="${hadFocus.act}"]`;
     if (hadFocus.n !== undefined) q += `[data-n="${hadFocus.n}"]`;
     if (hadFocus.f !== undefined) q += `[data-f="${hadFocus.f}"]`;
@@ -1609,7 +1728,7 @@ function renderSetup(ui: UI): string {
       ${st.bots
         .map((b, i) => {
           const fallback = b === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: i + 1 });
-          return `<div class="field"><span>${esc(t('Opponent {n}', { n: i + 1 }))}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${esc(fallback)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="${esc(t('Opponent {n} name', { n: i + 1 }))}">${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b)}</div></div>`;
+          return `<div class="field"><span>${esc(t('Opponent {n}', { n: i + 1 }))}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${esc(fallback)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="${esc(t('Opponent {n} name', { n: i + 1 }))}">${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b, 'seg-full seg-opp')}</div></div>`;
         })
         .join('')}
       <div class="row">
@@ -1687,7 +1806,7 @@ function renderLobby(ui: UI): string {
                   : `<span class="muted">${esc(t('Waiting for player…'))}</span>`;
             const seatControl =
               isHost && i > 0
-                ? seg(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, oppOpts, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human')
+                ? seg(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, oppOpts, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human', 'seg-full seg-opp')
                 : '';
             return `<div class="seat-row"><div class="seat-info"><b>${esc(displayName(seat.name))}</b>${you}${stateTag ? ` ${stateTag}` : ''}</div>${seatControl}</div>`;
           })
@@ -1949,9 +2068,11 @@ function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: n
 /** Portrait phone docked Supply pill anchored at the bottom of the map frame. */
 function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string {
   const fxAge = fx ? Math.max(0, performance.now() - fx.at) : 0;
+  let twoDigit = false;
   const dots = [0, 1, 2]
     .map((f) => {
       const n = Math.max(0, s.supply[f] - stagedSupplyUsed(ui, f));
+      if (n >= 10) twoDigit = true;
       const fa = flashAttrs(ui, `sup:${f}`);
       const fxArc = fx?.arcs.find((a) => a.fromSupply && a.faction === f);
       const empty = n === 0 ? ' empty' : '';
@@ -1962,7 +2083,62 @@ function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string 
       });
     })
     .join('');
-  return `<div class="board-supply" aria-label="${esc(t('Follower supply'))}"><span class="bs-lbl">${esc(t('Supply'))}</span>${dots}</div>`;
+  const tight = lastBoardWidth > 0 && (lastBoardWidth < 152 || (twoDigit && lastBoardWidth < 176));
+  return `<div class="board-supply${tight ? ' compact' : ''}" aria-label="${esc(t('Follower supply'))}"><span class="bs-lbl">${esc(t('Supply'))}</span>${dots}</div>`;
+}
+
+/** Compact portrait Hints strip at the top of `.players` that expands the full-width Standings sheet cleanly over the board. */
+function renderPortraitHintsToggle(ui: UI, s: GameState): string {
+  const slot = nextSlot(s);
+  if (slot < 0) return '';
+  const r = s.order[slot].region;
+  const proj = projectedControl(s, r);
+  const badge = proj === 'unrest' ? `<span class="unrest-mark">✕</span>` : factionDot(s, proj, undefined, 'small');
+  return `<button type="button" class="hints-toggle${ui.hintsOpen ? ' open' : ''}" data-act="hints-toggle" aria-expanded="${!!ui.hintsOpen}" aria-label="${esc(t('Where things stand'))}">
+    <span class="ht-lbl">${esc(t('Hints'))}</span><span class="ht-meta">#${slot + 1} ${badge}</span><span class="ht-chev" aria-hidden="true">${ui.hintsOpen ? '▴' : '▾'}</span>
+  </button>`;
+}
+
+/** Renders the player cards list (shared by full renderGame and in-place patchReplayView). */
+function renderPlayersInner(
+  ui: UI,
+  s: GameState,
+  seat: number | null,
+  scrubbing: boolean,
+  playingCatchup: boolean,
+  fx: MoveFx | null,
+  leads: Lead[][],
+  portrait: boolean,
+  liveEnd: boolean,
+): string {
+  const hintsBtn = portrait && ui.setup.hints && !liveEnd ? renderPortraitHintsToggle(ui, s) : '';
+  const cards = s.players
+    .map((p, i) => {
+      const seatInfo = ui.mp?.room?.seats[i];
+      const connDot =
+        seatInfo && seatInfo.kind === 'human'
+          ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${esc(seatInfo.connected ? t('Online') : t('Away'))}"></span>`
+          : '';
+      const spin = i === s.current && !s.end && !scrubbing && !playingCatchup && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
+      const active = playingCatchup ? fx?.actor === i : i === s.current && !s.end;
+      const nCards = p.hand.length;
+      const nSets = Math.min(...p.court);
+      const cardTxt = nCards === 1 ? t('1 card') : t('{n} cards', { n: nCards });
+      const setTxt = nSets === 1 ? t('1 set') : t('{n} sets', { n: nSets });
+      return `<div class="player ${active ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
+        <div class="pname">${connDot}${esc(displayName(p.name))}${ui.mp && seat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : ''}${spin}</div>
+        <div class="court"><span class="court-lbl">${esc(t('court'))}:</span> ${[0, 1, 2]
+          .map((f) => {
+            const fa = flashAttrs(ui, `p:${i}:${f}`);
+            const fxCourt = playingCatchup && fx?.moveKind === 'summon' && fx.actor === i && fx.badgeFaction === f;
+            return factionDot(s, f, p.court[f], fxCourt ? 'flash' : fa.cls, { style: fxCourt ? '' : fa.style });
+          })
+          .join('')}</div>
+        <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>
+      </div>`;
+    })
+    .join('');
+  return hintsBtn + cards;
 }
 
 /** Visual placement step indicator in the prompt bar (e.g. ✓ Red → +1 Blue → ✕ Yellow for Place 3). */
@@ -2051,6 +2227,10 @@ function renderGame(ui: UI): string {
     !playingCatchup && (ui.sel?.kind === 'gather' || ui.sel?.kind === 'rally')
       ? formatPlacementPrompt(s, promptText)
       : esc(promptText);
+  const portraitHintsSheet =
+    portrait && ui.setup.hints && ui.hintsOpen && !live.end
+      ? `<div class="hints-sheet">${renderStandings(ui)}<button type="button" class="ghost hints-close" data-act="hints-toggle" aria-label="${esc(t('Hints'))}">▴</button></div>`
+      : '';
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
@@ -2074,35 +2254,10 @@ function renderGame(ui: UI): string {
     <section class="board">${renderMap(viewUi, cl)}${banner}${supplyPill}</section>
     <section class="status">
       <div class="players">
-        ${s.players
-          .map((p, i) => {
-            const seatInfo = ui.mp?.room?.seats[i];
-            const connDot =
-              seatInfo && seatInfo.kind === 'human'
-                ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${esc(seatInfo.connected ? t('Online') : t('Away'))}"></span>`
-                : '';
-            const spin = i === s.current && !s.end && !scrubbing && !playingCatchup && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
-            const active = playingCatchup ? fx?.actor === i : i === s.current && !s.end;
-            const nCards = p.hand.length;
-            const nSets = Math.min(...p.court);
-            const cardTxt = nCards === 1 ? t('1 card') : t('{n} cards', { n: nCards });
-            const setTxt = nSets === 1 ? t('1 set') : t('{n} sets', { n: nSets });
-            return `<div class="player ${active ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
-              <div class="pname">${connDot}${esc(displayName(p.name))}${ui.mp && seat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : ''}${spin}</div>
-              <div class="court"><span class="court-lbl">${esc(t('court'))}:</span> ${[0, 1, 2]
-                .map((f) => {
-                  const fa = flashAttrs(ui, `p:${i}:${f}`);
-                  const fxCourt = playingCatchup && fx?.moveKind === 'summon' && fx.actor === i && fx.badgeFaction === f;
-                  return factionDot(s, f, p.court[f], fxCourt ? 'flash' : fa.cls, { style: fxCourt ? '' : fa.style });
-                })
-                .join('')}</div>
-              <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>
-            </div>`;
-          })
-          .join('')}
-        ${portrait && ui.setup.hints && !live.end ? renderStandings(ui) : ''}
+        ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, portrait, !!live.end)}
       </div>
       ${renderLog(viewUi)}
+      ${portraitHintsSheet}
     </section>
     <aside class="side">
       ${
@@ -2152,15 +2307,19 @@ function renderModals(ui: UI): string {
   const parts: string[] = [];
   if (ui.showRules && s) {
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
+      <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="rules-head"><h2 id="rules-t">${esc(t('How to play'))}</h2><button data-act="rules-close" class="ghost" aria-label="${esc(t('Close rules'))}">✕</button></div>
       <div class="rules-body">${rulesHtml(s.map)}</div>
     </div></div>`);
   }
   if (ui.confirmLeave && s) {
-    parts.push(`<div class="overlay" data-act="backdrop"><div class="end" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
-      <h2 id="leave-t">${esc(ui.mp ? t('Leave this room?') : t('Leave this game?'))}</h2>
-      <p>${esc(ui.mp ? t('You can rejoin later with the same room link.') : t('Your current game will be lost.'))}</p>
-      <div class="row"><button data-act="leave-no" class="primary">${esc(t('Keep playing'))}</button><button data-act="leave-yes" class="ghost">${esc(ui.mp ? t('Leave room') : t('Leave game'))}</button></div>
+    parts.push(`<div class="overlay" data-act="backdrop"><div class="end leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
+      <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="leave-body">
+        <h2 id="leave-t">${esc(ui.mp ? t('Leave this room?') : t('Leave this game?'))}</h2>
+        <p>${esc(ui.mp ? t('You can rejoin later with the same room link.') : t('Your current game will be lost.'))}</p>
+        <div class="row"><button data-act="leave-no" class="primary">${esc(t('Keep playing'))}</button><button data-act="leave-yes" class="ghost">${esc(ui.mp ? t('Leave room') : t('Leave game'))}</button></div>
+      </div>
     </div></div>`);
   }
   if (ui.showSettings) parts.push(renderSettings(ui));
@@ -2351,13 +2510,15 @@ function rotatedBox(m: MapDef, P: (x: number, y: number) => [number, number], R:
     add([x - 2.1 * R, y - 1.9 * R]);
     add([x + 2.1 * R, y + 1.9 * R]);
   }
-  const M = 18, PAD_Y = rotSizes().LF * 1.8;
-  return [Math.round(x0 - M), Math.round(y0 - PAD_Y), Math.round(x1 - x0 + 2 * M), Math.round(y1 - y0 + 2 * PAD_Y)];
+  const M = 18;
+  const PAD_TOP = rotSizes().LF * 1.8;
+  const PAD_BOT = Math.max(PAD_TOP, 36 / rotScale);
+  return [Math.round(x0 - M), Math.round(y0 - PAD_TOP), Math.round(x1 - x0 + 2 * M), Math.round(y1 - y0 + PAD_TOP + PAD_BOT)];
 }
 
 /**
  * Phones held upright: size the board column so the turned board fills the height it has, and the panels
- * beside it take the rest of the width.
+ * beside it keep enough width for readable order names and player cards.
  */
 function fitBoard(root: HTMLElement): boolean {
   const game = root.querySelector<HTMLElement>('.game');
@@ -2370,19 +2531,33 @@ function fitBoard(root: HTMLElement): boolean {
   }
   const [, , w, h] = (svg.dataset.box ?? '').split(' ').map(Number);
   const schem = svg.classList.contains('schem');
-  const bw = Math.round(Math.min(board.clientHeight * (w / h), game.clientWidth * (schem ? 0.56 : 0.62)));
+  const minSide = game.clientWidth >= 385 ? 168 : 154;
+  const maxBw = Math.max(118, Math.min(game.clientWidth * (schem ? 0.54 : 0.58), game.clientWidth - minSide - 24));
+  const bw = Math.round(Math.min(board.clientHeight * (w / h), maxBw));
   game.style.setProperty('--bw', `${bw}px`);
   lastBoardWidth = bw;
   if (schem) return false;
   const scale = Math.min(svg.clientWidth / w, svg.clientHeight / h);
   if (!scale) return false;
-  const compact = Math.min(1, Math.max(0.7, (h * scale) / 390));
+  const compact = Math.min(1, Math.max(0.62, (h * scale) / 390));
   if (Math.abs(scale - rotScale) / rotScale < 0.04 && Math.abs(compact - rotCompact) < 0.04) return false;
   rotScale = scale;
   rotCompact = compact;
   return true;
 }
 let lastBoardWidth = 0;
+
+/** Computes the SVG anchor points aligned with the docked HTML `.board-supply` pill at the bottom of `.board`. */
+function portraitSupplyPoints(ui: UI, box: [number, number, number, number]): [number, number][] {
+  const sx = box[0] + box[2] / 2;
+  let sy = box[1] + box[3] - 10;
+  const boardEl = ui.root.querySelector<HTMLElement>('.board');
+  if (boardEl && boardEl.clientWidth > 0 && boardEl.clientHeight > 0) {
+    const scale = Math.min(boardEl.clientWidth / box[2], boardEl.clientHeight / box[3]);
+    if (scale > 0) sy = box[1] + box[3] / 2 + (boardEl.clientHeight / 2 - 16) / scale;
+  }
+  return [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
+}
 
 /** Relative luminance of a #rrggbb color, used to pick light vs. dark label ink on schematic tiles. */
 function isDarkFill(hex: string): boolean {
@@ -2562,22 +2737,25 @@ function renderMap(ui: UI, cl: Clickables): string {
     parts.push(renderSupplyTraySvg(ui, s, supply.x, supply.y, supply.w, supply.h, supply.chipPts));
     supplyPts = supply.chipPts;
   } else {
-    // Portrait phones dock the Supply pill along the bottom-center of `.board`.
-    const sx = box[0] + box[2] / 2;
-    const sy = box[1] + box[3] - 10;
-    supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
+    supplyPts = portraitSupplyPoints(ui, box);
   }
   const pieces = rot ? layoutPieces(ui, P, R) : null;
   const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
+  // Render pieces first, then region labels in a top layer so neighboring chips can never cover label text.
+  m.regions.forEach((r, i) => {
+    const [x, y] = P(r.label.x, r.label.y);
+    const offs = (present: number[]) =>
+      present.map((_, k): [number, number] => (pieces ? [pieces[i].c[0] - x + pieces[i].offs[k][0], pieces[i].c[1] - y + pieces[i].offs[k][1]] : [(k - (present.length - 1) / 2) * GAP, 0]));
+    parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
+    parts.push(regionPieces(ui, cl, i, x, y, offs, R, K, picked, rot));
+    parts.push('</g>');
+  });
   m.regions.forEach((r, i) => {
     const [x, y] = P(r.label.x, r.label.y);
     const homeFaction = m.factions.find((f) => f.home === r.id);
     const homeDot = homeFaction ? `<tspan class="home-mark" fill="${homeFaction.color}">◆ </tspan>` : '';
     const lblCls = i === nextRegion ? 'rlabel-g next' : 'rlabel-g';
-
-    // Name and pieces sit in one group that shrinks back toward the region's anchor when zoomed.
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
-    // Region name (the order bar has the sequence); decorateLabels adds its backdrop once it's on the page.
     if (labels) {
       const l = labels[i];
       if (l) parts.push(`<g class="${lblCls}"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${l.size.toFixed(1)}px">${homeDot}${esc(r.name)}</text></g>`);
@@ -2585,9 +2763,6 @@ function renderMap(ui: UI, cl: Clickables): string {
       const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
       parts.push(`<g class="${lblCls}"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${homeDot}${esc(r.name)}</text></g>`);
     }
-    const offs = (present: number[]) =>
-      present.map((_, k): [number, number] => (pieces ? [pieces[i].c[0] - x + pieces[i].offs[k][0], pieces[i].c[1] - y + pieces[i].offs[k][1]] : [(k - (present.length - 1) / 2) * GAP, 0]));
-    parts.push(regionPieces(ui, cl, i, x, y, offs, R, K, picked, rot));
     parts.push('</g>');
   });
   if (ui.activeFx) {
@@ -2697,9 +2872,7 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 34, sy + 15]);
     parts.push(renderSupplyTraySvg(ui, s, sx, sy, sup.w, sup.h, supplyPts, true));
   } else {
-    const sx = box[0] + box[2] / 2;
-    const sy = box[1] + box[3] - 10;
-    supplyPts = [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
+    supplyPts = portraitSupplyPoints(ui, box);
   }
   const regionOrder = m.regions.map((_, i) => i).sort((a, b) => Number(cl.regions.has(a)) - Number(cl.regions.has(b)));
   const rect = (tl: Tile) => `<rect x="${tl.x}" y="${tl.y}" width="${tl.w}" height="${tl.h}" rx="10"`;
@@ -2714,9 +2887,13 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
   }
   if (nextRegion >= 0) parts.push(`<g class="next-outline" aria-hidden="true">${rect(tiles[nextRegion])}/></g>`);
   const wrapped = m.regions.map((r) => wrapName(r.name, rot ? 11 : 20));
+  const homeByRegion = m.regions.map((r) => m.factions.find((f) => f.home === r.id));
   const LF = Math.min(
     LF0,
-    ...m.regions.map((_, i) => (tiles[i].w - 12) / (0.66 * Math.max(...wrapped[i].map((l) => l.length)))),
+    ...m.regions.map((_, i) => {
+      const longest = Math.max(...wrapped[i].map((l, k) => l.length + (k === 0 && homeByRegion[i] ? 1.5 : 0)));
+      return (tiles[i].w - 10) / (0.66 * longest);
+    }),
   );
   m.regions.forEach((_, i) => {
     const tl = tiles[i];
@@ -2727,9 +2904,11 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     const top = tl.y + 6;
     const y = top + nameH + (tl.h - 6 - nameH) / 2;
     const labelCls = isDarkFill(fills[i]) ? 'tlabel light' : 'tlabel';
+    const homeFaction = homeByRegion[i];
+    const homeDot = homeFaction ? `<tspan class="home-mark" fill="${homeFaction.color}">◆ </tspan>` : '';
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
     parts.push(
-      `<text class="${labelCls}" x="${x}" y="${top + LF}" style="font-size:${LF.toFixed(1)}px">${lines.map((l, k) => `<tspan x="${x}" dy="${k ? LF * 1.15 : 0}">${esc(l)}</tspan>`).join('')}</text>`,
+      `<text class="${labelCls}" x="${x}" y="${top + LF}" style="font-size:${LF.toFixed(1)}px">${lines.map((l, k) => `<tspan x="${x}" dy="${k ? LF * 1.15 : 0}">${k === 0 ? homeDot : ''}${esc(l)}</tspan>`).join('')}</text>`,
     );
     const h = 1.05 * R;
     const offs = (present: number[]): [number, number][] => {
@@ -2793,16 +2972,18 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
       const cy = y + dy;
       const fd = m.factions[f];
       const key = `${i}:${f}`;
+      const isClickable = cl.chips.has(key);
       const fa = flashAttrs(ui, `c:${i}:${f}`);
-      const ccls = ['chip', cl.chips.has(key) ? 'clickable' : '', picked.has(key) ? 'picked' : '', staged ? 'staged' : '', fa.cls].filter(Boolean).join(' ');
+      const ccls = ['chip', isClickable ? 'clickable' : '', picked.has(key) ? 'picked' : '', staged ? 'staged' : '', fa.cls].filter(Boolean).join(' ');
       const desc = t('{n} {faction} in {region}', { n, faction: localizeFaction(s, f), region: r.name });
-      const a11y = cl.chips.has(key) ? ` role="button" tabindex="0" aria-label="${esc(t('Pick {name}', { name: desc }))}"` : '';
+      const a11y = isClickable ? ` role="button" tabindex="0" aria-label="${esc(t('Pick {name}', { name: desc }))}"` : '';
+      const hitRing = isClickable ? `<circle class="chip-hit" cx="${cx}" cy="${cy}" r="${(R * 1.35).toFixed(1)}" fill="transparent"/>` : '';
       const ping = fa.cls ? `<circle class="ping" cx="${cx}" cy="${cy}" r="${R}"/>` : '';
       const badge = staged
         ? `<g class="staged-badge" aria-hidden="true"><circle cx="${(cx + 0.72 * R).toFixed(1)}" cy="${(cy - 0.72 * R).toFixed(1)}" r="${(7.2 * K).toFixed(1)}"/><text x="${(cx + 0.72 * R).toFixed(1)}" y="${(cy - 0.72 * R + 3.1 * K).toFixed(1)}"${fs(9.5)}>+1</text></g>`
         : '';
       parts.push(
-        `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${ping}` +
+        `<g class="${ccls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="chip" data-n="${i}" data-f="${f}"${a11y}>${hitRing}${ping}` +
           `<circle class="chip-drop" cx="${cx}" cy="${cy + 1.4 * K}" r="${R}"/>` +
           `<circle class="chip-base" cx="${cx}" cy="${cy}" r="${R}" fill="${fd.color}"/>` +
           `<circle class="chip-sheen" cx="${cx}" cy="${cy}" r="${(R - 0.6).toFixed(2)}" fill="url(#kid-chip-sheen)"/>` +
@@ -2816,7 +2997,7 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
 /**
  * Where to put each region's name on the turned board. All regions share a single uniform font
  * size; names sit upright above or below their pieces and nudge sideways/vertically if needed
- * to stay clear of neighboring pieces and labels.
+ * to stay clear of neighboring pieces and labels without drifting onto another region.
  */
 function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, box: number[]) {
   type Box = PieceBox;
@@ -2824,7 +3005,8 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
   const pieceBox = pieces.map((p) => p.box);
   const baseLF = rotSizes().LF;
   const homes = new Set(m.factions.map((f) => f.home));
-  const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= box[1] + box[3];
+  const botLimit = box[1] + box[3] - 32 / rotScale;
+  const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= botLimit;
 
   const trySize = (size: number, allowPieceOverlap: boolean) => {
     const placed: Box[] = [];
@@ -2837,8 +3019,8 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
       const w = chars * size * 0.56 + size * 0.65;
       const label = (x: number, y: number): Box => ({ x0: x - w / 2, x1: x + w / 2, y0: y - size * 1.05, y1: y + size * 0.35 });
       const clampX = (x: number) => Math.min(Math.max(x, box[0] + w / 2 + 4), box[0] + box[2] - w / 2 - 4);
-      const ys = [pb.y0 - size * 0.45, pb.y1 + size * 1.25, pb.y0 - size * 1.1, pb.y1 + size * 1.85];
-      const xs = [0, -0.35, 0.35, -0.65, 0.65, -0.95, 0.95].map((k) => clampX(cx + k * w));
+      const ys = [pb.y0 - size * 0.42, pb.y1 + size * 1.2, pb.y0 - size * 1.05, pb.y1 + size * 1.8];
+      const xs = [0, -0.25, 0.25, -0.48, 0.48].map((k) => clampX(cx + k * w));
       let found: { x: number; y: number; b: Box } | null = null;
       for (const y of ys) {
         for (const x of xs) {
@@ -2865,7 +3047,7 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
       if (!found) {
         if (!allowPieceOverlap) return null;
         const x = clampX(cx);
-        const y = Math.min(Math.max(pb.y1 + size * 1.25, box[1] + size * 1.1), box[1] + box[3] - size * 0.4);
+        const y = Math.min(Math.max(pb.y0 - size * 0.42, box[1] + size * 1.1), botLimit - size * 0.4);
         found = { x, y, b: label(x, y) };
       }
       placed.push(found.b);
@@ -2874,11 +3056,11 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
     return out;
   };
 
-  for (const size of [baseLF, baseLF * 0.9, baseLF * 0.84]) {
+  for (const size of [baseLF, baseLF * 0.9, baseLF * 0.82, baseLF * 0.75]) {
     const res = trySize(size, false);
     if (res) return res;
   }
-  return trySize(baseLF * 0.88, true)!;
+  return trySize(baseLF * 0.78, true)!;
 }
 
 function renderEnd(ui: UI): string {

@@ -39,7 +39,12 @@ export interface BoardExtras {
   compass: { x: number; y: number; r: number } | null;
 }
 
-function collectMapObstacles(m: MapDef): { obstacles: Point[]; landPolys: [number, number][][] } {
+function collectMapObstacles(m: MapDef): {
+  obstacles: Point[];
+  landPolys: [number, number][][];
+  ctxObstacles: Point[];
+  ctxPolys: [number, number][][];
+} {
   const obstacles: Point[] = [
     { x: m.offshore.label.x, y: m.offshore.label.y },
     { x: m.offshore.label.x, y: m.offshore.label.y + 22 },
@@ -59,7 +64,14 @@ function collectMapObstacles(m: MapDef): { obstacles: Point[]; landPolys: [numbe
     landPolys.push(pts);
     for (let i = 0; i < pts.length; i += 2) obstacles.push({ x: pts[i][0], y: pts[i][1] });
   }
-  return { obstacles, landPolys };
+  const ctxObstacles: Point[] = [];
+  const ctxPolys: [number, number][][] = [];
+  for (const poly of m.contextLand ?? []) {
+    const pts = parsePoints(poly);
+    ctxPolys.push(pts);
+    for (let i = 0; i < pts.length; i += 2) ctxObstacles.push({ x: pts[i][0], y: pts[i][1] });
+  }
+  return { obstacles, landPolys, ctxObstacles, ctxPolys };
 }
 
 function minClearance(p: Point, obstacles: Point[], landPolys: [number, number][][]): number {
@@ -79,7 +91,9 @@ function minClearance(p: Point, obstacles: Point[], landPolys: [number, number][
  */
 export function pickBoardExtras(m: MapDef, box: [number, number, number, number]): BoardExtras {
   const [vx, vy, vw, vh] = box;
-  const { obstacles, landPolys } = collectMapObstacles(m);
+  const { obstacles, landPolys, ctxObstacles, ctxPolys } = collectMapObstacles(m);
+  const allObstacles = ctxObstacles.length ? [...obstacles, ...ctxObstacles] : obstacles;
+  const allPolys = ctxPolys.length ? [...landPolys, ...ctxPolys] : landPolys;
 
   // Supply tray geometry (108 x 54): italic header + 3 tactile faction chips.
   const sw = 108;
@@ -123,7 +137,7 @@ export function pickBoardExtras(m: MapDef, box: [number, number, number, number]
     ],
   };
 
-  // Compass rose: prefer another open corner, or tuck cleanly alongside Supply in open ocean.
+  // Compass rose: prefer an open-water corner clear of context land, or tuck alongside Supply in open ocean.
   const r = Math.max(16, Math.min(26, Math.min(vw, vh) * 0.064));
   const cPad = r + 16;
   const compassCandidates: Point[] = [
@@ -131,24 +145,28 @@ export function pickBoardExtras(m: MapDef, box: [number, number, number, number]
     { x: vx + cPad, y: vy + vh - cPad },
     { x: vx + vw - cPad, y: vy + cPad },
     { x: vx + cPad, y: vy + cPad },
-    // Adjacent open-water fallback along the same horizontal edge as Supply (e.g. Long Island Atlantic).
+    // Adjacent open-water fallback along the same horizontal edge as Supply (e.g. Long Island Atlantic / Cowneck Sound).
     { x: sx > vx + vw / 2 ? sx - sw / 2 - r - 20 : sx + sw / 2 + r + 20, y: sy },
   ];
 
   let bestComp: Point | null = null;
-  let bestCompDist = 0;
+  let bestCompScore = 0;
   for (const c of compassCandidates) {
     // Keep clear of the Supply tray bounding box.
     const hitsSupply = Math.abs(c.x - sx) < sw / 2 + r + 12 && Math.abs(c.y - sy) < sh / 2 + r + 10;
     if (hitsSupply) continue;
     if (c.x - r < vx + 6 || c.x + r > vx + vw - 6 || c.y - r < vy + 6 || c.y + r > vy + vh - 6) continue;
-    const d = minClearance(c, obstacles, landPolys);
-    if (d > bestCompDist) {
-      bestCompDist = d;
+    const baseD = minClearance(c, obstacles, landPolys);
+    if (baseD < r * 1.35) continue;
+    const fullD = minClearance(c, allObstacles, allPolys);
+    // Strongly prefer true open water clear of context shorelines, while still allowing context-land fallback (e.g. Manhattan).
+    const score = fullD >= r * 1.15 ? 1000 + fullD : baseD;
+    if (score > bestCompScore) {
+      bestCompScore = score;
       bestComp = c;
     }
   }
-  const compass = bestComp && bestCompDist >= r * 1.35 ? { x: Math.round(bestComp.x), y: Math.round(bestComp.y), r: Math.round(r) } : null;
+  const compass = bestComp ? { x: Math.round(bestComp.x), y: Math.round(bestComp.y), r: Math.round(r) } : null;
   return { supply, compass };
 }
 

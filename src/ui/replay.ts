@@ -22,9 +22,15 @@ export function buildReplaySeries(timeline: GameState[]): ReplaySeries {
   return { probs, showdownSteps };
 }
 
-/** Renders a compact SVG win-probability sparkline with showdown markers and active step cursor. */
-export function renderWinGraph(timeline: GameState[], cursor: number, esc: (s: string) => string): string {
-  if (timeline.length < 2) return '';
+export interface WinGraphParts {
+  turnLabel: string;
+  svg: string;
+  legend: string;
+}
+
+/** Builds the dynamic pieces of the win-probability chart so scrubbing can patch them in place. */
+export function renderWinGraphParts(timeline: GameState[], cursor: number, esc: (s: string) => string): WinGraphParts | null {
+  if (timeline.length < 2) return null;
   const { probs, showdownSteps } = buildReplaySeries(timeline);
   const n = timeline.length;
   const players = timeline[0].players;
@@ -64,10 +70,22 @@ export function renderWinGraph(timeline: GameState[], cursor: number, esc: (s: s
     })
     .join('');
 
+  return {
+    turnLabel: t('Turn {n}/{total}', { n: cursor, total: n - 1 }),
+    svg: `<svg viewBox="0 0 ${W} ${H}" class="wg-svg" aria-label="${esc(t('Win probability over time'))}">${grid}${sds}${paths}<line x1="${cx}" y1="${padY}" x2="${cx}" y2="${H - padY}" class="wg-cur"/>${dots}</svg>`,
+    legend,
+  };
+}
+
+/** Renders a compact SVG win-probability sparkline with showdown markers and active step cursor. */
+export function renderWinGraph(timeline: GameState[], cursor: number, esc: (s: string) => string): string {
+  const parts = renderWinGraphParts(timeline, cursor, esc);
+  if (!parts) return '';
+  const n = timeline.length;
   return `<div class="replay-box">
-    <div class="wg-head"><span class="st-label">${esc(t('Win chance & replay'))}</span><span class="muted">${esc(t('Turn {n}/{total}', { n: cursor, total: n - 1 }))}</span></div>
-    <svg viewBox="0 0 ${W} ${H}" class="wg-svg" aria-label="${esc(t('Win probability over time'))}">${grid}${sds}${paths}<line x1="${cx}" y1="${padY}" x2="${cx}" y2="${H - padY}" class="wg-cur"/>${dots}</svg>
-    <div class="wg-legend">${legend}</div>
+    <div class="wg-head"><span class="st-label">${esc(t('Win chance & replay'))}</span><span class="muted wg-turn">${esc(parts.turnLabel)}</span></div>
+    ${parts.svg}
+    <div class="wg-legend">${parts.legend}</div>
     <div class="replay-ctrl">
       <button data-act="replay-step" data-n="-1" class="ghost" ${cursor <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button>
       <input type="range" name="replay-step" min="0" max="${n - 1}" value="${cursor}" aria-label="${esc(t('Scrub game timeline'))}">

@@ -91,7 +91,13 @@ export function layoutSchematic(map: MapDef, portrait: boolean, real: (i: number
     offshore = { x: left, y: tOff.y, w: 2 * S.w + S.gx, h: S.h };
     supply = { x: left, y: tSup.y, w: 2 * S.w + S.gx, h: S.h };
   }
-  const box: [number, number, number, number] = [0, 0, 2 * S.m + cols * S.w + (cols - 1) * S.gx, 2 * S.m + rows * S.h + (rows - 1) * S.gy];
+  const botPad = portrait ? 38 : 0;
+  const box: [number, number, number, number] = [
+    0,
+    0,
+    2 * S.m + cols * S.w + (cols - 1) * S.gx,
+    2 * S.m + rows * S.h + (rows - 1) * S.gy + botPad,
+  ];
   return { box, tiles, offshore, supply, portrait };
 }
 
