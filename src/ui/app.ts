@@ -1548,13 +1548,14 @@ function patchReplayView(ui: UI): boolean {
   const emptyCl: Clickables = { regions: new Set<number>(), chips: new Set<string>(), slots: new Set<number>(), prompt: '' };
   const viewUi = { ...ui, state: s, activeFx: null };
   const portrait = PORTRAIT.matches;
+  const stacked = isStackedPortrait(s.map);
   const seat = viewerSeat(ui);
   const leads = courtLeads(s.players.map((p) => p.court));
 
   orderEl.outerHTML = renderOrder(viewUi, emptyCl);
-  if (trackEl) trackEl.outerHTML = renderTrack(viewUi);
-  boardEl.innerHTML = renderMap(viewUi, emptyCl) + (portrait ? renderBoardSupplyPill(ui, s, null) : '');
-  playersEl.innerHTML = renderPlayersInner(ui, s, seat, true, false, null, leads, portrait, true);
+  if (!stacked && trackEl) trackEl.outerHTML = renderTrack(viewUi);
+  boardEl.innerHTML = renderMap(viewUi, emptyCl) + (portrait ? renderBoardHud(ui, viewUi, s, null, stacked, false) : '');
+  playersEl.innerHTML = renderPlayersInner(ui, s, seat, true, false, null, leads, portrait && !stacked, true);
   logWrapEl.outerHTML = renderLog(viewUi);
 
   const parts = renderWinGraphParts(ui.timeline, cursor, esc);
@@ -2065,7 +2066,7 @@ function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: n
 }
 
 /** Portrait phone docked Supply pill anchored at the bottom of the map frame. */
-function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string {
+function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null, stacked = false): string {
   const fxAge = fx ? Math.max(0, performance.now() - fx.at) : 0;
   let twoDigit = false;
   const dots = [0, 1, 2]
@@ -2082,11 +2083,19 @@ function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string 
       });
     })
     .join('');
-  const tight = lastBoardWidth > 0 && (lastBoardWidth < 152 || (twoDigit && lastBoardWidth < 176));
+  const tight = !stacked && lastBoardWidth > 0 && (lastBoardWidth < 152 || (twoDigit && lastBoardWidth < 176));
   return `<div class="board-supply${tight ? ' compact' : ''}" aria-label="${esc(t('Follower supply'))}"><span class="bs-lbl">${esc(t('Supply'))}</span>${dots}</div>`;
 }
 
-/** Compact portrait Hints strip at the top of `.players` that expands the full-width Standings sheet cleanly over the board. */
+/** Portrait board overlay HUD: bottom Supply pill (side-by-side) or Unrest+Supply bar + optional Hints pill (stacked). */
+function renderBoardHud(ui: UI, viewUi: UI, s: GameState, fx: MoveFx | null, stacked: boolean, showHints: boolean): string {
+  const supply = renderBoardSupplyPill(ui, s, fx, stacked);
+  if (!stacked) return supply;
+  const hints = showHints ? `<div class="board-hints">${renderPortraitHintsToggle(ui, s)}</div>` : '';
+  return `${hints}<div class="board-hud">${renderTrack(viewUi)}${supply}</div>`;
+}
+
+/** Compact portrait Hints strip at the top of `.players` (or top-right of `.board` when stacked) that expands the full-width Standings sheet cleanly over the board. */
 function renderPortraitHintsToggle(ui: UI, s: GameState): string {
   const slot = nextSlot(s);
   if (slot < 0) return '';
@@ -2107,10 +2116,10 @@ function renderPlayersInner(
   playingCatchup: boolean,
   fx: MoveFx | null,
   leads: Lead[][],
-  portrait: boolean,
+  showInlineHints: boolean,
   liveEnd: boolean,
 ): string {
-  const hintsBtn = portrait && ui.setup.hints && !liveEnd ? renderPortraitHintsToggle(ui, s) : '';
+  const hintsBtn = showInlineHints && ui.setup.hints && !liveEnd ? renderPortraitHintsToggle(ui, s) : '';
   const cards = s.players
     .map((p, i) => {
       const seatInfo = ui.mp?.room?.seats[i];
@@ -2204,6 +2213,7 @@ function renderGame(ui: UI): string {
   const passPlay = !ui.mp && isPassAndPlay(s);
   const selCard = ui.sel?.card;
   const portrait = PORTRAIT.matches;
+  const stacked = isStackedPortrait(s.map);
   const mpBadge = ui.mp
     ? `<button data-act="mp-copy" class="ghost mp-pill" title="${esc(t('Copy room invite link'))}"><span class="mp-dot ${ui.mp.status}"></span>${esc(ui.mp.copied ? t('Copied!') : ui.mp.conn.code)}</button>`
     : ui.dailyDate
@@ -2218,7 +2228,7 @@ function renderGame(ui: UI): string {
       ? t("{player}'s cards", { player: displayName(me.name) })
       : t('Your cards');
   const banner = renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
-  const supplyPill = portrait ? renderBoardSupplyPill(ui, s, fx) : '';
+  const boardHud = portrait ? renderBoardHud(ui, viewUi, s, fx, stacked, Boolean(ui.setup.hints) && !live.end) : '';
   const promptText = playingCatchup
     ? t('Replaying opponent moves ({n}/{total})', { n: ui.catchupAt! + 1, total: ui.catchup.length })
     : cl.prompt;
@@ -2231,7 +2241,7 @@ function renderGame(ui: UI): string {
       ? `<div class="hints-sheet">${renderStandings(ui)}<button type="button" class="ghost hints-close" data-act="hints-toggle" aria-label="${esc(t('Hints'))}">▴</button></div>`
       : '';
   return `
-  <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
+  <div class="game${stacked ? ' p-stack' : ''}" ${!stacked && lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
       <div class="hdr-title">
         ${crownCrestSvg(portrait ? 22 : 26)}
@@ -2249,11 +2259,11 @@ function renderGame(ui: UI): string {
       </div>
     </header>
     ${renderOrder(viewUi, cl)}
-    ${renderTrack(viewUi)}
-    <section class="board">${renderMap(viewUi, cl)}${banner}${supplyPill}</section>
+    ${stacked ? '' : renderTrack(viewUi)}
+    <section class="board">${renderMap(viewUi, cl)}${banner}${boardHud}</section>
     <section class="status">
       <div class="players">
-        ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, portrait, !!live.end)}
+        ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, portrait && !stacked, !!live.end)}
       </div>
       ${renderLog(viewUi)}
       ${portraitHintsSheet}
@@ -2515,9 +2525,37 @@ function rotatedBox(m: MapDef, P: (x: number, y: number) => [number, number], R:
   return [Math.round(x0 - M), Math.round(y0 - PAD_TOP), Math.round(x1 - x0 + 2 * M), Math.round(y1 - y0 + PAD_TOP + PAD_BOT)];
 }
 
+const portraitAspectCache = new Map<string, number>();
+/** Portrait landmass width/height ratio after portraitTurn; maps >= 0.50 (Cowneck, Great Britain, New Jersey) use full-width stacked portrait layout. */
+function portraitAspect(m: MapDef): number {
+  const cached = portraitAspectCache.get(m.id);
+  if (cached !== undefined) return cached;
+  const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number);
+  const turn = m.portraitTurn ?? 'cw';
+  const P = (x: number, y: number): [number, number] =>
+    turn === 'none' ? [x, y] : turn === 'ccw' ? [y - vy, vx + vw - x] : [vy + vh - y, x - vx];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of m.regions) {
+    for (const poly of r.shape) {
+      for (const pt of poly.trim().split(/\s+/)) {
+        const [a, b] = pt.split(',').map(Number);
+        const [x, y] = P(a, b);
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  const ratio = (x1 - x0) / Math.max(1, y1 - y0);
+  portraitAspectCache.set(m.id, ratio);
+  return ratio;
+}
+const isStackedPortrait = (m: MapDef) => PORTRAIT.matches && portraitAspect(m) >= 0.5;
+
 /**
- * Phones held upright: size the board column so the turned board fills the height it has, and the panels
- * beside it keep enough width for readable order names and player cards.
+ * Phones held upright: square/medium maps (p-stack) take full width above the players strip;
+ * tall ribbon maps sit beside a compact right column sized to fit readable order names.
  */
 function fitBoard(root: HTMLElement): boolean {
   const game = root.querySelector<HTMLElement>('.game');
@@ -2530,15 +2568,21 @@ function fitBoard(root: HTMLElement): boolean {
   }
   const [, , w, h] = (svg.dataset.box ?? '').split(' ').map(Number);
   const schem = svg.classList.contains('schem');
-  const minSide = game.clientWidth >= 385 ? 168 : 154;
-  const maxBw = Math.max(118, Math.min(game.clientWidth * (schem ? 0.54 : 0.58), game.clientWidth - minSide - 24));
-  const bw = Math.round(Math.min(board.clientHeight * (w / h), maxBw));
-  game.style.setProperty('--bw', `${bw}px`);
-  lastBoardWidth = bw;
+  const stacked = game.classList.contains('p-stack');
+  if (stacked) {
+    game.style.removeProperty('--bw');
+    lastBoardWidth = board.clientWidth;
+  } else {
+    const minSide = game.clientWidth >= 385 ? 142 : 134;
+    const maxBw = Math.max(118, Math.min(game.clientWidth * (schem ? 0.58 : 0.63), game.clientWidth - minSide - 24));
+    const bw = Math.round(Math.min(board.clientHeight * (w / h), maxBw));
+    game.style.setProperty('--bw', `${bw}px`);
+    lastBoardWidth = bw;
+  }
   if (schem) return false;
   const scale = Math.min(svg.clientWidth / w, svg.clientHeight / h);
   if (!scale) return false;
-  const compact = Math.min(1, Math.max(0.62, (h * scale) / 390));
+  const compact = Math.min(1, Math.max(0.62, (h * scale) / (stacked ? 320 : 390)));
   if (Math.abs(scale - rotScale) / rotScale < 0.04 && Math.abs(compact - rotCompact) < 0.04) return false;
   rotScale = scale;
   rotCompact = compact;
@@ -2548,12 +2592,16 @@ let lastBoardWidth = 0;
 
 /** Computes the SVG anchor points aligned with the docked HTML `.board-supply` pill at the bottom of `.board`. */
 function portraitSupplyPoints(ui: UI, box: [number, number, number, number]): [number, number][] {
-  const sx = box[0] + box[2] / 2;
+  const stacked = !!ui.state && isStackedPortrait(ui.state.map);
+  let sx = box[0] + box[2] * (stacked ? 0.78 : 0.5);
   let sy = box[1] + box[3] - 10;
   const boardEl = ui.root.querySelector<HTMLElement>('.board');
   if (boardEl && boardEl.clientWidth > 0 && boardEl.clientHeight > 0) {
     const scale = Math.min(boardEl.clientWidth / box[2], boardEl.clientHeight / box[3]);
-    if (scale > 0) sy = box[1] + box[3] / 2 + (boardEl.clientHeight / 2 - 16) / scale;
+    if (scale > 0) {
+      sy = box[1] + box[3] / 2 + (boardEl.clientHeight / 2 - 16) / scale;
+      if (stacked) sx = box[0] + box[2] / 2 + (boardEl.clientWidth / 2 - 58) / scale;
+    }
   }
   return [0, 1, 2].map((f): [number, number] => [sx + (f - 1) * 24, sy]);
 }

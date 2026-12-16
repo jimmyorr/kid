@@ -845,11 +845,11 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 
   /* Order: a list, one region per row. */
   .order { grid-area: order; display: flex; flex-direction: column; gap: 2px; overflow: visible; padding: 0; }
-  .order .slot { display: flex; align-items: center; gap: 4px; flex: none; min-height: 26px; padding: 2px 5px; border-radius: 7px; }
+  .order .slot { display: flex; align-items: center; gap: 3px; flex: none; min-height: 25px; padding: 2px 4px; border-radius: 7px; }
   .slot-top { display: contents; }
-  .slot .rname { order: 1; flex: 1; font-size: 12px; }
+  .slot .rname { order: 1; flex: 1; font-size: 11.5px; }
   .slot-end { order: 2; }
-  .slot .num { min-width: 9px; font-size: 11.5px; }
+  .slot .num { min-width: 9px; font-size: 11px; }
 
   .track { grid-area: track; align-self: start; display: flex; align-items: center; justify-content: space-between; gap: 4px; font: italic 12px Georgia, serif; color: var(--muted); padding: 0 2px 0 4px; min-width: 0; }
   .track-name { flex: none; white-space: nowrap; }
@@ -859,7 +859,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .track i.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
 
   .board { grid-area: board; min-height: 0; justify-content: center; }
-  .move-banner { top: 6px; padding: 3px 8px; gap: 4px; font-size: 11px; max-width: calc(100% - 10px); }
+  .move-banner { top: 6px; padding: 3px 8px; gap: 4px; font-size: 11px; max-width: calc(100% - 10px); z-index: 5; }
   .move-banner .card-ico { width: 18px; height: 12px; }
   /* Portrait fits on one screen without page scrolling, so let the map own touch gestures for pinching. */
   .map { touch-action: none; }
@@ -868,11 +868,11 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .status { display: contents; }
   .players { grid-area: players; flex-direction: column; flex-wrap: nowrap; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; gap: 4px; min-height: 0; align-items: stretch; }
   /* Compact portrait player card so all 3 players remain visible even on 375x667. */
-  .player { min-width: 0; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: 1px; column-gap: 4px; padding: 2px 6px 3px 11px; font-size: 11.5px; line-height: 1.2; }
+  .player { min-width: 0; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: 1px; column-gap: 3px; padding: 2px 5px 3px 10px; font-size: 11.5px; line-height: 1.2; }
   .player .pname { flex: 1 0 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .player .court { display: inline-flex; align-items: center; }
   .player .dot { min-width: 17px; height: 17px; font-size: 10.5px; margin-right: 2px; padding: 0 3px; }
-  .player .pmeta { flex: 0 1 auto; font-size: 10px; white-space: nowrap; }
+  .player .pmeta { flex: 0 1 auto; font-size: 9.5px; white-space: nowrap; }
   .court-lbl { display: none; }
 
   /* Portrait Hints toggle + full-width expandable Standings sheet */
@@ -895,13 +895,55 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .hints-sheet .standings .st-row { grid-template-columns: 102px 1fr; gap: 6px; }
   .hints-close { position: absolute; top: 5px; right: 5px; min-width: 28px; min-height: 28px; padding: 0; border: 0; color: var(--muted); font-size: 12px; }
 
+  /* Full-width stacked portrait layout for square & medium maps (Cowneck, Great Britain, New Jersey). */
+  .game.p-stack {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: 'order' 'board' 'players' 'log' 'tray';
+    gap: 5px;
+  }
+  .game.p-stack .order { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
+  .game.p-stack .order .slot {
+    display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+    gap: 1px; min-height: 32px; padding: 2px 5px; border-radius: 7px;
+  }
+  .game.p-stack .slot-top { display: flex; align-items: center; gap: 3px; }
+  .game.p-stack .slot .num { min-width: 0; font-size: 10px; }
+  .game.p-stack .slot .swatch { width: 8px; height: 8px; }
+  .game.p-stack .slot-end { order: 0; margin-left: auto; }
+  .game.p-stack .slot .rname { order: 0; flex: none; font-size: 10.5px; line-height: 1.15; }
+  .game.p-stack .board-hud {
+    position: absolute; left: 6px; right: 6px; bottom: 5px; z-index: 4;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: none;
+  }
+  .game.p-stack .board-hud .track {
+    grid-area: auto; align-self: auto; padding: 2px 7px; border-radius: 999px; gap: 4px;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    font-size: 11px; pointer-events: auto;
+  }
+  .game.p-stack .board-hud .track i { width: 17px; height: 17px; font-size: 9px; }
+  .game.p-stack .board-hud .board-supply { position: static; left: auto; bottom: auto; transform: none; max-width: none; }
+  .game.p-stack .board-hints { position: absolute; top: 5px; right: 6px; z-index: 4; }
+  .game.p-stack .board-hints .hints-toggle {
+    width: auto; min-height: 24px; padding: 2px 8px; border-radius: 999px;
+    background: color-mix(in srgb, var(--panel) 90%, transparent);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  }
+  .game.p-stack .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; overflow: visible; }
+  .game.p-stack .player { padding: 3px 6px 3px 10px; row-gap: 2px; column-gap: 4px; }
+  .game.p-stack .player .dot { min-width: 16px; height: 16px; font-size: 10px; }
+  .game.p-stack .player .pmeta { font-size: 9.5px; }
+
   /* Log: the latest moves; tap for the whole log. */
-  /* Always three rows tall, so the board doesn't change size from turn to turn. */
-  .log-wrap { grid-area: log; display: block; position: relative; height: calc(3 * 16px + 10px); }
+  /* Always two rows tall when collapsed so the board gets maximum height without shifting between turns. */
+  .log-wrap { grid-area: log; display: block; position: relative; height: calc(2 * 16px + 8px); }
   .log { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; padding: 4px 26px 4px 9px; font-size: 12px; line-height: 16px; cursor: pointer; overflow: hidden; }
   .log:not(.open) > div { padding: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .log:not(.open) > div:not(.latest) { display: none; }
-  /* Collapsed: up to two rows for the move before, and one more for the latest line. */
+  /* Collapsed: if two latest lines are shown, clamp each to 1 row so no 3rd line peeks at the bottom. */
+  .log:not(.open) > div.latest:has(~ .latest),
   .log:not(.open) > div.latest + div.latest { -webkit-line-clamp: 1; }
   .log:not(.open) div + div { border-top: 0; }
   .log.open { height: auto; max-height: 55dvh; padding: 8px 24px 8px 11px; line-height: 1.4; overflow-x: hidden; overflow-y: auto; z-index: 5; box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35); }
@@ -945,10 +987,16 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .hand .muted { margin: 0; }
 }
 @media (max-width: 700px) and (orientation: portrait) and (max-height: 700px) {
+  .game.p-stack { gap: 4px; }
+  .game.p-stack .order .slot { min-height: 28px; padding: 1px 4px; }
+  .game.p-stack .slot .rname { font-size: 10px; }
   .game:has(.result) { height: 100dvh; overflow-y: auto; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 4px 8px; }
+  .game.p-stack:has(.result) { grid-template-rows: auto minmax(150px, 1fr) 0px auto auto; gap: 4px; }
   .game:has(.result) .board { min-height: 214px; }
+  .game.p-stack:has(.result) .board { min-height: 150px; }
   .game:has(.result) .players { display: none; }
   .game:has(.result) .order .slot { min-height: 22px; padding: 1px 5px; }
+  .game.p-stack:has(.result) .order .slot { min-height: 26px; padding: 1px 4px; }
   .game:has(.result) .result { padding: 9px 11px 10px; font-size: 12px; line-height: 1.28; }
   .game:has(.result) .result-head { margin-bottom: 3px; }
   .game:has(.result) .result h2 { font-size: 17px; }
