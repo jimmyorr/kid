@@ -302,7 +302,7 @@ button.ghost { background: transparent; }
 }
 .title-short { display: none; }
 .hdr-actions { display: flex; gap: 8px; }
-.hdr-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.hdr-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .hdr-actions .ico { width: 16px; height: 16px; }
 /* The invader's unrest spaces off the board: only used on phones held upright. */
 .track { display: none; }
