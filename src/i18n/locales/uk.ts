@@ -61,6 +61,8 @@ const uk: TranslationTable = {
   'This card has no legal target right now. You can still play it (and still take a follower).': 'Ця карта зараз не має цілей. Її все одно можна зіграти (і взяти прибічника).',
   'Play with no effect': 'Зіграти без ефекту',
   'Pick a highlighted region for the 2 new followers.': 'Оберіть підсвічений регіон для 2 нових прибічників.',
+  'Pick a highlighted region for the last {faction} follower in supply.': 'Оберіть підсвічений регіон для останнього прибічника ({faction}) у запасі.',
+  'No {factions} left in supply.': 'У запасі не залишилося: {factions}.',
   'Pick a region for the {faction} follower.': 'Оберіть регіон для прибічника ({faction}).',
   'Pick the second region to swap with.': 'Оберіть другий регіон для обміну.',
   'Pick two upcoming regions in the order bar to swap.': 'Оберіть два майбутні регіони на шкалі порядку.',

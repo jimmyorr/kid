@@ -61,6 +61,8 @@ const tr: TranslationTable = {
   'This card has no legal target right now. You can still play it (and still take a follower).': 'Bu kartın şu an geçerli hedefi yok. Yine de oynayabilir (ve destekçi alabilirsin).',
   'Play with no effect': 'Etkisiz oyna',
   'Pick a highlighted region for the 2 new followers.': '2 yeni destekçi için vurgulu bir bölge seç.',
+  'Pick a highlighted region for the last {faction} follower in supply.': 'Yedekte kalan son {faction} destekçisi için vurgulu bir bölge seç.',
+  'No {factions} left in supply.': 'Yedekte {factions} kalmadı.',
   'Pick a region for the {faction} follower.': '{faction} destekçisi için bir bölge seç.',
   'Pick the second region to swap with.': 'Değiştirilecek ikinci bölgeyi seç.',
   'Pick two upcoming regions in the order bar to swap.': 'Sıra çubuğundan yer değiştirecek iki bölge seç.',

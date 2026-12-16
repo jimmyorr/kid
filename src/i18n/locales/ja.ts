@@ -61,6 +61,8 @@ const ja: TranslationTable = {
   'This card has no legal target right now. You can still play it (and still take a follower).': '現在このカードの対象がありません。効果なしで使い、支持者を1つ獲得できます。',
   'Play with no effect': '効果なしで使う',
   'Pick a highlighted region for the 2 new followers.': '新しい支持者2つを置く強調地域を選んでください。',
+  'Pick a highlighted region for the last {faction} follower in supply.': 'サプライ最後の{faction}の支持者を置く強調地域を選んでください。',
+  'No {factions} left in supply.': 'サプライに{factions}が残っていません。',
   'Pick a region for the {faction} follower.': '{faction}の支持者を置く地域を選んでください。',
   'Pick the second region to swap with.': '入れ替える2つ目の地域を選んでください。',
   'Pick two upcoming regions in the order bar to swap.': '順番バーから入れ替える2つの未解決地域を選んでください。',

@@ -61,6 +61,8 @@ const zhTW: TranslationTable = {
   'This card has no legal target right now. You can still play it (and still take a follower).': '此牌目前無合法目標，但仍可打出（並照常徵召1枚追隨者）。',
   'Play with no effect': '無效果打出',
   'Pick a highlighted region for the 2 new followers.': '選擇一個高亮地區放置2枚新追隨者。',
+  'Pick a highlighted region for the last {faction} follower in supply.': '選擇一個高亮地區放置供應中最後1枚{faction}追隨者。',
+  'No {factions} left in supply.': '供應中已無{factions}。',
   'Pick a region for the {faction} follower.': '為{faction}追隨者選擇一個地區。',
   'Pick the second region to swap with.': '選擇第二個要交換的地區。',
   'Pick two upcoming regions in the order bar to swap.': '在順序條中選擇兩個待結算地區進行交換。',

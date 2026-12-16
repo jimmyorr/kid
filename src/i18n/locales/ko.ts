@@ -61,6 +61,8 @@ const ko: TranslationTable = {
   'This card has no legal target right now. You can still play it (and still take a follower).': '현재 이 카드의 대상이 없습니다. 효과 없이 내고 추종자 1개를 가져올 수 있습니다.',
   'Play with no effect': '효과 없이 사용',
   'Pick a highlighted region for the 2 new followers.': '새 추종자 2개를 놓을 강조된 지역을 선택하세요.',
+  'Pick a highlighted region for the last {faction} follower in supply.': '공급처에 남은 마지막 {faction} 추종자를 놓을 강조된 지역을 선택하세요.',
+  'No {factions} left in supply.': '공급처에 남은 {factions}이(가) 없습니다.',
   'Pick a region for the {faction} follower.': '{faction} 추종자를 놓을 지역을 선택하세요.',
   'Pick the second region to swap with.': '교환할 두 번째 지역을 선택하세요.',
   'Pick two upcoming regions in the order bar to swap.': '순서 바에서 바꿀 두 지역을 선택하세요.',

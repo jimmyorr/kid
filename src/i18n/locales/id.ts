@@ -61,6 +61,8 @@ const id: TranslationTable = {
   'This card has no legal target right now. You can still play it (and still take a follower).': 'Kartu ini belum punya target sah. Anda tetap bisa memainkannya (dan mengambil pengikut).',
   'Play with no effect': 'Mainkan tanpa efek',
   'Pick a highlighted region for the 2 new followers.': 'Pilih wilayah tersorot untuk 2 pengikut baru.',
+  'Pick a highlighted region for the last {faction} follower in supply.': 'Pilih wilayah tersorot untuk pengikut {faction} terakhir di persediaan.',
+  'No {factions} left in supply.': 'Tidak ada {factions} tersisa di persediaan.',
   'Pick a region for the {faction} follower.': 'Pilih wilayah untuk pengikut {faction}.',
   'Pick the second region to swap with.': 'Pilih wilayah kedua untuk ditukar.',
   'Pick two upcoming regions in the order bar to swap.': 'Pilih dua wilayah mendatang di bilah urutan.',

@@ -61,6 +61,8 @@ const de: TranslationTable = {
   'This card has no legal target right now. You can still play it (and still take a follower).': 'Diese Karte hat derzeit kein Ziel. Du kannst sie trotzdem spielen (und einen Gefolgsmann nehmen).',
   'Play with no effect': 'Ohne Effekt spielen',
   'Pick a highlighted region for the 2 new followers.': 'Wähle eine markierte Region für die 2 neuen Gefolgsleute.',
+  'Pick a highlighted region for the last {faction} follower in supply.': 'Wähle eine markierte Region für den letzten {faction}-Gefolgsmann im Vorrat.',
+  'No {factions} left in supply.': 'Keine {factions} mehr im Vorrat.',
   'Pick a region for the {faction} follower.': 'Wähle eine Region für den {faction}-Gefolgsmann.',
   'Pick the second region to swap with.': 'Wähle die zweite Region zum Tauschen.',
   'Pick two upcoming regions in the order bar to swap.': 'Wähle zwei kommende Regionen in der Leiste zum Tauschen.',

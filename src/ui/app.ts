@@ -924,20 +924,35 @@ function clickables(ui: UI): Clickables {
       (only.kind === 'scheme' && !only.a) ||
       (only.kind === 'gather' && only.regions.every((r) => r === null)));
   if (noEffect) {
-    c.prompt = t('This card has no legal target right now. You can still play it (and still take a follower).');
+    const card = s.players[seat].hand[sel.card];
+    const emptyNote =
+      card?.kind === 'rally' && card.faction !== undefined && s.supply[card.faction] === 0
+        ? `${t('No {factions} left in supply.', { factions: localizeFaction(s, card.faction) })} `
+        : card?.kind === 'gather' && s.supply.every((n) => n === 0)
+          ? `${t('No {factions} left in supply.', { factions: joinList([0, 1, 2].map((k) => localizeFaction(s, k))) })} `
+          : '';
+    c.prompt = emptyNote + t('This card has no legal target right now. You can still play it (and still take a follower).');
     c.confirm = { label: t('Play with no effect'), move: only };
     return c;
   }
   switch (sel.kind) {
     case 'rally': {
       for (const m of cand) if (m.kind === 'rally' && m.region !== null) c.regions.add(m.region);
-      c.prompt = t('Pick a highlighted region for the 2 new followers.');
+      const rf = s.players[seat].hand[sel.card]?.faction;
+      c.prompt =
+        rf !== undefined && s.supply[rf] === 1
+          ? t('Pick a highlighted region for the last {faction} follower in supply.', { faction: localizeFaction(s, rf) })
+          : t('Pick a highlighted region for the 2 new followers.');
       break;
     }
     case 'gather': {
       const f = sel.regions.length;
       for (const m of cand) if (m.kind === 'gather' && m.regions[f] !== null) c.regions.add(m.regions[f]!);
-      c.prompt = t('Pick a region for the {faction} follower.', { faction: localizeFaction(s, f) });
+      const out = [0, 1, 2].filter((k) => s.supply[k] === 0);
+      const base = t('Pick a region for the {faction} follower.', { faction: localizeFaction(s, f) });
+      c.prompt = out.length
+        ? `${base} ${t('No {factions} left in supply.', { factions: joinList(out.map((k) => localizeFaction(s, k))) })}`
+        : base;
       break;
     }
     case 'bargain': {
@@ -1801,23 +1816,30 @@ function cardHelp(s: GameState, c: Card): string {
 }
 
 /** Compact SVG diagram illustrating a card's action so cards read at a glance. */
-function cardIcon(s: GameState, c: Card): string {
+function cardIcon(s: GameState, c: Card, liveSupply = false): string {
   const wrap = (inner: string) => `<svg viewBox="0 0 28 18" class="card-ico" aria-hidden="true">${inner}</svg>`;
+  const dot = (cx: number, r: number, col: string, available: boolean) =>
+    available
+      ? `<circle cx="${cx}" cy="9" r="${r}" fill="${col}" stroke="#1d1d1d" stroke-width="1"/>`
+      : `<circle cx="${cx}" cy="9" r="${r}" fill="none" stroke="${col}" stroke-width="1.3" stroke-dasharray="2.1 1.4" opacity="0.8"/>` +
+        `<path d="M${(cx - 2.3).toFixed(1)} 11.3L${(cx + 2.3).toFixed(1)} 6.7" stroke="${col}" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>`;
   switch (c.kind) {
     case 'rally': {
-      const col = s.map.factions[c.faction!].color;
+      const f = c.faction!;
+      const col = s.map.factions[f].color;
+      const avail = liveSupply ? s.supply[f] : 2;
       return wrap(
-        `<path d="M4 9h4M6 7v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>` +
-          `<circle cx="14.5" cy="9" r="3.6" fill="${col}" stroke="#1d1d1d" stroke-width="1"/>` +
-          `<circle cx="22.5" cy="9" r="3.6" fill="${col}" stroke="#1d1d1d" stroke-width="1"/>`,
+        `<path d="M4 9h4M6 7v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"${avail === 0 ? ' opacity="0.45"' : ''}/>` +
+          dot(14.5, 3.6, col, avail >= 1) +
+          dot(22.5, 3.6, col, avail >= 2),
       );
     }
     case 'gather': {
-      const [c0, c1, c2] = s.map.factions.map((f) => f.color);
+      const cols = s.map.factions.map((f) => f.color);
       return wrap(
-        `<circle cx="6.5" cy="9" r="3.4" fill="${c0}" stroke="#1d1d1d" stroke-width="1"/>` +
-          `<circle cx="14" cy="9" r="3.4" fill="${c1}" stroke="#1d1d1d" stroke-width="1"/>` +
-          `<circle cx="21.5" cy="9" r="3.4" fill="${c2}" stroke="#1d1d1d" stroke-width="1"/>`,
+        dot(6.5, 3.4, cols[0], !liveSupply || s.supply[0] > 0) +
+          dot(14, 3.4, cols[1], !liveSupply || s.supply[1] > 0) +
+          dot(21.5, 3.4, cols[2], !liveSupply || s.supply[2] > 0),
       );
     }
     case 'bargain':
@@ -1943,7 +1965,7 @@ function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null): string 
   return `<div class="board-supply" aria-label="${esc(t('Follower supply'))}"><span class="bs-lbl">${esc(t('Supply'))}</span>${dots}</div>`;
 }
 
-/** Visual placement step indicator in the prompt bar (e.g. ✓ Red → ● Blue → ○ Yellow for Place 3). */
+/** Visual placement step indicator in the prompt bar (e.g. ✓ Red → +1 Blue → ✕ Yellow for Place 3). */
 function renderPromptSteps(ui: UI, s: GameState): string {
   const sel = ui.sel;
   if (!sel) return '';
@@ -1952,11 +1974,11 @@ function renderPromptSteps(ui: UI, s: GameState): string {
     const pips = [0, 1, 2]
       .map((f) => {
         const fd = s.map.factions[f];
-        const placed = f < active && sel.regions[f] !== null;
-        const skipped = f < active && sel.regions[f] === null;
-        const cur = f === active;
-        const cls = ['ps-dot', placed ? 'done' : '', skipped ? 'skip' : '', cur ? 'active' : ''].filter(Boolean).join(' ');
-        const glyph = placed ? '✓' : skipped ? '–' : cur ? '+1' : '';
+        const empty = s.supply[f] === 0 || (f < active && sel.regions[f] === null);
+        const placed = !empty && f < active && sel.regions[f] !== null;
+        const cur = !empty && f === active;
+        const cls = ['ps-dot', placed ? 'done' : '', empty ? 'skip' : '', cur ? 'active' : ''].filter(Boolean).join(' ');
+        const glyph = placed ? '✓' : empty ? '✕' : cur ? '+1' : '';
         return `<span class="${cls}" style="--fc:${fd.color};--fi:${fd.ink}">${glyph}</span>`;
       })
       .join('');
@@ -1965,9 +1987,10 @@ function renderPromptSteps(ui: UI, s: GameState): string {
   if (sel.kind === 'rally') {
     const seat = viewerSeat(ui);
     const card = seat !== null ? s.players[seat].hand[sel.card] : null;
-    if (card?.kind === 'rally' && card.faction !== undefined) {
+    if (card?.kind === 'rally' && card.faction !== undefined && s.supply[card.faction] > 0) {
       const fd = s.map.factions[card.faction];
-      return `<span class="place-steps" aria-hidden="true"><span class="ps-dot active" style="--fc:${fd.color};--fi:${fd.ink}">+2</span></span>`;
+      const count = Math.min(2, s.supply[card.faction]);
+      return `<span class="place-steps" aria-hidden="true"><span class="ps-dot active" style="--fc:${fd.color};--fi:${fd.ink}">+${count}</span></span>`;
     }
   }
   return '';
@@ -2085,9 +2108,12 @@ function renderGame(ui: UI): string {
             .map((c, i) => {
               const fd = c.kind === 'rally' ? s.map.factions[c.faction!] : null;
               const usable = myTurn && s.phase === 'act';
+              const emptySupply =
+                (c.kind === 'rally' && s.supply[c.faction!] === 0) ||
+                (c.kind === 'gather' && s.supply.every((n) => n === 0));
               // aria-disabled rather than disabled, so a long press can still show the card's text on an opponent's turn.
-              return `<button class="card ${selCard === i ? 'selected' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
-                <span class="card-head"><span class="card-name">${esc(localizeCard(s, c)).replace(/-/g, '\u2011')}</span>${cardIcon(s, c)}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
+              return `<button class="card ${selCard === i ? 'selected' : ''} ${emptySupply ? 'supply-empty' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
+                <span class="card-head"><span class="card-name">${esc(localizeCard(s, c)).replace(/-/g, '\u2011')}</span>${cardIcon(s, c, true)}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
             .join('') || `<p class="muted">${esc(t('No cards left.'))}</p>`}
         </div>`
@@ -2580,12 +2606,17 @@ function renderSupplyTraySvg(
       const style = styleVal ? ` style="${styleVal}"` : '';
       const ping = fxArc || fa.cls ? `<circle class="ping" cx="${px}" cy="${py}" r="${r}"/>` : '';
       const desc = t('{n} {faction} in supply', { n, faction: localizeFaction(s, f) });
+      const slash =
+        n === 0
+          ? `<path class="supply-slash" d="M${(px - r * 0.68).toFixed(1)} ${(py + r * 0.68).toFixed(1)}L${(px + r * 0.68).toFixed(1)} ${(py - r * 0.68).toFixed(1)}" stroke="${fd.color}"/>`
+          : '';
       return (
         `<g class="${cls}"${style}>${ping}` +
         (n > 0 ? `<circle class="chip-drop" cx="${px}" cy="${py + 1.4}" r="${r}"/>` : '') +
-        `<circle class="chip-base" cx="${px}" cy="${py}" r="${r}" fill="${n > 0 ? fd.color : 'none'}"/>` +
+        `<circle class="chip-base" cx="${px}" cy="${py}" r="${r}" fill="${n > 0 ? fd.color : 'none'}"${n === 0 ? ` stroke="${fd.color}"` : ''}/>` +
+        slash +
         (n > 0 ? `<circle class="chip-sheen" cx="${px}" cy="${py}" r="${(r - 0.6).toFixed(2)}" fill="url(#kid-chip-sheen)"/>` : '') +
-        `<text x="${px}" y="${py + 4.5}" fill="${n > 0 ? fd.ink : 'var(--muted)'}">${n}</text><title>${esc(desc)}</title></g>`
+        `<text x="${px}" y="${py + 4.5}" fill="${n > 0 ? fd.ink : 'var(--ink)'}">${n}</text><title>${esc(desc)}</title></g>`
       );
     })
     .join('');
