@@ -83,7 +83,8 @@ interface UI {
   thinking: boolean;
   requestId: number;
   worker: Worker | null;
-  pendingBot?: { id: number; state: GameState; level: BotLevel } | null;
+  pendingBot?: { id: number; state: GameState; level: BotLevel; startedAt: number } | null;
+  botWatchdog?: number;
   history: GameState[];
   /** Every GameState snapshot recorded in the current game, for post-game replay & win graph. */
   timeline: GameState[];
@@ -417,10 +418,23 @@ function createBotWorker(): Worker | null {
   }
 }
 
+function clearBotWatchdog(ui: UI) {
+  if (ui.botWatchdog !== undefined) {
+    clearTimeout(ui.botWatchdog);
+    ui.botWatchdog = undefined;
+  }
+}
+
 function runBotOnMainThread(ui: UI, id: number, state: GameState, level: BotLevel) {
   setTimeout(() => {
     if (id !== ui.requestId || !ui.state || ui.mp) return;
-    const move = chooseMove(state, level);
+    clearBotWatchdog(ui);
+    let move: Move;
+    try {
+      move = chooseMove(state, level);
+    } catch {
+      move = state.phase === 'summon' ? summonMoves(state)[0] : { kind: 'pass' };
+    }
     if (id !== ui.requestId || !ui.state || ui.mp) return;
     ui.thinking = false;
     ui.pendingBot = null;
@@ -462,6 +476,7 @@ export function startApp(root: HTMLElement) {
     logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
   };
   const handleWorkerFailure = () => {
+    clearBotWatchdog(ui);
     if (ui.worker) {
       try {
         ui.worker.terminate();
@@ -478,6 +493,7 @@ export function startApp(root: HTMLElement) {
   if (ui.worker) {
     ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
       if (e.data.id !== ui.requestId || !ui.state || ui.mp) return;
+      clearBotWatchdog(ui);
       ui.thinking = false;
       ui.pendingBot = null;
       commit(ui, e.data.move);
@@ -488,6 +504,14 @@ export function startApp(root: HTMLElement) {
     };
     ui.worker.onmessageerror = handleWorkerFailure;
   }
+  // If iOS Safari/PWA suspends a Web Worker while backgrounded or in PiP, recover cleanly on return.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const pending = ui.pendingBot;
+    if (pending && pending.id === ui.requestId && ui.thinking && ui.state && !ui.mp && Date.now() - pending.startedAt > 5000) {
+      handleWorkerFailure();
+    }
+  });
   applyTheme(ui.setup.theme);
   darkQuery.addEventListener('change', () => applyTheme(ui.setup.theme));
   window.addEventListener('online', () => {
@@ -837,12 +861,25 @@ function maybeBot(ui: UI, afterHuman = false) {
   if (!level) return;
   ui.thinking = true;
   const id = ++ui.requestId;
-  ui.pendingBot = { id, state: s, level };
+  ui.pendingBot = { id, state: s, level, startedAt: Date.now() };
   render(ui);
   // Give the previous move's staggered piece flight a full beat to land before the next bot action fires.
   const base = s.phase === 'summon' ? BOT_SUMMON_DELAY_MS : afterHuman ? BOT_ACT_AFTER_HUMAN_MS : BOT_ACT_AFTER_BOT_MS;
   const seqMs = ui.activeFx ? fxSequenceMs(ui.activeFx) : 0;
   const delay = Math.max(base, seqMs > 0 ? seqMs + 280 : 0);
+  clearBotWatchdog(ui);
+  ui.botWatchdog = window.setTimeout(() => {
+    if (id !== ui.requestId || !ui.thinking || !ui.state || ui.mp) return;
+    if (ui.worker) {
+      try {
+        ui.worker.terminate();
+      } catch {
+        /* ignore */
+      }
+      ui.worker = null;
+    }
+    runBotOnMainThread(ui, id, s, level);
+  }, delay + 8000);
   setTimeout(() => {
     if (id !== ui.requestId || !ui.state || ui.mp) return;
     if (ui.worker) {
@@ -1944,9 +1981,9 @@ function cardIcon(s: GameState, c: Card, liveSupply = false): string {
       : `<circle cx="${cx}" cy="9" r="${(r - 0.3).toFixed(1)}" fill="none" stroke="color-mix(in srgb, ${col} 78%, var(--ink))" stroke-width="1.5" opacity="0.82"/>`;
   switch (c.kind) {
     case 'rally': {
-      const f = c.faction!;
-      const col = s.map.factions[f].color;
-      const avail = liveSupply ? s.supply[f] : 2;
+      const f = c.faction;
+      const col = f !== undefined ? s.map.factions[f]?.color ?? 'currentColor' : 'currentColor';
+      const avail = liveSupply && f !== undefined ? s.supply[f] : 2;
       return wrap(
         `<path d="M4 9h4M6 7v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"${avail === 0 ? ' opacity="0.45"' : ''}/>` +
           dot(14.5, 3.6, col, avail >= 1) +

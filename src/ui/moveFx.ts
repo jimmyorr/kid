@@ -116,11 +116,11 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
   } else {
     const card = before.players[actor]?.hand[move.card];
     cardKind = card?.kind;
+    if (card?.kind === 'rally' && card.faction !== undefined) badgeFaction = card.faction;
     headline = card ? localizeCard(before, card) : move.kind;
 
     if (move.kind === 'rally' && move.region !== null && card && card.kind === 'rally' && card.faction !== undefined) {
       const f = card.faction;
-      badgeFaction = f;
       const added = after.regions[move.region].followers[f] - before.regions[move.region].followers[f];
       detail = regionName(move.region);
       if (added > 0) {

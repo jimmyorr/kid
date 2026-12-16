@@ -89,6 +89,20 @@ describe('moveFx', () => {
     expect(svg).toContain('+2');
   });
 
+  it('preserves badgeFaction for no-effect rally plays when supply is empty', () => {
+    const before = createGame(longIsland, { players: PLAYERS, seed: 42 });
+    before.supply[2] = 0;
+    const yellowCard = before.players[before.current].hand.findIndex((c) => c.kind === 'rally' && c.faction === 2);
+    expect(yellowCard).toBeGreaterThanOrEqual(0);
+    const noEffectRally = { kind: 'rally' as const, card: yellowCard, region: null };
+    const after = applyMove(before, noEffectRally);
+    const fx = buildMoveFx(before, after, noEffectRally, 4100);
+
+    expect(fx.cardKind).toBe('rally');
+    expect(fx.badgeFaction).toBe(2);
+    expect(fx.arcs).toHaveLength(0);
+  });
+
   it('launches three sequentially staggered supply arcs for gather (Place 3)', () => {
     const before = createGame(longIsland, { players: PLAYERS, seed: 42 });
     const gather = legalMoves(before).find((m) => m.kind === 'gather' && m.regions.every((r) => r !== null))!;
