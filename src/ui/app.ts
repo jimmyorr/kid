@@ -2713,12 +2713,15 @@ function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y:
     parts.push(`<g class="${cls}" ${fa.style ? `style="${fa.style}"` : ''} data-act="region" data-n="${i}"${a11y}>${rect(tiles[i])} fill="${fills[i]}"/><title>${esc(r.name)}</title></g>`);
   }
   if (nextRegion >= 0) parts.push(`<g class="next-outline" aria-hidden="true">${rect(tiles[nextRegion])}/></g>`);
-  m.regions.forEach((r, i) => {
+  const wrapped = m.regions.map((r) => wrapName(r.name, rot ? 11 : 20));
+  const LF = Math.min(
+    LF0,
+    ...m.regions.map((_, i) => (tiles[i].w - 12) / (0.66 * Math.max(...wrapped[i].map((l) => l.length)))),
+  );
+  m.regions.forEach((_, i) => {
     const tl = tiles[i];
     // The name along the top of the tile (two lines if it's long on a phone), the pieces centered below it.
-    const lines = wrapName(r.name, rot ? 11 : 20);
-    // A long single word shrinks to fit inside the tile with breathing room at the edges.
-    const LF = Math.min(LF0, (tl.w - 12) / (0.66 * Math.max(...lines.map((l) => l.length))));
+    const lines = wrapped[i];
     const nameH = lines.length * LF * 1.15;
     const x = tl.x + tl.w / 2;
     const top = tl.y + 6;
@@ -2811,57 +2814,71 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
 }
 
 /**
- * Where to put each region's name on the turned board. Names sit upright above (or below) the
- * region's pieces, clamped inside the viewBox and nudged sideways or scaled slightly if needed
+ * Where to put each region's name on the turned board. All regions share a single uniform font
+ * size; names sit upright above or below their pieces and nudge sideways/vertically if needed
  * to stay clear of neighboring pieces and labels.
  */
 function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, box: number[]) {
   type Box = PieceBox;
   const hit = boxesHit;
   const pieceBox = pieces.map((p) => p.box);
-  const placed: Box[] = [];
   const baseLF = rotSizes().LF;
-  return m.regions.map((r, i) => {
-    const [cx] = pieces[i].c;
-    const pb = pieceBox[i];
-    const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= box[1] + box[3];
-    const clear = (b: Box) => inside(b) && !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b));
-    for (const size of [baseLF, baseLF * 0.86, baseLF * 0.74]) {
-      const w = r.name.length * size * 0.64 + size * 0.7;
+  const homes = new Set(m.factions.map((f) => f.home));
+  const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= box[1] + box[3];
+
+  const trySize = (size: number, allowPieceOverlap: boolean) => {
+    const placed: Box[] = [];
+    const out: { x: number; y: number; size: number }[] = [];
+    for (let i = 0; i < m.regions.length; i++) {
+      const r = m.regions[i];
+      const [cx] = pieces[i].c;
+      const pb = pieceBox[i];
+      const chars = r.name.length + (homes.has(r.id) ? 1.5 : 0);
+      const w = chars * size * 0.56 + size * 0.65;
       const label = (x: number, y: number): Box => ({ x0: x - w / 2, x1: x + w / 2, y0: y - size * 1.05, y1: y + size * 0.35 });
       const clampX = (x: number) => Math.min(Math.max(x, box[0] + w / 2 + 4), box[0] + box[2] - w / 2 - 4);
-      const above = pb.y0 - size * 0.5;
-      const below = pb.y1 + size * 1.3;
-      const xs = [clampX(cx), clampX(cx - w * 0.4), clampX(cx + w * 0.4), clampX(cx - w * 0.7), clampX(cx + w * 0.7)];
-      for (const y of [above, below]) {
+      const ys = [pb.y0 - size * 0.45, pb.y1 + size * 1.25, pb.y0 - size * 1.1, pb.y1 + size * 1.85];
+      const xs = [0, -0.35, 0.35, -0.65, 0.65, -0.95, 0.95].map((k) => clampX(cx + k * w));
+      let found: { x: number; y: number; b: Box } | null = null;
+      for (const y of ys) {
         for (const x of xs) {
           const b = label(x, y);
-          if (clear(b)) {
-            placed.push(b);
-            return { x, y, size };
+          if (inside(b) && !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b))) {
+            found = { x, y, b };
+            break;
           }
         }
+        if (found) break;
       }
-      // If a narrow gap still overlaps another region's pieces slightly, prefer staying clear of other labels.
-      if (size < baseLF * 0.8) {
-        for (const y of [below, above]) {
+      if (!found && allowPieceOverlap) {
+        for (const y of ys) {
           for (const x of xs) {
             const b = label(x, y);
             if (inside(b) && !placed.some((p) => hit(p, b))) {
-              placed.push(b);
-              return { x, y, size };
+              found = { x, y, b };
+              break;
             }
           }
+          if (found) break;
         }
       }
+      if (!found) {
+        if (!allowPieceOverlap) return null;
+        const x = clampX(cx);
+        const y = Math.min(Math.max(pb.y1 + size * 1.25, box[1] + size * 1.1), box[1] + box[3] - size * 0.4);
+        found = { x, y, b: label(x, y) };
+      }
+      placed.push(found.b);
+      out.push({ x: found.x, y: found.y, size });
     }
-    const size = baseLF * 0.74;
-    const w = r.name.length * size * 0.64 + size * 0.7;
-    const x = Math.min(Math.max(cx, box[0] + w / 2 + 4), box[0] + box[2] - w / 2 - 4);
-    const y = Math.min(Math.max(pb.y1 + size * 1.3, box[1] + size * 1.1), box[1] + box[3] - size * 0.4);
-    placed.push({ x0: x - w / 2, x1: x + w / 2, y0: y - size * 1.05, y1: y + size * 0.35 });
-    return { x, y, size };
-  });
+    return out;
+  };
+
+  for (const size of [baseLF, baseLF * 0.9, baseLF * 0.84]) {
+    const res = trySize(size, false);
+    if (res) return res;
+  }
+  return trySize(baseLF * 0.88, true)!;
 }
 
 function renderEnd(ui: UI): string {
