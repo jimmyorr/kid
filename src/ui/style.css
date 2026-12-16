@@ -14,7 +14,7 @@
   --new: #fff6dc;
   --flash: #fff1b8;
   --warn: #b00020;
-  --shade: rgba(20, 30, 36, 0.45);
+  --shade: rgba(20, 30, 36, 0.52);
   --offshore: #dedad0;
   --offshore-line: #a49f92;
   --offshore-hatch: rgba(90, 82, 68, 0.16);
@@ -68,7 +68,7 @@
   --new: #3a3420;
   --flash: #5a4a14;
   --warn: #ff6b7d;
-  --shade: rgba(0, 0, 0, 0.6);
+  --shade: rgba(0, 0, 0, 0.68);
   --offshore: #2c353c;
   --offshore-line: #495660;
   --offshore-hatch: rgba(0, 0, 0, 0.24);
@@ -373,14 +373,16 @@ button.ghost { background: transparent; }
 .region :is(polygon, rect) { stroke: #332d26; stroke-width: 0.9; stroke-linejoin: round; transition: filter 0.15s; }
 .region.closed :is(polygon, rect) { filter: saturate(0.35) brightness(0.92); }
 .region.clickable { cursor: pointer; outline: none; }
-/* Wide orange halo; the region is drawn last so neighbors don't cover it. */
-.region.clickable :is(polygon, rect) { stroke: var(--hl); stroke-width: 5; stroke-linejoin: round; animation: pulse 1.2s ease-in-out infinite; }
+/* Crisp orange halo that stays clean even when zoomed in on detailed coastlines. */
+.region.clickable :is(polygon, rect) { stroke: var(--hl); stroke-width: 2.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; animation: pulse 1.2s ease-in-out infinite; }
 .region.clickable:hover :is(polygon, rect), .region.clickable:focus-visible :is(polygon, rect) { filter: brightness(1.1); }
-.region.clickable:focus-visible :is(polygon, rect) { stroke: var(--ink); stroke-width: 6; stroke-dasharray: 8 4; animation: none; }
+.region.clickable:focus-visible :is(polygon, rect) { stroke: var(--ink); stroke-width: 3.5; stroke-dasharray: 8 4; animation: none; }
+/* Subtle luminosity lift on the next region to be decided (paired with its accented label pill). */
+.map:not(.choosing) .region.next:not(.closed) :is(polygon, rect) { filter: brightness(1.08) saturate(1.12); }
 /* While picking a region, fade the ones you can't pick. */
 .map.choosing .region:not(.clickable) :is(polygon, rect) { filter: saturate(0.3) brightness(0.88); opacity: 0.75; }
 @keyframes pulse { 50% { stroke-opacity: 0.45; } }
-.next-outline :is(polygon, rect) { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; pointer-events: none; }
+.next-outline :is(polygon, rect) { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
 .context-land { fill: var(--context-land); stroke: var(--context-line); stroke-width: 0.85; stroke-linejoin: round; }
 .offshore { fill: var(--offshore); stroke: var(--offshore-line); stroke-width: 0.9; stroke-linejoin: round; }
 .offshore-hatch { stroke: none; }
@@ -396,6 +398,7 @@ button.ghost { background: transparent; }
 .home-mark { font-size: 0.82em; paint-order: stroke; stroke: rgba(20, 20, 20, 0.65); stroke-width: 1.4px; stroke-linejoin: round; }
 /* Soft parchment pill behind a region name (sized in decorateLabels). */
 .rl-bg { fill: rgba(253, 250, 243, 0.88); stroke: rgba(45, 38, 28, 0.22); stroke-width: 0.7; vector-effect: non-scaling-stroke; }
+.rlabel-g.next .rl-bg { fill: color-mix(in srgb, var(--accent) 16%, rgba(253, 250, 243, 0.96)); stroke: var(--accent); stroke-width: 1.8; }
 .chip-drop { fill: rgba(15, 22, 28, 0.28); stroke: none; pointer-events: none; }
 .chip-sheen { stroke: none; pointer-events: none; }
 .chip .chip-base { stroke: #1d1d1d; stroke-width: 1.8; }
@@ -504,7 +507,7 @@ button.ghost { background: transparent; }
 /* ---------- end & modals */
 html.modal-open { overflow: hidden; overscroll-behavior: none; }
 html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 0); width: 100%; overflow: hidden; }
-.overlay { position: fixed; inset: 0; z-index: 30; background: var(--shade); display: grid; place-items: center; padding: 16px; overflow: hidden; overscroll-behavior: contain; touch-action: none; }
+.overlay { position: fixed; inset: 0; z-index: 30; background: var(--shade); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); display: grid; place-items: center; padding: 16px; overflow: hidden; overscroll-behavior: contain; touch-action: none; }
 .end { background: var(--paper); border-radius: 14px; padding: 22px 26px; max-width: 440px; max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3); }
 .end h2 { font-size: 26px; margin-bottom: 8px; }
 .end p { margin: 4px 0; }
@@ -569,11 +572,13 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 [data-theme='dark'] .map { background: var(--water-mid); border-color: var(--line); }
 [data-theme='dark'] .region :is(polygon, rect) { stroke: #0b1317; }
 [data-theme='dark'] .sea-lane { stroke: #a8c7d4; }
-[data-theme='dark'] .map:not(.choosing) .region:not(.closed):not(.clickable) :is(polygon, rect) { filter: brightness(0.9); }
+[data-theme='dark'] .map:not(.choosing) .region:not(.closed):not(.clickable):not(.next) :is(polygon, rect) { filter: brightness(0.88); }
+[data-theme='dark'] .map:not(.choosing) .region.next:not(.closed):not(.clickable) :is(polygon, rect) { filter: brightness(1.06) saturate(1.08); }
 [data-theme='dark'] .rlabel { fill: #eef3f6; }
 [data-theme='dark'] .map .link { stroke: #56646d; }
 [data-theme='dark'] .map.schem { background: var(--panel); }
 [data-theme='dark'] .rl-bg { fill: rgba(12, 22, 28, 0.8); stroke: rgba(180, 210, 225, 0.22); }
+[data-theme='dark'] .rlabel-g.next .rl-bg { fill: color-mix(in srgb, var(--accent) 24%, rgba(12, 22, 28, 0.92)); stroke: var(--accent); stroke-width: 1.8; }
 [data-theme='dark'] .supply-tray { fill: rgba(14, 24, 30, 0.82); stroke: var(--neatline); }
 [data-theme='dark'] .supply-tray.schem-supply { fill: var(--offshore); stroke: var(--offshore-line); }
 [data-theme='dark'] .chip-drop { fill: rgba(0, 0, 0, 0.45); }

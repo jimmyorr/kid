@@ -1709,7 +1709,7 @@ function renderLobby(ui: UI): string {
   </main>`;
 }
 
-const GEAR = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6a8 8 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.7a8 8 0 0 1 0 2.2l2 1.7-1.7 2.9-2.5-.9a8 8 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a8 8 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.7a8 8 0 0 1 0-2.2l-2-1.7 1.7-2.9 2.5.9a8 8 0 0 1 1.9-1.1zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg>`;
+const GEAR = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="ico"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M10.21 5.34L10.35 2.64L13.65 2.64L13.79 5.34A6.9 6.9 0 0 1 16.88 7.12L19.28 5.89L20.93 8.75L18.66 10.21A6.9 6.9 0 0 1 18.66 13.79L20.93 15.25L19.28 18.11L16.88 16.88A6.9 6.9 0 0 1 13.79 18.66L13.65 21.36L10.35 21.36L10.21 18.66A6.9 6.9 0 0 1 7.12 16.88L4.72 18.11L3.07 15.25L5.34 13.79A6.9 6.9 0 0 1 5.34 10.21L3.07 8.75L4.72 5.89L7.12 7.12A6.9 6.9 0 0 1 10.21 5.34Z"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>`;
 
 const icon = (d: string) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="ico"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
 const ICONS = {
@@ -1996,6 +1996,23 @@ function renderPromptSteps(ui: UI, s: GameState): string {
   return '';
 }
 
+/** Escapes prompt text and styles localized faction names with the same bold color treatment used in Help. */
+function formatPlacementPrompt(s: GameState, text: string): string {
+  const byName = new Map<string, string>();
+  const patterns: string[] = [];
+  for (let f = 0; f < s.map.factions.length; f++) {
+    const name = esc(localizeFaction(s, f));
+    if (!name || byName.has(name)) continue;
+    byName.set(name, s.map.factions[f].id);
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const isCjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(name);
+    patterns.push(isCjk ? escaped : `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`);
+  }
+  if (!patterns.length) return esc(text);
+  const re = new RegExp(patterns.join('|'), 'gu');
+  return esc(text).replace(re, (m) => `<b class="fname fname-${byName.get(m)}">${m}</b>`);
+}
+
 function renderGame(ui: UI): string {
   const live = ui.state!;
   const scrubbing = !!live.end && ui.replayAt !== null && ui.timeline[ui.replayAt] !== undefined;
@@ -2030,6 +2047,10 @@ function renderGame(ui: UI): string {
   const promptText = playingCatchup
     ? t('Replaying opponent moves ({n}/{total})', { n: ui.catchupAt! + 1, total: ui.catchup.length })
     : cl.prompt;
+  const promptHtml =
+    !playingCatchup && (ui.sel?.kind === 'gather' || ui.sel?.kind === 'rally')
+      ? formatPlacementPrompt(s, promptText)
+      : esc(promptText);
   return `
   <div class="game" ${lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
@@ -2088,7 +2109,7 @@ function renderGame(ui: UI): string {
         live.end
           ? renderEnd(ui)
           : `<div class="prompt ${myTurn ? 'mine' : ''}">
-        <div class="prompt-text" aria-live="polite">${playingCatchup || cl.confirm ? '' : renderPromptSteps(ui, s)}<span>${esc(promptText)}</span></div>
+        <div class="prompt-text" aria-live="polite">${playingCatchup || cl.confirm ? '' : renderPromptSteps(ui, s)}<span>${promptHtml}</span></div>
         ${ui.mp?.error ? `<div class="mp-err">${esc(ui.mp.error)}</div>` : ''}
         <div class="row">
           ${
@@ -2522,10 +2543,6 @@ function renderMap(ui: UI, cl: Clickables): string {
       `<rect x="${vx - 40}" y="${vy - 40}" width="${vw + 80}" height="${vh + 80}" fill="url(#kid-land-light)"/>` +
       `</g>`,
   );
-  // The next region's outline goes on top, so it stays visible even when that region is highlighted.
-  if (nextRegion >= 0) {
-    parts.push(`<g class="next-outline" aria-hidden="true">${m.regions[nextRegion].shape.map((p) => `<polygon points="${p}"/>`).join('')}</g>`);
-  }
   if (turn !== 'none') parts.push('</g>');
   let supplyPts: [number, number][];
   if (!rot) {
@@ -2556,16 +2573,17 @@ function renderMap(ui: UI, cl: Clickables): string {
     const [x, y] = P(r.label.x, r.label.y);
     const homeFaction = m.factions.find((f) => f.home === r.id);
     const homeDot = homeFaction ? `<tspan class="home-mark" fill="${homeFaction.color}">◆ </tspan>` : '';
+    const lblCls = i === nextRegion ? 'rlabel-g next' : 'rlabel-g';
 
     // Name and pieces sit in one group that shrinks back toward the region's anchor when zoomed.
     parts.push(`<g class="cluster" style="transform-origin:${x}px ${y}px">`);
     // Region name (the order bar has the sequence); decorateLabels adds its backdrop once it's on the page.
     if (labels) {
       const l = labels[i];
-      if (l) parts.push(`<g class="rlabel-g"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${l.size.toFixed(1)}px">${homeDot}${esc(r.name)}</text></g>`);
+      if (l) parts.push(`<g class="${lblCls}"><text x="${l.x}" y="${l.y}" class="rlabel" text-anchor="middle" style="font-size:${l.size.toFixed(1)}px">${homeDot}${esc(r.name)}</text></g>`);
     } else {
       const nm = r.nameAt ?? { x, y: y - CHIP_R - 6, anchor: 'middle' };
-      parts.push(`<g class="rlabel-g"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${homeDot}${esc(r.name)}</text></g>`);
+      parts.push(`<g class="${lblCls}"><text x="${nm.x}" y="${nm.y}" class="rlabel" text-anchor="${nm.anchor ?? 'middle'}">${homeDot}${esc(r.name)}</text></g>`);
     }
     const offs = (present: number[]) =>
       present.map((_, k): [number, number] => (pieces ? [pieces[i].c[0] - x + pieces[i].offs[k][0], pieces[i].c[1] - y + pieces[i].offs[k][1]] : [(k - (present.length - 1) / 2) * GAP, 0]));
