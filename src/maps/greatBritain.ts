@@ -12,7 +12,6 @@ export const greatBritain: MapDef = {
   shortName: 'UK',
   viewBox: '0 0 560 610',
   water: '#e3faff',
-  portraitTurn: 'none',
   regions: [
     {
       id: 'highlands',

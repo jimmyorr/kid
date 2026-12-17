@@ -12,7 +12,6 @@ export const newJersey: MapDef = {
   shortName: 'NJ',
   viewBox: '0 0 600 580',
   water: '#e3faff',
-  portraitTurn: 'none',
   regions: [
     {
       id: 'cape-may',

@@ -2605,7 +2605,7 @@ function portraitAspect(m: MapDef): number {
   const cached = portraitAspectCache.get(m.id);
   if (cached !== undefined) return cached;
   const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number);
-  const turn = m.portraitTurn ?? 'cw';
+  const turn = m.portraitTurn ?? 'none';
   const P = (x: number, y: number): [number, number] =>
     turn === 'none' ? [x, y] : turn === 'ccw' ? [y - vy, vx + vw - x] : [vy + vh - y, x - vx];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -2766,8 +2766,8 @@ function renderMap(ui: UI, cl: Clickables): string {
   // turned positions but drawn upright, and pieces stack in columns instead of rows.
   const rot = PORTRAIT.matches;
   const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number);
-  // Most maps turn clockwise; a map can ask for counterclockwise (north on top) or 'none' (already upright).
-  const turn = rot ? (m.portraitTurn ?? 'cw') : 'none';
+  // Maps stay upright by default; wide horizontal maps (Long Island, Japan) opt into 'cw' or 'ccw' on upright phones.
+  const turn = rot ? (m.portraitTurn ?? 'none') : 'none';
   const P = (x: number, y: number): [number, number] =>
     turn === 'none' ? [x, y] : turn === 'ccw' ? [y - vy, vx + vw - x] : [vy + vh - y, x - vx];
   // The turned board is drawn smaller (it fits the screen), so its pieces and markers are drawn bigger.

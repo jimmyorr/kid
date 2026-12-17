@@ -53,7 +53,7 @@ export interface MapDef {
   /** Subtle italic cartographic water names drawn in open water. */
   waterLabels?: WaterLabel[];
   viewBox: string;
-  /** Which way the board turns on an upright phone. Default 'cw' (the map's left end on top); 'none' keeps it upright. */
+  /** Optional quarter-turn on an upright phone for wide horizontal maps ('cw' or 'ccw'). Default 'none' keeps it upright. */
   portraitTurn?: 'cw' | 'ccw' | 'none';
   /** Compass heading of true North in degrees clockwise from up (0 = north up, 90 = north right). */
   northDeg?: number;

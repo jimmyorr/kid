@@ -13,7 +13,6 @@ export const portWashington: MapDef = {
   shortName: 'Cowneck',
   viewBox: '0 0 640 500',
   water: '#e3faff',
-  portraitTurn: 'none',
   regions: [
     {
       id: 'sands-point',

@@ -16,6 +16,7 @@ export const longIsland: MapDef = {
   shortName: 'LI',
   viewBox: '88 0 862 402',
   water: '#e3faff',
+  portraitTurn: 'cw',
   regions: [
     {
       id: 'gravesend',

@@ -12,8 +12,6 @@ export const manhattan: MapDef = {
   shortName: 'NYC',
   viewBox: '0 0 520 650',
   water: '#e3faff',
-  // On an upright phone, turn so north is on top.
-  portraitTurn: 'none',
   northDeg: -29,
   regions: [
     {
