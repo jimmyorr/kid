@@ -129,22 +129,12 @@ interface UI {
 }
 
 /** A row of toggle buttons that acts as a single-choice control (radio group). */
-function seg(
-  label: string,
-  act: string,
-  n: number,
-  options: { id: string; label: string; badge?: string; title?: string }[],
-  value: string,
-  cls = '',
-): string {
+function seg(label: string, act: string, n: number, options: { id: string; label: string }[], value: string, cls = ''): string {
   return `<div class="seg ${cls}" role="radiogroup" aria-label="${esc(label)}">${options
-    .map((o) => {
-      const tip = o.title ? ` title="${esc(o.title)}"` : '';
-      const inner = o.badge
-        ? `<span class="seg-lbl">${esc(o.label)}</span><span class="seg-badge"><i aria-hidden="true">◆</i> ${esc(o.badge)}</span>`
-        : esc(o.label);
-      return `<button type="button" role="radio" aria-checked="${o.id === value}" tabindex="${o.id === value ? 0 : -1}" class="${o.id === value ? 'on' : ''}${o.badge ? ' has-badge' : ''}" data-act="${act}" data-n="${n}" data-v="${esc(o.id)}"${tip}>${inner}</button>`;
-    })
+    .map(
+      (o) =>
+        `<button type="button" role="radio" aria-checked="${o.id === value}" tabindex="${o.id === value ? 0 : -1}" class="${o.id === value ? 'on' : ''}" data-act="${act}" data-n="${n}" data-v="${esc(o.id)}">${esc(o.label)}</button>`,
+    )
     .join('')}</div>`;
 }
 
@@ -571,9 +561,6 @@ export function startApp(root: HTMLElement) {
       ui.hintsOpen = false;
     }
     render(ui);
-  });
-  LANDSCAPE.addEventListener('change', () => {
-    if (!ui.state) render(ui);
   });
   window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
   initLongPress(root);
@@ -1765,15 +1752,14 @@ const localizedOpponents = () => OPPONENT_KINDS.map((o) => ({ id: o.id, label: t
 const localizedThemes = () => THEMES.map((o) => ({ id: o.id, label: t(o.label) }));
 
 function mapPicker(act: string, selectedId: string): string {
-  const landscape = LANDSCAPE.matches;
-  const bestId = landscape ? 'long-island' : 'port-washington';
-  const bestTip = landscape ? t('Best fit for widescreen') : t('Best fit for portrait screens');
-  const opts = MAPS.map((m) =>
-    m.id === bestId
-      ? { id: m.id, label: localizeMapName(m), badge: t('Best fit'), title: bestTip }
-      : { id: m.id, label: localizeMapName(m) },
+  return seg(
+    t('Map'),
+    act,
+    0,
+    MAPS.map((m) => ({ id: m.id, label: localizeMapName(m) })),
+    selectedId,
+    MAPS.length > 3 ? 'map-grid' : '',
   );
-  return seg(t('Map'), act, 0, opts, selectedId, MAPS.length > 3 ? 'map-grid' : '');
 }
 
 function renderSetup(ui: UI): string {
@@ -2503,7 +2489,6 @@ const CHIP_GAP = 24;
 
 /** Phones held upright get the board turned a quarter turn, so a long map runs top to bottom. */
 const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
-const LANDSCAPE = matchMedia('(orientation: landscape)');
 
 type PieceBox = { x0: number; x1: number; y0: number; y1: number };
 const boxesHit = (a: PieceBox, b: PieceBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
