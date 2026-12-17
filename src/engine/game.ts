@@ -580,10 +580,8 @@ function best(ids: number[], score: (i: number) => number): number[] {
   return ids.filter((i) => score(i) === top);
 }
 
-const nameList = (s: GameState, ids: number[]) => {
-  const names = ids.map((i) => s.players[i].name);
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-};
+const joinAnd = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0]);
+const nameList = (s: GameState, ids: number[]) => joinAnd(ids.map((i) => s.players[i].name));
 
 export function invasionResult(s: GameState): GameEnd {
   const sets = s.players.map((p) => Math.min(...p.court));
@@ -604,22 +602,40 @@ export function invasionResult(s: GameState): GameEnd {
   return { kind: 'invasion', winners, explanation };
 }
 
-/** Faction ranking by regions controlled; ties go to the most recent showdown winner. */
-export function factionRanking(s: GameState): number[] {
+export interface FactionStandings {
+  ranking: number[];
+  count: number[];
+  lastWin: number[];
+}
+
+/** Faction standings by regions controlled; ties go to the most recent showdown winner. */
+export function factionStandings(s: GameState): FactionStandings {
   const count = [0, 0, 0];
   const lastWin = [-1, -1, -1];
   s.showdowns.forEach((sd, i) => {
     if (sd.winner !== null) count[sd.winner]++, (lastWin[sd.winner] = i);
   });
-  return [0, 1, 2].sort((a, b) => count[b] - count[a] || lastWin[b] - lastWin[a]);
+  const ranking = [0, 1, 2].sort((a, b) => count[b] - count[a] || lastWin[b] - lastWin[a]);
+  return { ranking, count, lastWin };
+}
+
+/** Faction ranking by regions controlled; ties go to the most recent showdown winner. */
+export function factionRanking(s: GameState): number[] {
+  return factionStandings(s).ranking;
 }
 
 export function crowningResult(s: GameState): GameEnd {
-  const ranking = factionRanking(s);
-  const [top, second] = ranking;
+  const { ranking, count, lastWin } = factionStandings(s);
+  const [top, second, third] = ranking;
   const all = s.players.map((_, i) => i);
+  const tiedTopFactions = ranking.filter((f) => count[f] === count[top]);
+  const topSlot = lastWin[top];
+  const crownLine =
+    tiedTopFactions.length > 1 && count[top] > 0 && topSlot >= 0
+      ? `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! ${joinAnd(tiedTopFactions.map((f) => factionName(s, f)))} tied at ${count[top]} region${count[top] === 1 ? '' : 's'}; ${factionName(s, top)} is strongest for winning a region more recently (#${topSlot + 1} ${regionName(s, s.showdowns[topSlot].region)}).`
+      : `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! Every region is decided. ${factionName(s, top)} are the strongest faction.`;
   const explanation = [
-    `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! Every region is decided. ${factionName(s, top)} are the strongest faction.`,
+    crownLine,
     ...s.players.map((p) => `${p.name}: ${p.court[top]} ${factionName(s, top)}, ${p.court[second]} ${factionName(s, second)}.`),
   ];
   // Most of the strongest faction, then most of the second, then whoever played all their cards first.
@@ -628,7 +644,14 @@ export function crowningResult(s: GameState): GameEnd {
     const tiedTop = winners;
     winners = best(tiedTop, (i) => s.players[i].court[second]);
     if (winners.length === 1) {
-      explanation.push(`${nameList(s, tiedTop)} tied on ${factionName(s, top)}; ${s.players[winners[0]].name} ${verb(s.players[winners[0]].name, 'has', 'have')} the most ${factionName(s, second)}.`);
+      const secondSlot = lastWin[second];
+      const secondTie =
+        count[second] === count[third] && count[second] > 0 && secondSlot >= 0
+          ? ` (2nd strongest over ${factionName(s, third)} via #${secondSlot + 1} ${regionName(s, s.showdowns[secondSlot].region)})`
+          : '';
+      explanation.push(
+        `${nameList(s, tiedTop)} tied on ${factionName(s, top)}; ${s.players[winners[0]].name} ${verb(s.players[winners[0]].name, 'has', 'have')} the most ${factionName(s, second)}${secondTie}.`,
+      );
     } else {
       const tiedBoth = winners;
       winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);

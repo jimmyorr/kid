@@ -2,6 +2,7 @@ import {
   applyMove,
   createGame,
   crowningResult,
+  factionStandings,
   invasionResult,
   movesForCard,
   nextSlot,
@@ -2056,15 +2057,25 @@ function renderStandings(ui: UI): string {
   const pips = s.players.map((_, i) => `<i class="${i < s.consecutivePasses ? 'on' : ''}"></i>`).join('');
   const passLine = left === 1 ? t('One more pass decides it.') : t('{n} passes in a row decide it.', { n: left });
 
-  const held = [0, 1, 2].map((f) => s.showdowns.filter((sd) => sd.winner === f).length);
+  const st = factionStandings(s);
+  const held = st.count;
   const anyHeld = held.some((n) => n > 0);
   const mySeat = viewerSeat(ui);
   const me = (ids: number[]) => (mySeat !== null && ids.includes(mySeat) ? 'me' : '');
   let crowning = `<span class="muted">${esc(t('No faction holds a region yet.'))}</span>`;
   if (anyHeld) {
     const cr = crowningResult(s);
-    const top = cr.ranking![0];
-    crowning = `<b class="${me(cr.winners)}">${esc(whoList(s, cr.winners))}</b> <span class="muted">${esc(t('(most {faction}, the strongest)', { faction: localizeFaction(s, top) }))}</span>`;
+    const [top, second] = st.ranking;
+    const topSlot = st.lastWin[top];
+    const tiedTop = st.count[top] === st.count[second] && topSlot >= 0;
+    const reason = tiedTop
+      ? t('(most {faction}, strongest via #{slot} {region})', {
+          faction: localizeFaction(s, top),
+          slot: topSlot + 1,
+          region: regionName(s, s.showdowns[topSlot].region),
+        })
+      : t('(most {faction}, the strongest)', { faction: localizeFaction(s, top) });
+    crowning = `<b class="${me(cr.winners)}">${esc(whoList(s, cr.winners))}</b> <span class="muted">${esc(reason)}</span>`;
   }
   const inv = invasionResult(s);
   const sets = Math.min(...s.players[inv.winners[0]].court);

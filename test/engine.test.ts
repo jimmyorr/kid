@@ -16,6 +16,7 @@ import type { GameState, MapDef, Move } from '../src/engine/types';
 import { MAPS } from '../src/maps';
 import { longIsland } from '../src/maps/longIsland';
 import { makeRng } from '../src/engine/rng';
+import { formatEndExplanation } from '../src/i18n/format';
 
 const two = { players: [{ name: 'You', bot: null }, { name: 'Bot', bot: 'easy' as const }] };
 const three = { players: [{ name: 'You', bot: null }, { name: 'B1', bot: 'easy' as const }, { name: 'B2', bot: 'easy' as const }] };
@@ -121,8 +122,77 @@ describe('rules', () => {
     s.players[0].court = [5, 3, 1];
     s.players[1].court = [0, 2, 4];
     const end = crowningResult(s);
+    s.end = end;
     expect(end.ranking).toEqual([2, 1, 0]);
     expect(end.winners).toEqual([1]);
+    expect(end.explanation[0]).toContain('tied at 2 regions');
+    expect(end.explanation[0]).toContain(`#5 ${longIsland.regions[4].name}`);
+    const formatted = formatEndExplanation(s);
+    expect(formatted.length).toBe(end.explanation.length);
+    expect(formatted[0]).toBe(
+      `Crowning! Yellow and Blue tied at 2 regions; Yellow is strongest for winning a region more recently (#5 ${longIsland.regions[4].name}).`,
+    );
+  });
+
+  it('crowning: explains 2-way and 3-way strongest ties and 2nd-strongest ties cleanly', () => {
+    // 2-way tie at 3 regions (Red 3, Blue 3, Yellow 1 later, Unrest 1): Blue wins via #6, not confused by Yellow #7.
+    const s = createGame(longIsland, { ...two, seed: 4 });
+    s.showdowns = [
+      { region: 0, winner: 0 },
+      { region: 1, winner: 0 },
+      { region: 2, winner: 0 },
+      { region: 3, winner: 1 },
+      { region: 4, winner: 1 },
+      { region: 5, winner: 1 },
+      { region: 6, winner: 2 },
+      { region: 7, winner: null },
+    ];
+    s.players[0].court = [3, 3, 1];
+    s.players[1].court = [2, 2, 1];
+    s.end = crowningResult(s);
+    expect(s.end.ranking).toEqual([1, 0, 2]);
+    let formatted = formatEndExplanation(s);
+    expect(formatted.length).toBe(s.end.explanation.length);
+    expect(formatted[0]).toBe(
+      `Crowning! Blue and Red tied at 3 regions; Blue is strongest for winning a region more recently (#6 ${longIsland.regions[5].name}).`,
+    );
+
+    // 3-way tie at 2 regions (2-2-2)
+    s.showdowns = [
+      { region: 0, winner: 0 },
+      { region: 1, winner: 1 },
+      { region: 2, winner: 2 },
+      { region: 3, winner: 0 },
+      { region: 4, winner: 1 },
+      { region: 5, winner: 2 },
+    ];
+    s.end = crowningResult(s);
+    formatted = formatEndExplanation(s);
+    expect(formatted.length).toBe(s.end.explanation.length);
+    expect(formatted[0]).toBe(
+      `Crowning! Yellow, Blue and Red tied at 2 regions; Yellow is strongest for winning a region more recently (#6 ${longIsland.regions[5].name}).`,
+    );
+
+    // Un-tied strongest (4-2-2), players tie on Red, Yellow beats Blue for 2nd via #8
+    s.showdowns = [
+      { region: 0, winner: 0 },
+      { region: 1, winner: 0 },
+      { region: 2, winner: 0 },
+      { region: 3, winner: 0 },
+      { region: 4, winner: 1 },
+      { region: 5, winner: 1 },
+      { region: 6, winner: 2 },
+      { region: 7, winner: 2 },
+    ];
+    s.players[0].court = [3, 4, 1];
+    s.players[1].court = [3, 0, 2];
+    s.end = crowningResult(s);
+    formatted = formatEndExplanation(s);
+    expect(formatted.length).toBe(s.end.explanation.length);
+    expect(formatted[0]).toBe('Crowning! Every region is decided. Red is the strongest faction.');
+    expect(formatted.at(-1)).toBe(
+      `You and Bot tied on Red; Bot has the most Yellow (2nd strongest over Blue via #8 ${longIsland.regions[7].name}).`,
+    );
   });
 
   it('crowning tie-breaks: second faction, then first to play all cards, then a shared win', () => {

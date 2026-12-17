@@ -1,4 +1,4 @@
-import { UNREST_LIMIT, factionRanking } from '../engine/game';
+import { UNREST_LIMIT, factionStandings } from '../engine/game';
 import type { Card, GameState, LogEvent, MapDef } from '../engine/types';
 import { joinList, t } from './index';
 
@@ -120,12 +120,25 @@ export function formatEndExplanation(s: GameState): string[] {
     return lines;
   }
 
-  const ranking = end.ranking ?? factionRanking(s);
-  const [top, second] = ranking;
+  const st = factionStandings(s);
+  const ranking = end.ranking ?? st.ranking;
+  const [top, second, third] = ranking;
   const topName = localizeFaction(s, top);
   const secondName = localizeFaction(s, second);
+  const tiedTopFactions = ranking.filter((f) => st.count[f] === st.count[top]);
+  const topSlot = st.lastWin[top];
+  const crownLine =
+    tiedTopFactions.length > 1 && st.count[top] > 0 && topSlot >= 0
+      ? t('Crowning! {factions} tied at {n} regions; {faction} is strongest for winning a region more recently (#{slot} {region}).', {
+          factions: joinList(tiedTopFactions.map((f) => localizeFaction(s, f))),
+          n: st.count[top],
+          faction: topName,
+          slot: topSlot + 1,
+          region: s.map.regions[s.showdowns[topSlot].region]?.name ?? '',
+        })
+      : t('Crowning! Every region is decided. {faction} is the strongest faction.', { faction: topName });
   const lines = [
-    t('Crowning! Every region is decided. {faction} is the strongest faction.', { faction: topName }),
+    crownLine,
     ...s.players.map((p) =>
       t('{player}: {n1} {f1}, {n2} {f2}.', {
         player: displayName(p.name),
@@ -141,13 +154,25 @@ export function formatEndExplanation(s: GameState): string[] {
     const tiedTop = winners;
     winners = best(tiedTop, (i) => s.players[i].court[second]);
     if (winners.length === 1) {
+      const secondSlot = st.lastWin[second];
+      const tiedSecond = st.count[second] === st.count[third] && st.count[second] > 0 && secondSlot >= 0;
       lines.push(
-        t('{players} tied on {f1}; {winner} has the most {f2}.', {
-          players: joinList(tiedTop.map((i) => displayName(s.players[i].name))),
-          f1: topName,
-          winner: displayName(s.players[winners[0]].name),
-          f2: secondName,
-        }),
+        tiedSecond
+          ? t('{players} tied on {f1}; {winner} has the most {f2} (2nd strongest over {f3} via #{slot} {region}).', {
+              players: joinList(tiedTop.map((i) => displayName(s.players[i].name))),
+              f1: topName,
+              winner: displayName(s.players[winners[0]].name),
+              f2: secondName,
+              f3: localizeFaction(s, third),
+              slot: secondSlot + 1,
+              region: s.map.regions[s.showdowns[secondSlot].region]?.name ?? '',
+            })
+          : t('{players} tied on {f1}; {winner} has the most {f2}.', {
+              players: joinList(tiedTop.map((i) => displayName(s.players[i].name))),
+              f1: topName,
+              winner: displayName(s.players[winners[0]].name),
+              f2: secondName,
+            }),
       );
     } else {
       const tiedBoth = winners;
