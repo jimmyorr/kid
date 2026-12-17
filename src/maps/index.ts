@@ -8,4 +8,4 @@ import { portWashington } from './portWashington';
 
 /** Every playable map. Add a new map by writing a MapDef file and listing it here.
  *  Factions are shared: a map picks only their homes, with factionsWithHomes(). */
-export const MAPS: MapDef[] = [longIsland, manhattan, newJersey, portWashington, greatBritain, japan];
+export const MAPS: MapDef[] = [portWashington, longIsland, manhattan, newJersey, greatBritain, japan];

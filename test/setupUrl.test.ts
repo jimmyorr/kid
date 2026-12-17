@@ -10,6 +10,7 @@ describe('parseSetupUrl', () => {
   });
 
   it('supports bare map slug anchors', () => {
+    expect(parseSetupUrl('#cowneck')).toEqual({ mapId: 'port-washington' });
     expect(parseSetupUrl('#manhattan')).toEqual({ mapId: 'manhattan' });
     expect(parseSetupUrl('#Japan')).toEqual({ mapId: 'japan' });
     expect(parseSetupUrl('#long-island')).toEqual({ mapId: 'long-island' });
