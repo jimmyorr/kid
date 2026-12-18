@@ -2546,9 +2546,9 @@ type PieceBox = { x0: number; x1: number; y0: number; y1: number };
 const boxesHit = (a: PieceBox, b: PieceBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
 /**
- * Where each region's pieces go on the turned board. Pieces huddle (two side by side, three in a triangle); where
- * that would run into a neighbor's pieces they line up in a column instead, and clusters that still touch are
- * nudged apart a little.
+ * Where each region's pieces go on the turned board. Pieces huddle (two side by side, three in a triangle). A
+ * cluster switches to another shape (an upside-down triangle, a column or a row) only where that keeps pieces off
+ * a neighbor's and inside their own region better, and clusters that still touch are nudged apart a little.
  */
 function layoutPieces(ui: UI, P: (x: number, y: number) => [number, number], R: number) {
   const s = ui.state!;
@@ -2568,33 +2568,90 @@ function layoutPieces(ui: UI, P: (x: number, y: number) => [number, number], R: 
     const offs = huddle(n);
     return { n, home, c: [...home] as [number, number], offs, box: boxOf(home, offs) };
   });
-  L.forEach((a, i) => {
-    if (a.n < 2 || !L.some((b, j) => j !== i && boxesHit(a.box, b.box))) return;
-    a.offs = column(a.n);
-    a.box = boxOf(a.c, a.offs);
-  });
-  for (let pass = 0; pass < 12; pass++) {
-    let moved = false;
-    L.forEach((a, i) =>
-      L.forEach((b, j) => {
-        if (j <= i || !boxesHit(a.box, b.box)) return;
-        const ox = Math.min(a.box.x1, b.box.x1) - Math.max(a.box.x0, b.box.x0);
-        const oy = Math.min(a.box.y1, b.box.y1) - Math.max(a.box.y0, b.box.y0);
-        const ax = ox < oy ? 0 : 1; // push apart along the axis that overlaps less
-        const d = (Math.min(ox, oy) + 1) / 2;
-        const sign = a.c[ax] < b.c[ax] || (a.c[ax] === b.c[ax] && i < j) ? -1 : 1;
-        for (const [q, sg] of [[a, sign], [b, -sign]] as const) {
-          const next = q.c[ax] + sg * d;
-          // Control markers stay put, and pieces don't stray far from their region.
-          if (q.n === 0 || Math.abs(next - q.home[ax]) > 2.2 * R) continue;
-          q.c[ax] = next;
-          q.box = boxOf(q.c, q.offs);
-          moved = true;
+  // Nudges clusters that still touch apart a little, starting from their home spots.
+  const push = () => {
+    for (const q of L) {
+      q.c = [...q.home];
+      q.box = boxOf(q.c, q.offs);
+    }
+    for (let pass = 0; pass < 12; pass++) {
+      let moved = false;
+      L.forEach((a, i) =>
+        L.forEach((b, j) => {
+          if (j <= i || !boxesHit(a.box, b.box)) return;
+          const ox = Math.min(a.box.x1, b.box.x1) - Math.max(a.box.x0, b.box.x0);
+          const oy = Math.min(a.box.y1, b.box.y1) - Math.max(a.box.y0, b.box.y0);
+          const ax = ox < oy ? 0 : 1; // push apart along the axis that overlaps less
+          const d = (Math.min(ox, oy) + 1) / 2;
+          const sign = a.c[ax] < b.c[ax] || (a.c[ax] === b.c[ax] && i < j) ? -1 : 1;
+          for (const [q, sg] of [[a, sign], [b, -sign]] as const) {
+            const next = q.c[ax] + sg * d;
+            // Control markers stay put, and pieces don't stray far from their region.
+            if (q.n === 0 || Math.abs(next - q.home[ax]) > 2.2 * R) continue;
+            q.c[ax] = next;
+            q.box = boxOf(q.c, q.offs);
+            moved = true;
+          }
+        }),
+      );
+      if (!moved) break;
+    }
+  };
+  // How good a layout is: pieces of different regions touching is worst, then pieces outside their own region,
+  // then how far clusters were pushed, then shapes other than the huddle.
+  const polys = s.map.regions.map((r) => r.shape.map((poly) => poly.trim().split(/\s+/).map((pt) => P(...(pt.split(',').map(Number) as [number, number])))));
+  const inRegion = (i: number, x: number, y: number) =>
+    polys[i].some((pts) => {
+      let c = false;
+      for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+        const [xa, ya] = pts[a], [xb, yb] = pts[b];
+        if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) c = !c;
+      }
+      return c;
+    });
+  const shapeCost = new Map<string, number>();
+  const cost = () => {
+    let c = 0;
+    const pts = L.map((q) => q.offs.map((o): [number, number] => [q.c[0] + o[0], q.c[1] + o[1]]));
+    L.forEach((q, i) => {
+      c += Math.hypot(q.c[0] - q.home[0], q.c[1] - q.home[1]) / R;
+      c += shapeCost.get(`${i}`) ?? 0;
+      for (const [x, y] of pts[i]) if (!inRegion(i, x, y)) c += 3;
+      for (let j = i + 1; j < L.length; j++)
+        for (const [x, y] of pts[i]) for (const [u, v] of pts[j]) c += 40 * Math.max(0, 2.15 * R - Math.hypot(x - u, y - v)) / R;
+    });
+    return c;
+  };
+  // Each cluster of two or three tries a few shapes; keep whichever makes the whole board read best. The huddle is
+  // preferred, and a straight column only wins where it really avoids a clash.
+  const shapes = (n: number): [[number, number][], number][] =>
+    n === 2
+      ? [[huddle(2), 0], [column(2), 0.6]]
+      : [[huddle(3), 0], [[[0, -0.9 * R], [-h, 0.9 * R], [h, 0.9 * R]], 0.15], [column(3), 0.9], [[[-2 * h, 0], [0, 0], [2 * h, 0]], 0.9]];
+  push();
+  let best = cost();
+  for (let round = 0; round < 3; round++) {
+    let improved = false;
+    L.forEach((q, i) => {
+      if (q.n < 2) return;
+      for (const [offs, extra] of shapes(q.n)) {
+        const prev = { offs: q.offs, extra: shapeCost.get(`${i}`) ?? 0 };
+        q.offs = offs;
+        shapeCost.set(`${i}`, extra);
+        push();
+        const c = cost();
+        if (c < best - 1e-6) {
+          best = c;
+          improved = true;
+        } else {
+          q.offs = prev.offs;
+          shapeCost.set(`${i}`, prev.extra);
         }
-      }),
-    );
-    if (!moved) break;
+      }
+    });
+    if (!improved) break;
   }
+  push();
   return L;
 }
 
