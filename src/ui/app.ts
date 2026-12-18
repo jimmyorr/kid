@@ -2899,7 +2899,7 @@ function renderMap(ui: UI, cl: Clickables): string {
     supplyPts = portraitSupplyPoints(ui, box);
   }
   const pieces = rot ? layoutPieces(ui, P, R) : null;
-  const labels = pieces ? placeRotatedLabels(m, pieces, box) : null;
+  const labels = pieces ? placeRotatedLabels(m, pieces, box, P) : null;
   // Render pieces first, then region labels in a top layer so neighboring chips can never cover label text.
   m.regions.forEach((r, i) => {
     const [x, y] = P(r.label.x, r.label.y);
@@ -3154,7 +3154,12 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
  * size; names sit upright above or below their pieces and nudge sideways/vertically if needed
  * to stay clear of neighboring pieces and labels without drifting onto another region.
  */
-function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, box: number[]) {
+/**
+ * Places each region's name on the turned board. A name should read as belonging to its own pieces: it goes where it
+ * is closer to them than to any other region's pieces, inside its own region where it can, and never over another
+ * name or (if avoidable) another region's pieces. The most boxed-in regions pick their spot first.
+ */
+function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, box: number[], P: (x: number, y: number) => [number, number]) {
   type Box = PieceBox;
   const hit = boxesHit;
   const pieceBox = pieces.map((p) => p.box);
@@ -3162,51 +3167,71 @@ function placeRotatedLabels(m: MapDef, pieces: ReturnType<typeof layoutPieces>, 
   const homes = new Set(m.factions.map((f) => f.home));
   const botLimit = box[1] + box[3] - 32 / rotScale;
   const inside = (b: Box) => b.x0 >= box[0] && b.x1 <= box[0] + box[2] && b.y0 >= box[1] && b.y1 <= botLimit;
+  const gap = (a: Box, b: Box) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
+  const polys = m.regions.map((r) => r.shape.map((poly) => poly.trim().split(/\s+/).map((pt) => P(...(pt.split(',').map(Number) as [number, number])))));
+  const inRegion = (i: number, x: number, y: number) =>
+    polys[i].some((pts) => {
+      let c = false;
+      for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+        const [xa, ya] = pts[a], [xb, yb] = pts[b];
+        if (ya > y !== yb > y && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) c = !c;
+      }
+      return c;
+    });
 
   const trySize = (size: number, allowPieceOverlap: boolean) => {
-    const placed: Box[] = [];
-    const out: { x: number; y: number; size: number }[] = [];
-    for (let i = 0; i < m.regions.length; i++) {
+    type Cand = { x: number; y: number; b: Box; cost: number; clear?: boolean };
+    const candidates = (i: number, placed: Box[]): Cand[] => {
       const r = m.regions[i];
-      const [cx] = pieces[i].c;
       const pb = pieceBox[i];
+      const cx = (pb.x0 + pb.x1) / 2;
       const chars = r.name.length + (homes.has(r.id) ? 1.5 : 0);
       const w = chars * size * 0.56 + size * 0.65;
       const label = (x: number, y: number): Box => ({ x0: x - w / 2, x1: x + w / 2, y0: y - size * 1.05, y1: y + size * 0.35 });
       const clampX = (x: number) => Math.min(Math.max(x, box[0] + w / 2 + 4), box[0] + box[2] - w / 2 - 4);
-      const ys = [pb.y0 - size * 0.42, pb.y1 + size * 1.2, pb.y0 - size * 1.05, pb.y1 + size * 1.8];
+      const spots: [number, number, number][] = []; // x, y, preference cost
       const xs = [0, -0.25, 0.25, -0.48, 0.48].map((k) => clampX(cx + k * w));
-      let found: { x: number; y: number; b: Box } | null = null;
-      for (const y of ys) {
-        for (const x of xs) {
-          const b = label(x, y);
-          if (inside(b) && !placed.some((p) => hit(p, b)) && !pieceBox.some((p, j) => j !== i && hit(p, b))) {
-            found = { x, y, b };
-            break;
-          }
-        }
-        if (found) break;
+      for (const [y, pref] of [[pb.y0 - size * 0.42, 0], [pb.y0 - size * 1.05, 0.2], [pb.y1 + size * 1.2, 0.3], [pb.y1 + size * 1.8, 0.5]] as const)
+        for (const x of xs) spots.push([x, y, pref + Math.abs(x - cx) / w]);
+      const midY = (pb.y0 + pb.y1) / 2 + size * 0.35;
+      for (const y of [midY, pb.y0 + size * 0.75, pb.y1 - size * 0.05]) spots.push([pb.x1 + 3 + w / 2, y, 0.6], [pb.x0 - 3 - w / 2, y, 0.6]);
+      const out: Cand[] = [];
+      for (const [x, y, pref] of spots) {
+        const b = label(x, y);
+        if (!inside(b) || placed.some((p) => hit(p, b))) continue;
+        if (!allowPieceOverlap && pieceBox.some((p, j) => j !== i && hit(p, b))) continue;
+        const dOwn = gap(b, pb);
+        const dOther = Math.min(...pieceBox.filter((_, j) => j !== i).map((p) => gap(b, p)));
+        const mine = inRegion(i, x, y - size * 0.35);
+        // Closer to a neighbor's pieces than its own reads as the neighbor's name, so that costs most of all.
+        const cost = dOwn + 4 * Math.max(0, dOwn - dOther + size * 0.6) + (dOther < dOwn + size * 0.2 ? size * 6 : 0) + (mine ? 0 : size * 1.2) + pref * size;
+        out.push({ x, y, b, cost, clear: dOther >= dOwn + size * 0.2 });
       }
-      if (!found && allowPieceOverlap) {
-        for (const y of ys) {
-          for (const x of xs) {
-            const b = label(x, y);
-            if (inside(b) && !placed.some((p) => hit(p, b))) {
-              found = { x, y, b };
-              break;
-            }
-          }
-          if (found) break;
-        }
+      return out;
+    };
+    const placed: Box[] = [];
+    const out: { x: number; y: number; size: number }[] = new Array(m.regions.length);
+    const todo = new Set(m.regions.map((_, i) => i));
+    while (todo.size) {
+      let pick = -1, picks: Cand[] = [];
+      for (const i of todo) {
+        const c = candidates(i, placed);
+        // Fewest clear spots first (spots nearer its own pieces than any neighbor's), so a crowded region isn't
+        // left with only a spot beside someone else's pieces.
+        const clear = (cs: Cand[]) => cs.filter((x) => x.clear).length * 100 + cs.length;
+        if (pick < 0 || clear(c) < clear(picks)) [pick, picks] = [i, c];
       }
-      if (!found) {
+      todo.delete(pick);
+      let best = picks.sort((a, b) => a.cost - b.cost)[0];
+      if (!best) {
         if (!allowPieceOverlap) return null;
-        const x = clampX(cx);
+        const pb = pieceBox[pick];
+        const x = Math.min(Math.max((pb.x0 + pb.x1) / 2, box[0] + 4), box[0] + box[2] - 4);
         const y = Math.min(Math.max(pb.y0 - size * 0.42, box[1] + size * 1.1), botLimit - size * 0.4);
-        found = { x, y, b: label(x, y) };
+        best = { x, y, b: { x0: x, x1: x, y0: y, y1: y }, cost: 0 };
       }
-      placed.push(found.b);
-      out.push({ x: found.x, y: found.y, size });
+      placed.push(best.b);
+      out[pick] = { x: best.x, y: best.y, size };
     }
     return out;
   };
