@@ -2394,7 +2394,9 @@ function renderGame(ui: UI): string {
               return `<button class="card ${selCard === i ? 'selected' : ''} ${emptySupply ? 'supply-empty' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
                 <span class="card-head"><span class="card-name">${esc(localizeCard(s, c)).replace(/-/g, '\u2011')}</span>${cardIcon(s, c, true)}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
-            .join('') || `<p class="muted">${esc(t('No cards left.'))}</p>`}
+            .join('') ||
+            // On your turn the prompt already says you have no cards left.
+            (myTurn && s.phase === 'act' ? '' : `<p class="muted">${esc(t('No cards left.'))}</p>`)}
         </div>`
             : `<p class="muted">${esc(t('You are watching this game live.'))}</p>`
         }
