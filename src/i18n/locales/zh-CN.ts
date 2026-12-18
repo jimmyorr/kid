@@ -280,6 +280,7 @@ const zhCN: TranslationTable = {
   'Normal': '普通',
   'Hard': '困难',
   'Human': '人类',
+  'Turn your phone upright': '请把手机竖过来',
 };
 
 export default zhCN;

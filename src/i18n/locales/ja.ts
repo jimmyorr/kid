@@ -280,6 +280,7 @@ const ja: TranslationTable = {
   'Normal': '中級',
   'Hard': '上級',
   'Human': '人間',
+  'Turn your phone upright': 'スマホを縦向きにしてください',
 };
 
 export default ja;

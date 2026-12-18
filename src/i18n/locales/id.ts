@@ -280,6 +280,7 @@ const id: TranslationTable = {
   'Normal': 'Normal',
   'Hard': 'Sulit',
   'Human': 'Manusia',
+  'Turn your phone upright': 'Putar ponsel ke posisi tegak',
 };
 
 export default id;

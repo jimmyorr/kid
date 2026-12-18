@@ -280,6 +280,7 @@ const uk: TranslationTable = {
   'Normal': 'Звичайний',
   'Hard': 'Складний',
   'Human': 'Людина',
+  'Turn your phone upright': 'Поверніть телефон вертикально',
 };
 
 export default uk;

@@ -280,6 +280,7 @@ const zhTW: TranslationTable = {
   'Normal': '普通',
   'Hard': '困難',
   'Human': '人類',
+  'Turn your phone upright': '請把手機轉成直向',
 };
 
 export default zhTW;

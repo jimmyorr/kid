@@ -45,17 +45,21 @@ export interface Schematic {
 const SIZES = {
   wide: { w: 132, h: 100, gx: 46, gy: 34, m: 14 },
   tall: { w: 66, h: 90, gx: 8, gy: 12, m: 5 },
+  /** Upright phones whose board spans the full width: five across, like the wide layout, but compact. */
+  across: { w: 72, h: 62, gx: 8, gy: 10, m: 5 },
 };
 
 /**
  * Lays out `map` as a schematic. `real` gives each region's anchor as drawn on the geographic board (turned when
- * upright), so the schematic can be mirrored to keep each region on the same side as on the real map.
+ * upright), so the schematic can be mirrored to keep each region on the same side as on the real map. `across`
+ * keeps the grid running across on an upright phone, for a board that is wider than it is tall.
  */
-export function layoutSchematic(map: MapDef, portrait: boolean, real: (i: number) => [number, number]): Schematic {
-  const S = portrait ? SIZES.tall : SIZES.wide;
-  // Grid places in screen order: columns run across, or down when upright.
-  const place = (i: number): [number, number] => (portrait ? [GRID[i][1], GRID[i][0]] : GRID[i]);
-  const [cols, rows] = portrait ? [3, 5] : [5, 3];
+export function layoutSchematic(map: MapDef, portrait: boolean, real: (i: number) => [number, number], across = false): Schematic {
+  const down = portrait && !across;
+  const S = !portrait ? SIZES.wide : down ? SIZES.tall : SIZES.across;
+  // Grid places in screen order: columns run across, or down when upright (unless `across` keeps them across).
+  const place = (i: number): [number, number] => (down ? [GRID[i][1], GRID[i][0]] : GRID[i]);
+  const [cols, rows] = down ? [3, 5] : [5, 3];
   // Pick the mirroring that puts tiles closest to where their regions really are.
   const norm = (pts: [number, number][]) => {
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);

@@ -280,6 +280,7 @@ const pl: TranslationTable = {
   'Normal': 'Normalny',
   'Hard': 'Trudny',
   'Human': 'Człowiek',
+  'Turn your phone upright': 'Obróć telefon pionowo',
 };
 
 export default pl;

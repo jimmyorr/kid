@@ -557,6 +557,9 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('input', (e) => onChange(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
+  SMALL_PHONE.addEventListener('change', () => {
+    if (ui.setup.schematic === undefined) render(ui);
+  });
   PORTRAIT.addEventListener('change', () => {
     if (!PORTRAIT.matches) {
       ui.logOpen = false;
@@ -1673,7 +1676,7 @@ function render(ui: UI, refit = true) {
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
   const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-body')?.scrollTop ?? 0;
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
-  ui.root.innerHTML = body + renderModals(ui);
+  ui.root.innerHTML = body + renderModals(ui) + renderRotateNotice();
   if (modalOpen) (ui.root.firstElementChild as HTMLElement | null)?.setAttribute('inert', '');
   // If the board came out at a different scale than its pieces were sized for, draw it once more.
   if (fitBoard(ui.root) && refit) return render(ui, false);
@@ -1953,7 +1956,7 @@ function renderSettings(ui: UI): string {
       <div class="field"><span>${esc(t('Theme'))}</span>${seg(t('Theme'), 'set-theme', 0, localizedThemes(), ui.setup.theme ?? 'system', 'seg-full')}</div>
       <div class="setting-toggles">
         <div class="setting-row" title="${esc(t('Show who leads each upcoming region and who would win if the game ended now'))}"><span>${esc(t('Hints'))}</span>${seg(t('Hints'), 'set-hints', 0, offOn, ui.setup.hints ? 'on' : 'off', 'seg-compact')}</div>
-        <div class="setting-row" title="${esc(t('Draw every region as an equal tile, with lines for borders'))}"><span>${esc(t('Schematic'))}</span>${seg(t('Schematic'), 'set-schematic', 0, offOn, ui.setup.schematic ? 'on' : 'off', 'seg-compact')}</div>
+        <div class="setting-row" title="${esc(t('Draw every region as an equal tile, with lines for borders'))}"><span>${esc(t('Schematic'))}</span>${seg(t('Schematic'), 'set-schematic', 0, offOn, schematicOn(ui) ? 'on' : 'off', 'seg-compact')}</div>
         <div class="setting-row" title="${esc(t('Play subtle tabletop sound effects on moves and showdowns'))}"><span>${esc(t('Sound'))}</span>${seg(t('Sound'), 'set-sound', 0, offOn, ui.setup.sound === false ? 'off' : 'on', 'seg-compact')}</div>
       </div>
       ${
@@ -2514,6 +2517,19 @@ const CHIP_GAP = 24;
 
 /** Phones held upright get the board turned a quarter turn, so a long map runs top to bottom. */
 const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
+/** Phones too small for the real map to stay legible: very narrow, or short (an SE-sized phone in Safari). */
+const SMALL_PHONE = matchMedia('(orientation: portrait) and (max-width: 340px), (orientation: portrait) and (max-width: 700px) and (max-height: 620px)');
+
+/** Schematic board in effect: the player's own choice once they've made one, else on for small phones only. */
+function schematicOn(ui: UI): boolean {
+  return ui.setup.schematic ?? SMALL_PHONE.matches;
+}
+
+/** Covers the app when a phone is held sideways (shown by CSS only, see .rotate-notice). */
+function renderRotateNotice(): string {
+  const phone = `<svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="5" width="18" height="34" rx="3.5"/><path d="M21.5 34h5"/><path d="M8 26a16 16 0 0 0 9 14"/><path d="M13 41.5l4-1.5-1.5-4"/></svg>`;
+  return `<div class="rotate-notice" role="alert">${phone}<p>${esc(t('Turn your phone upright'))}</p></div>`;
+}
 
 type PieceBox = { x0: number; x1: number; y0: number; y1: number };
 const boxesHit = (a: PieceBox, b: PieceBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
@@ -2793,7 +2809,7 @@ function renderMap(ui: UI, cl: Clickables): string {
   const next = s.end ? -1 : nextSlot(s);
   const nextRegion = next >= 0 ? s.order[next].region : -1;
   const fills = regionColors(m, paletteById(ui.setup.palette));
-  if (ui.setup.schematic) return renderSchematic(ui, cl, rot, P, picked, nextRegion, fills);
+  if (schematicOn(ui)) return renderSchematic(ui, cl, rot, P, picked, nextRegion, fills);
   const parts: string[] = [];
   // Turned, the board is cropped to the regions (the empty water and mainland beside them go), with headroom at the
   // top for the first region's name. The offshore name and unrest spaces move off the board (see renderTrack).
@@ -2963,7 +2979,8 @@ function renderSupplyTraySvg(
 function renderSchematic(ui: UI, cl: Clickables, rot: boolean, P: (x: number, y: number) => [number, number], picked: Set<string>, nextRegion: number, fills: string[]): string {
   const s = ui.state!;
   const m = s.map;
-  const sc = layoutSchematic(m, rot, (i) => P(m.regions[i].label.x, m.regions[i].label.y));
+  // A full-width phone board is wider than tall, so lay the tiles out across it rather than down.
+  const sc = layoutSchematic(m, rot, (i) => P(m.regions[i].label.x, m.regions[i].label.y), rot && isStackedPortrait(m));
   const { box, tiles } = sc;
   const R = rot ? 10 : CHIP_R;
   const LF0 = rot ? 9.5 : 12.5;

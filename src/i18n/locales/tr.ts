@@ -280,6 +280,7 @@ const tr: TranslationTable = {
   'Normal': 'Normal',
   'Hard': 'Zor',
   'Human': 'İnsan',
+  'Turn your phone upright': 'Telefonunu dik tut',
 };
 
 export default tr;

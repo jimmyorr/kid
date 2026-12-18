@@ -280,6 +280,7 @@ const fr: TranslationTable = {
   'Normal': 'Normal',
   'Hard': 'Difficile',
   'Human': 'Humain',
+  'Turn your phone upright': 'Tournez votre téléphone à la verticale',
 };
 
 export default fr;

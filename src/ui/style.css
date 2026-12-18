@@ -1028,3 +1028,16 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .game:has(.result) .result .row { margin-top: 6px; }
   .game:has(.result) .result .row button { min-height: 32px; padding: 5px 12px; font-size: 13px; }
 }
+
+/* Sideways phones: the game is laid out for portrait, so ask the player to turn the phone. */
+.rotate-notice { display: none; }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .rotate-notice {
+    position: fixed; inset: 0; z-index: 1000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: var(--paper); color: var(--ink); text-align: center; padding: 24px;
+  }
+  .rotate-notice p { margin: 0; font-size: 17px; font-weight: 600; }
+  .rotate-notice svg { color: var(--accent); }
+  body:has(.rotate-notice) { overflow: hidden; }
+}

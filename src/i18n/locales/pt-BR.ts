@@ -280,6 +280,7 @@ const ptBR: TranslationTable = {
   'Normal': 'Normal',
   'Hard': 'Difícil',
   'Human': 'Humano',
+  'Turn your phone upright': 'Coloque o celular na vertical',
 };
 
 export default ptBR;
