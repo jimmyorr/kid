@@ -126,6 +126,8 @@ interface UI {
   logOpen?: boolean;
   /** Phones: the full "Where things stand" standings drawer is expanded. */
   hintsOpen?: boolean;
+  /** Setup screen: the inline player/opponent name inputs are expanded. */
+  namesOpen?: boolean;
 }
 
 /** A row of toggle buttons that acts as a single-choice control (radio group). */
@@ -1255,9 +1257,14 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   const v = el.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound') {
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-count' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
+    if (act === 'set-count') {
+      const want = v === '1' ? 1 : 2;
+      while (ui.setup.bots.length < want) ui.setup.bots.push('normal');
+      while (ui.setup.bots.length > want) ui.setup.bots.pop();
+    }
     if (act === 'set-palette') ui.setup.palette = v;
     if (act === 'set-hints') {
       ui.setup.hints = v === 'on';
@@ -1361,10 +1368,8 @@ function onClick(ui: UI, e: Event) {
     save(ui);
     return render(ui);
   }
-  if (act === 'add-bot' && ui.setup.bots.length < 2) ui.setup.bots.push('normal');
-  if (act === 'remove-bot' && ui.setup.bots.length > 1) ui.setup.bots.pop();
-  if (act === 'add-bot' || act === 'remove-bot') {
-    save(ui);
+  if (act === 'toggle-names') {
+    ui.namesOpen = !ui.namesOpen;
     return render(ui);
   }
   if (act === 'log' && PORTRAIT.matches) {
@@ -1767,37 +1772,56 @@ function renderSetup(ui: UI): string {
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
   const oppOpts = localizedOpponents();
   const online = isBrowserOnline();
+  const countOpts = [
+    { id: '1', label: t('2P') },
+    { id: '2', label: t('3P') },
+  ];
+  const namesDrawer = ui.namesOpen
+    ? `<div class="names-drawer" style="--cols:${st.bots.length + 1}">
+        <input name="name" value="${esc(customPlayerName(st.name))}" placeholder="${esc(t('You'))}" aria-label="${esc(t('Your name'))}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+        ${st.bots
+          .map((b, i) => {
+            const fallback = b === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: i + 1 });
+            return `<input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${esc(fallback)}" aria-label="${esc(t('Opponent {n} name', { n: i + 1 }))}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">`;
+          })
+          .join('')}
+      </div>`
+    : '';
   return `
   <main class="setup">
     ${renderMasthead(map)}
-    <p class="lede">${esc(t('A game of shifting loyalties. Win the favor of whichever faction ends up on top, or hold a balanced court if the land falls into chaos.'))}</p>
-    <label>${esc(t('Your name'))} <input name="name" value="${esc(customPlayerName(st.name))}" placeholder="${esc(t('You'))}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
-    <div class="field"><span>${esc(t('Map'))}</span>${mapPicker('set-map', map.id)}</div>
-    <section class="setup-card">
-      <h2 class="section-lbl">${esc(t('Opponents (local)'))}</h2>
+    <p class="lede">${esc(t('Three factions. Eight regions. Shifting loyalties.'))}</p>
+    <div class="field"><span class="section-lbl">${esc(t('Map'))}</span>${mapPicker('set-map', map.id)}</div>
+    <section class="setup-card opp-card">
+      <div class="opp-head">
+        <h2 class="section-lbl">${esc(t('Opponents'))}</h2>
+        <div class="opp-head-right">
+          <button type="button" data-act="toggle-names" class="ghost names-btn${ui.namesOpen ? ' on' : ''}" aria-expanded="${!!ui.namesOpen}">✎ ${esc(t('Names'))}</button>
+          ${seg(t('Players'), 'set-count', 0, countOpts, String(st.bots.length), 'seg-compact seg-count')}
+        </div>
+      </div>
       ${st.bots
         .map((b, i) => {
           const fallback = b === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: i + 1 });
-          return `<div class="field"><span>${esc(t('Opponent {n}', { n: i + 1 }))}</span><div class="bot-row"><input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${esc(fallback)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-label="${esc(t('Opponent {n} name', { n: i + 1 }))}">${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b, 'seg-full seg-opp')}</div></div>`;
+          const lbl = st.botNames?.[i]?.trim() || fallback;
+          return `<div class="opp-row"><span class="opp-lbl" title="${esc(lbl)}">${esc(lbl)}</span>${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b, 'seg-full seg-opp')}</div>`;
         })
         .join('')}
-      <div class="row">
-        ${st.bots.length < 2 ? `<button data-act="add-bot" class="ghost">${esc(t('+ Add opponent'))}</button>` : ''}
-        ${st.bots.length > 1 ? `<button data-act="remove-bot" class="ghost">${esc(t('− Remove opponent'))}</button>` : ''}
-      </div>
+      ${namesDrawer}
     </section>
-    <button data-act="start" class="primary setup-cta">${esc(t('Start game'))}</button>
+    <div class="setup-actions">
+      <button data-act="start" class="primary setup-cta">${esc(t('Start game'))}</button>
+      <button data-act="rules" class="ghost setup-rules">${esc(t('Rules'))}</button>
+    </div>
     <section class="setup-card mp-box">
       <h2 class="section-lbl">${esc(t('Online multiplayer'))}</h2>
       <div class="mp-row">
         <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
-        <span class="mp-or">${esc(t('or'))}</span>
         <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
       </div>
       ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
       ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
     </section>
-    <details class="rules"><summary>${esc(t('How to play'))}</summary>${rulesHtml(map)}</details>
   </main>`;
 }
 
@@ -2373,11 +2397,12 @@ function renderGame(ui: UI): string {
 function renderModals(ui: UI): string {
   const s = ui.state;
   const parts: string[] = [];
-  if (ui.showRules && s) {
+  if (ui.showRules) {
+    const rulesMap = s?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
       <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="rules-head"><h2 id="rules-t">${esc(t('How to play'))}</h2><button data-act="rules-close" class="ghost" aria-label="${esc(t('Close rules'))}">✕</button></div>
-      <div class="rules-body">${rulesHtml(s.map)}</div>
+      <div class="rules-body">${rulesHtml(rulesMap)}</div>
     </div></div>`);
   }
   if (ui.confirmLeave && s) {
