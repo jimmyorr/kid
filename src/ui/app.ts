@@ -567,6 +567,7 @@ export function startApp(root: HTMLElement) {
     }
     render(ui);
   });
+  WIDE.addEventListener('change', () => render(ui));
   window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
   initLongPress(root);
   if (roomLink) {
@@ -2359,7 +2360,7 @@ function renderGame(ui: UI): string {
       <div class="players">
         ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, portrait && !stacked, !!live.end)}
       </div>
-      ${renderLog(viewUi)}
+      ${WIDE.matches ? '' : renderLog(viewUi)}
       ${portraitHintsSheet}
     </section>
     <aside class="side">
@@ -2402,6 +2403,7 @@ function renderGame(ui: UI): string {
         }
       </div>`
       }
+      ${WIDE.matches ? renderLog(viewUi) : ''}
     </aside>
   </div>`;
 }
@@ -2529,6 +2531,8 @@ const CHIP_R = 11;
 const CHIP_GAP = 24;
 
 /** Phones held upright get the board turned a quarter turn, so a long map runs top to bottom. */
+/** Wide screens: the log fills the bottom of the right column instead of sharing a strip under the board. */
+const WIDE = matchMedia('(min-width: 901px) and (min-height: 501px)');
 const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
 /** Phones too small for the real map to stay legible: very narrow, or short (an SE-sized phone in Safari). */
 const SMALL_PHONE = matchMedia('(orientation: portrait) and (max-width: 340px), (orientation: portrait) and (max-width: 700px) and (max-height: 620px)');
