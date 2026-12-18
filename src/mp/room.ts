@@ -1,4 +1,4 @@
-import { BOT_LEVELS, EASY, greedyMove, mctsMove, NORMAL } from '../bots/bots';
+import { EASY, greedyMove, mctsMove, NORMAL } from '../bots/bots';
 import { applyMove, createGame, isLegal } from '../engine/game';
 import type { BotLevel, GameState, Move } from '../engine/types';
 import { MAPS } from '../maps';
@@ -56,10 +56,9 @@ function uniqueSeatName(room: RoomData, seatIndex: number, raw: string | undefin
 
 function makeSeat(cfg: SeatConfig, index: number): StoredSeat {
   if (cfg.kind === 'bot') {
-    const label = BOT_LEVELS.find((b) => b.id === cfg.level)?.label ?? 'Normal';
     return {
       kind: 'bot',
-      name: cleanName(cfg.name, `Bot ${index} (${label})`),
+      name: cleanName(cfg.name, `Bot ${index}`),
       token: null,
       connected: true,
       level: cfg.level,

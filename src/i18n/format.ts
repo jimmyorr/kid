@@ -5,7 +5,8 @@ import { joinList, t } from './index';
 /** Localizes default seat names ("You", "Bot 1", "Player 2") while keeping custom names untouched. */
 export function displayName(name: string): string {
   if (name === 'You') return t('You');
-  const bot = /^Bot (\d+)$/.exec(name);
+  // Bots are named by seat only; games saved before 2026-12-18 still carry the level ("Bot 2 (Normal)").
+  const bot = /^Bot (\d+)(?: \((?:Easy|Normal|Hard)\))?$/.exec(name);
   if (bot) return t('Bot {n}', { n: bot[1] });
   const pl = /^Player (\d+)$/.exec(name);
   if (pl) return t('Player {n}', { n: pl[1] });

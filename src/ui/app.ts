@@ -14,7 +14,7 @@ import {
   UNREST_LIMIT,
 } from '../engine/game';
 import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
-import { BOT_LEVELS, chooseMove } from '../bots/bots';
+import { chooseMove } from '../bots/bots';
 import { MAPS } from '../maps';
 import { applyZoom, initZoom, resetZoom } from './zoom';
 import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schematic';
@@ -590,7 +590,7 @@ function newGame(ui: UI) {
     ...ui.setup.bots.map((b, i) => ({
       name:
         (ui.setup.botNames?.[i] ?? '').trim() ||
-        (b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1} (${BOT_LEVELS.find((l) => l.id === b)!.label})`),
+        (b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1}`),
       bot: b === 'human' ? null : b,
     })),
   ];
@@ -628,7 +628,7 @@ function startDaily(ui: UI) {
   const players = [
     { name: ui.setup.name.trim() || 'You', bot: null },
     ...spec.bots.map((b, i) => ({
-      name: (ui.setup.botNames?.[i] ?? '').trim() || `Bot ${i + 1} (Hard)`,
+      name: (ui.setup.botNames?.[i] ?? '').trim() || `Bot ${i + 1}`,
       bot: b,
     })),
   ];
@@ -2148,9 +2148,7 @@ function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: n
   }
   const stepTag = stepInfo ? `<span class="mb-step">${stepInfo.index + 1}/${stepInfo.total}</span>` : '';
   const detail = fx.detail ? `<span class="mb-detail">· ${esc(fx.detail)}</span>` : '';
-  // Keep it short: default bot names carry their level ("Bot 2 (Normal)"), which the banner doesn't need.
-  const who = fx.actorName.replace(/^(.+\d) \((?:Easy|Normal|Hard)\)$/, '$1');
-  return `<div class="move-banner" role="status" aria-live="polite">${stepTag}${badge}<span class="mb-text"><b>${esc(who)}</b> ${esc(fx.headline)} ${detail}</span></div>`;
+  return `<div class="move-banner" role="status" aria-live="polite">${stepTag}${badge}<span class="mb-text"><b>${esc(fx.actorName)}</b> ${esc(fx.headline)} ${detail}</span></div>`;
 }
 
 /** Portrait phone docked Supply pill anchored at the bottom of the map frame. */
