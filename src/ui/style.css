@@ -877,8 +877,11 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .track i.on { background: #2b2b2b; border: 1.5px solid #000; color: #fff; font-weight: 700; }
   .track i.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
 
-  .board { grid-area: board; min-height: 0; justify-content: center; }
-  .move-banner { top: 6px; padding: 3px 8px; gap: 4px; font-size: 11px; max-width: calc(100% - 10px); z-index: 5; }
+  /* The map fills an upright phone's board edge to edge, so keep a strip above it for the move banner
+     rather than letting the banner cover the top region's name. */
+  .board { grid-area: board; min-height: 0; justify-content: center; padding-top: 24px; }
+  .game:has(.result) .board { padding-top: 0; } /* no move banner on the end screen */
+  .move-banner { top: 1px; padding: 2px 8px; gap: 4px; font-size: 11px; max-width: calc(100% - 10px); z-index: 5; }
   .move-banner .card-ico { width: 18px; height: 12px; }
   /* Portrait fits on one screen without page scrolling, so let the map own touch gestures for pinching. */
   .map { touch-action: none; }

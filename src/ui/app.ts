@@ -2148,7 +2148,9 @@ function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: n
   }
   const stepTag = stepInfo ? `<span class="mb-step">${stepInfo.index + 1}/${stepInfo.total}</span>` : '';
   const detail = fx.detail ? `<span class="mb-detail">· ${esc(fx.detail)}</span>` : '';
-  return `<div class="move-banner" role="status" aria-live="polite">${stepTag}${badge}<span class="mb-text"><b>${esc(fx.actorName)}</b> ${esc(fx.headline)} ${detail}</span></div>`;
+  // Keep it short: default bot names carry their level ("Bot 2 (Normal)"), which the banner doesn't need.
+  const who = fx.actorName.replace(/^(.+\d) \((?:Easy|Normal|Hard)\)$/, '$1');
+  return `<div class="move-banner" role="status" aria-live="polite">${stepTag}${badge}<span class="mb-text"><b>${esc(who)}</b> ${esc(fx.headline)} ${detail}</span></div>`;
 }
 
 /** Portrait phone docked Supply pill anchored at the bottom of the map frame. */
@@ -2313,7 +2315,8 @@ function renderGame(ui: UI): string {
     : passPlay && me.name !== 'You'
       ? t("{player}'s cards", { player: displayName(me.name) })
       : t('Your cards');
-  const banner = renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
+  // The end screen explains the result itself, so the last move's banner would only cover the board.
+  const banner = live.end ? '' : renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
   const boardHud = portrait ? renderBoardHud(ui, viewUi, s, fx, stacked, Boolean(ui.setup.hints) && !live.end) : '';
   const promptText = playingCatchup
     ? t('Replaying opponent moves ({n}/{total})', { n: ui.catchupAt! + 1, total: ui.catchup.length })
@@ -2675,7 +2678,8 @@ function fitBoard(root: HTMLElement): boolean {
   } else {
     const minSide = game.clientWidth >= 385 ? 142 : 134;
     const maxBw = Math.max(118, Math.min(game.clientWidth * (schem ? 0.58 : 0.63), game.clientWidth - minSide - 24));
-    const bw = Math.round(Math.min(board.clientHeight * (w / h), maxBw));
+    const boardH = board.clientHeight - (parseFloat(getComputedStyle(board).paddingTop) || 0);
+    const bw = Math.round(Math.min(boardH * (w / h), maxBw));
     game.style.setProperty('--bw', `${bw}px`);
     lastBoardWidth = bw;
   }
