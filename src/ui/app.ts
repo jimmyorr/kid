@@ -2503,14 +2503,17 @@ function renderOrder(ui: UI, cl: Clickables): string {
                 title: t('{faction} would take it if decided now', { faction: localizeFaction(s, proj) }),
               });
       }
-      // During Rally / Place 3 an upcoming slot can stand in for its region on the map.
+      // During Rally / Place 3 an upcoming slot can stand in for its region on the map. Only the map regions light
+      // up then, though: lighting all eight slots too made it unclear where to tap. Slots light up only when the
+      // order itself is being picked (Swap order).
       const pickRegion = !o.resolved && cl.regions.has(ri);
       const clickable = cl.slots.has(i) || pickRegion;
+      const lit = cl.slots.has(i);
       const fa = flashAttrs(ui, `s:${i}`);
       const fxSlot =
         ui.activeFx &&
         (ui.activeFx.swappedSlots?.includes(i) || ui.activeFx.sealedSlot === i);
-      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', clickable ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fxSlot ? 'flash' : fa.cls].join(' ');
+      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', lit ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fxSlot ? 'flash' : fa.cls].join(' ');
       const sealed = o.sealed && !o.resolved;
       const label = `#${i + 1} ${r.name}${sealed ? `, ${t('sealed')}` : ''}${statusText}${i === next ? `, ${t('next')}` : ''}`;
       return `<button class="${cls}" ${!fxSlot && fa.style ? `style="${fa.style}"` : ''} data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>
