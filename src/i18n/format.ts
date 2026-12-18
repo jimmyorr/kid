@@ -2,6 +2,11 @@ import { UNREST_LIMIT, factionStandings } from '../engine/game';
 import type { Card, GameState, LogEvent, MapDef } from '../engine/types';
 import { joinList, t } from './index';
 
+/** Whether seat `pi` is the solo player, shown as "You", whose sentences need their own verb form ("You play", not "You plays"). */
+function isYou(s: GameState, pi: number): boolean {
+  return s.players[pi]?.name === 'You';
+}
+
 /** Localizes default seat names ("You", "Bot 1", "Player 2") while keeping custom names untouched. */
 export function displayName(name: string): string {
   if (name === 'You') return t('You');
@@ -108,11 +113,11 @@ export function formatEndExplanation(s: GameState): string[] {
       const n = sets[tied[0]];
       const winners = best(tied, (i) => s.players[i].lastPlayedSeq);
       if (winners.length === 1) {
+        const a = { n, player: displayName(s.players[winners[0]].name) };
         lines.push(
-          t('Tied on {n} sets; {player} played a card most recently.', {
-            n,
-            player: displayName(s.players[winners[0]].name),
-          }),
+          isYou(s, winners[0])
+            ? t('Tied on {n} sets; you played a card most recently.', a)
+            : t('Tied on {n} sets; {player} played a card most recently.', a),
         );
       } else {
         lines.push(t('Tied on {n} sets with no tie-break left: a shared win.', { n }));
@@ -157,34 +162,34 @@ export function formatEndExplanation(s: GameState): string[] {
     if (winners.length === 1) {
       const secondSlot = st.lastWin[second];
       const tiedSecond = st.count[second] === st.count[third] && st.count[second] > 0 && secondSlot >= 0;
+      const you = isYou(s, winners[0]);
+      const a = {
+        players: joinList(tiedTop.map((i) => displayName(s.players[i].name))),
+        f1: topName,
+        winner: displayName(s.players[winners[0]].name),
+        f2: secondName,
+        f3: localizeFaction(s, third),
+        slot: secondSlot + 1,
+        region: tiedSecond ? (s.map.regions[s.showdowns[secondSlot].region]?.name ?? '') : '',
+      };
       lines.push(
         tiedSecond
-          ? t('{players} tied on {f1}; {winner} has the most {f2} (2nd strongest over {f3} via #{slot} {region}).', {
-              players: joinList(tiedTop.map((i) => displayName(s.players[i].name))),
-              f1: topName,
-              winner: displayName(s.players[winners[0]].name),
-              f2: secondName,
-              f3: localizeFaction(s, third),
-              slot: secondSlot + 1,
-              region: s.map.regions[s.showdowns[secondSlot].region]?.name ?? '',
-            })
-          : t('{players} tied on {f1}; {winner} has the most {f2}.', {
-              players: joinList(tiedTop.map((i) => displayName(s.players[i].name))),
-              f1: topName,
-              winner: displayName(s.players[winners[0]].name),
-              f2: secondName,
-            }),
+          ? you
+            ? t('{players} tied on {f1}; you have the most {f2} (2nd strongest over {f3} via #{slot} {region}).', a)
+            : t('{players} tied on {f1}; {winner} has the most {f2} (2nd strongest over {f3} via #{slot} {region}).', a)
+          : you
+            ? t('{players} tied on {f1}; you have the most {f2}.', a)
+            : t('{players} tied on {f1}; {winner} has the most {f2}.', a),
       );
     } else {
       const tiedBoth = winners;
       winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
       if (winners.length === 1) {
+        const a = { f1: topName, f2: secondName, winner: displayName(s.players[winners[0]].name) };
         lines.push(
-          t('Tied on {f1} and {f2}; {winner} played all cards first.', {
-            f1: topName,
-            f2: secondName,
-            winner: displayName(s.players[winners[0]].name),
-          }),
+          isYou(s, winners[0])
+            ? t('Tied on {f1} and {f2}; you played all cards first.', a)
+            : t('Tied on {f1} and {f2}; {winner} played all cards first.', a),
         );
       } else {
         lines.push(t('Tied on {f1} and {f2} with no tie-break left: a shared win.', { f1: topName, f2: secondName }));
@@ -199,42 +204,43 @@ export function formatLogEvent(s: GameState, ev: LogEvent, endLines?: string[]):
   const rName = (r: number) => s.map.regions[r]?.name ?? '';
   const fName = (f: number) => localizeFaction(s, f);
   const pName = (pi: number) => displayName(s.players[pi]?.name ?? '');
+  const you = 'player' in ev && isYou(s, ev.player);
   switch (ev.kind) {
     case 'start':
       return t('First turn: {player}.', { player: pName(ev.player) });
     case 'pass':
-      return t('{player} passes.', { player: pName(ev.player) });
-    case 'summon':
-      return t('{player} brings a {faction} follower from {region} to court.', {
-        player: pName(ev.player),
-        faction: fName(ev.faction),
-        region: rName(ev.region),
-      });
-    case 'no_effect':
-      return t('{player} plays {card}, with no effect.', {
-        player: pName(ev.player),
-        card: localizeCard(s, ev.card),
-      });
-    case 'rally':
-      return t('{player} plays {card}: {n} {faction} into {region}.', {
+      return you ? t('You pass.') : t('{player} passes.', { player: pName(ev.player) });
+    case 'summon': {
+      const a = { player: pName(ev.player), faction: fName(ev.faction), region: rName(ev.region) };
+      return you
+        ? t('You bring a {faction} follower from {region} to court.', a)
+        : t('{player} brings a {faction} follower from {region} to court.', a);
+    }
+    case 'no_effect': {
+      const a = { player: pName(ev.player), card: localizeCard(s, ev.card) };
+      return you ? t('You play {card}, with no effect.', a) : t('{player} plays {card}, with no effect.', a);
+    }
+    case 'rally': {
+      const a = {
         player: pName(ev.player),
         card: localizeCard(s, { kind: 'rally', faction: ev.faction }),
         n: ev.count,
         faction: fName(ev.faction),
         region: rName(ev.region),
-      });
+      };
+      return you
+        ? t('You play {card}: {n} {faction} into {region}.', a)
+        : t('{player} plays {card}: {n} {faction} into {region}.', a);
+    }
     case 'gather': {
       const parts = ev.placements.map((pl) =>
         t('{faction} into {region}', { faction: fName(pl.faction), region: rName(pl.region) }),
       );
-      return t('{player} plays {card}: {details}.', {
-        player: pName(ev.player),
-        card: localizeCard(s, { kind: 'gather' }),
-        details: parts.join(t(', ')),
-      });
+      const a = { player: pName(ev.player), card: localizeCard(s, { kind: 'gather' }), details: parts.join(t(', ')) };
+      return you ? t('You play {card}: {details}.', a) : t('{player} plays {card}: {details}.', a);
     }
-    case 'bargain':
-      return t('{player} plays {card}: {r1} moves to #{s1} and {r2} moves to #{s2}; {sealR} (#{sealS}) is sealed.', {
+    case 'bargain': {
+      const a = {
         player: pName(ev.player),
         card: localizeCard(s, { kind: 'bargain' }),
         r1: rName(ev.regions[0]),
@@ -243,25 +249,25 @@ export function formatLogEvent(s: GameState, ev: LogEvent, endLines?: string[]):
         s2: ev.slots[1] + 1,
         sealR: rName(ev.sealRegion),
         sealS: ev.sealSlot + 1,
-      });
+      };
+      return you
+        ? t('You play {card}: {r1} moves to #{s1} and {r2} moves to #{s2}; {sealR} (#{sealS}) is sealed.', a)
+        : t('{player} plays {card}: {r1} moves to #{s1} and {r2} moves to #{s2}; {sealR} (#{sealS}) is sealed.', a);
+    }
     case 'shift':
-      return t('{player} plays {card}: {f1} in {r1} swaps with {f2} in {r2}.', {
+    case 'scheme': {
+      const a = {
         player: pName(ev.player),
-        card: localizeCard(s, { kind: 'shift' }),
+        card: localizeCard(s, { kind: ev.kind }),
         f1: fName(ev.a.faction),
         r1: rName(ev.a.region),
-        f2: fName(ev.b.faction),
-        r2: rName(ev.b.region),
-      });
-    case 'scheme':
-      return t('{player} plays {card}: {f1} in {r1} swaps with {f2} in {r2}.', {
-        player: pName(ev.player),
-        card: localizeCard(s, { kind: 'scheme' }),
-        f1: fName(ev.a.faction),
-        r1: rName(ev.a.region),
-        f2: ev.b.map((f) => fName(f)).join(' + '),
-        r2: rName(ev.region),
-      });
+        f2: ev.kind === 'shift' ? fName(ev.b.faction) : ev.b.map((f) => fName(f)).join(' + '),
+        r2: rName(ev.kind === 'shift' ? ev.b.region : ev.region),
+      };
+      return you
+        ? t('You play {card}: {f1} in {r1} swaps with {f2} in {r2}.', a)
+        : t('{player} plays {card}: {f1} in {r1} swaps with {f2} in {r2}.', a);
+    }
     case 'showdown_win':
       return t('{region} falls to {faction}.', { region: rName(ev.region), faction: fName(ev.faction) });
     case 'showdown_unrest':
