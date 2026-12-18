@@ -2208,6 +2208,11 @@ function renderPlayersInner(
   liveEnd: boolean,
 ): string {
   const hintsBtn = showInlineHints && ui.setup.hints && !liveEnd ? renderPortraitHintsToggle(ui, s) : '';
+  // Upright phones: tag each player who has passed since the last card was played, as they'd say at the table.
+  const n = s.players.length;
+  const passedNow = new Set<number>(
+    PORTRAIT.matches && !s.end ? Array.from({ length: s.consecutivePasses }, (_, k) => (s.current - 1 - k + 2 * n) % n) : [],
+  );
   const cards = s.players
     .map((p, i) => {
       const seatInfo = ui.mp?.room?.seats[i];
@@ -2230,7 +2235,7 @@ function renderPlayersInner(
             return factionDot(s, f, p.court[f], fxCourt ? 'flash' : fa.cls, { style: fxCourt ? '' : fa.style });
           })
           .join('')}</div>
-        <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>
+        <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>${passedNow.has(i) ? `<span class="pass-tag">${esc(t('Passed'))}</span>` : ''}
       </div>`;
     })
     .join('');
@@ -2315,8 +2320,10 @@ function renderGame(ui: UI): string {
     : passPlay && me.name !== 'You'
       ? t("{player}'s cards", { player: displayName(me.name) })
       : t('Your cards');
-  // The end screen explains the result itself, so the last move's banner would only cover the board.
-  const banner = live.end ? '' : renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
+  // The end screen explains the result itself, so the last move's banner would only cover the board. On upright
+  // phones the map fills the board, so the banner would cover region names: there it only shows while replaying
+  // opponent moves, and a pass shows as a tag on the player's panel instead (renderPlayersInner).
+  const banner = live.end || (portrait && !playingCatchup) ? '' : renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
   const boardHud = portrait ? renderBoardHud(ui, viewUi, s, fx, stacked, Boolean(ui.setup.hints) && !live.end) : '';
   const promptText = playingCatchup
     ? t('Replaying opponent moves ({n}/{total})', { n: ui.catchupAt! + 1, total: ui.catchup.length })

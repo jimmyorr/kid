@@ -51,7 +51,7 @@ export function renderWinGraphParts(timeline: GameState[], cursor: number, esc: 
       const d = probs
         .map((row, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(row[pi] ?? 0).toFixed(1)}`)
         .join(' ');
-      return `<path d="${d}" fill="none" stroke="${LINE_COLORS[pi % LINE_COLORS.length]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      return `<path d="${d}" fill="none" stroke="${LINE_COLORS[pi % LINE_COLORS.length]}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
     })
     .join('');
 
@@ -59,7 +59,9 @@ export function renderWinGraphParts(timeline: GameState[], cursor: number, esc: 
   const dots = players
     .map((_, pi) => {
       const cy = yOf(probs[cursor]?.[pi] ?? 0).toFixed(1);
-      return `<circle cx="${cx}" cy="${cy}" r="3.2" fill="${LINE_COLORS[pi % LINE_COLORS.length]}" stroke="var(--panel)" stroke-width="1.2"/>`;
+      // The chart stretches to its box, so a circle would turn into an oval; a zero-length round-capped line stays round.
+      const c = LINE_COLORS[pi % LINE_COLORS.length];
+      return `<path d="M${cx},${cy}h0" stroke="var(--panel)" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M${cx},${cy}h0" stroke="${c}" stroke-width="6.4" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
     })
     .join('');
 
@@ -72,7 +74,7 @@ export function renderWinGraphParts(timeline: GameState[], cursor: number, esc: 
 
   return {
     turnLabel: t('Turn {n}/{total}', { n: cursor, total: n - 1 }),
-    svg: `<svg viewBox="0 0 ${W} ${H}" class="wg-svg" aria-label="${esc(t('Win probability over time'))}">${grid}${sds}${paths}<line x1="${cx}" y1="${padY}" x2="${cx}" y2="${H - padY}" class="wg-cur"/>${dots}</svg>`,
+    svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="wg-svg" aria-label="${esc(t('Win probability over time'))}">${grid}${sds}${paths}<line x1="${cx}" y1="${padY}" x2="${cx}" y2="${H - padY}" class="wg-cur"/>${dots}</svg>`,
     legend,
   };
 }

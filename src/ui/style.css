@@ -571,10 +571,10 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .result .row { margin-top: 12px; }
 .replay-box { margin-top: 10px; padding-top: 9px; border-top: 1px dotted var(--line); display: grid; gap: 6px; }
 .wg-head { display: flex; justify-content: space-between; align-items: baseline; }
-.wg-svg { width: 100%; height: auto; display: block; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
-.wg-mid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
-.wg-sd { stroke: var(--line); stroke-width: 1; opacity: 0.7; }
-.wg-cur { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 2 2; }
+.wg-svg { width: 100%; height: 64px; display: block; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
+.wg-mid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.wg-sd { stroke: var(--line); stroke-width: 1; opacity: 0.7; vector-effect: non-scaling-stroke; }
+.wg-cur { stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
 .wg-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11.5px; color: var(--muted); }
 .wg-key { display: inline-flex; align-items: center; gap: 4px; }
 .wg-key i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -877,11 +877,9 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .track i.on { background: #2b2b2b; border: 1.5px solid #000; color: #fff; font-weight: 700; }
   .track i.flash { animation: dot-flash 1.8s ease-out var(--fd, 0s); }
 
-  /* The map fills an upright phone's board edge to edge, so keep a strip above it for the move banner
-     rather than letting the banner cover the top region's name. */
-  .board { grid-area: board; min-height: 0; justify-content: center; padding-top: 24px; }
-  .game:has(.result) .board { padding-top: 0; } /* no move banner on the end screen */
-  .move-banner { top: 1px; padding: 2px 8px; gap: 4px; font-size: 11px; max-width: calc(100% - 10px); z-index: 5; }
+  .board { grid-area: board; min-height: 0; justify-content: center; }
+  /* On upright phones the banner only shows while replaying opponent moves; a pass shows as a tag on the player. */
+  .move-banner { top: 6px; padding: 2px 8px; gap: 4px; font-size: 11px; max-width: calc(100% - 10px); z-index: 5; }
   .move-banner .card-ico { width: 18px; height: 12px; }
   /* Portrait fits on one screen without page scrolling, so let the map own touch gestures for pinching. */
   .map { touch-action: none; }
@@ -895,6 +893,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .player .court { display: inline-flex; align-items: center; }
   .player .dot { min-width: 17px; height: 17px; font-size: 10.5px; margin-right: 2px; padding: 0 3px; }
   .player .pmeta { flex: 0 1 auto; font-size: 9.5px; white-space: nowrap; }
+  .pass-tag { flex: none; font-size: 9.5px; font-weight: 600; line-height: 1; padding: 2px 5px; border-radius: 999px; background: var(--done); color: var(--muted); border: 1px solid var(--line); }
   .court-lbl { display: none; }
 
   /* Portrait Hints toggle + full-width expandable Standings sheet */
@@ -1025,7 +1024,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .game:has(.result) .result p { margin: 1px 0; }
   .game:has(.result) .result p:first-of-type { margin-bottom: 3px; }
   .game:has(.result) .result .replay-box { margin-top: 6px; padding-top: 5px; gap: 4px; }
-  .game:has(.result) .wg-svg { max-height: 44px; }
+  .game:has(.result) .wg-svg { height: 44px; }
   .game:has(.result) .wg-legend { gap: 3px 8px; font-size: 10.5px; }
   .game:has(.result) .replay-ctrl button { min-height: 30px; min-width: 34px; }
   .game:has(.result) .result .row { margin-top: 6px; }
