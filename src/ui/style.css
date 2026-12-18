@@ -893,6 +893,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .player .court { display: inline-flex; align-items: center; }
   .player .dot { min-width: 17px; height: 17px; font-size: 10.5px; margin-right: 2px; padding: 0 3px; }
   .player .pmeta { flex: 0 1 auto; font-size: 9.5px; white-space: nowrap; }
+  .pass-tag.off { visibility: hidden; } /* keeps its space, so the panel doesn't shift when it appears */
   .pass-tag { flex: none; font-size: 9.5px; font-weight: 600; line-height: 1; padding: 2px 5px; border-radius: 999px; background: var(--done); color: var(--muted); border: 1px solid var(--line); }
   .court-lbl { display: none; }
 

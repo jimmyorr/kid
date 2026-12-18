@@ -2233,7 +2233,7 @@ function renderPlayersInner(
             return factionDot(s, f, p.court[f], fxCourt ? 'flash' : fa.cls, { style: fxCourt ? '' : fa.style });
           })
           .join('')}</div>
-        <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>${passedNow.has(i) ? `<span class="pass-tag">${esc(t('Passed'))}</span>` : ''}
+        <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>${PORTRAIT.matches ? `<span class="pass-tag${passedNow.has(i) ? '' : ' off'}"${passedNow.has(i) ? '' : ' aria-hidden="true"'}>${esc(t('Passed'))}</span>` : ''}
       </div>`;
     })
     .join('');
