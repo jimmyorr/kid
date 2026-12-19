@@ -276,11 +276,11 @@ button.ghost { background: transparent; }
 .seg.seg-compact button { min-height: 38px; min-width: 56px; padding: 6px 14px; }
 .seg.seg-count button { min-height: 30px; min-width: 38px; padding: 3px 10px; font-size: 12px; }
 .seg button:focus-visible, .rules summary:focus-visible { outline: 3px solid var(--hl); outline-offset: -3px; }
-.seg.map-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 6px; border: 0; border-radius: 0; overflow: visible; background: transparent; }
+.seg.map-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 6px; border: 0; border-radius: 0; overflow: visible; background: transparent; }
 .seg.map-grid button { border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 6px 8px; background: var(--field); font-size: 13px; line-height: 1.15; }
-@media (max-width: 400px) {
-  .seg.map-grid { gap: 5px; }
-  .seg.map-grid button { min-height: 36px; padding: 5px 4px; font-size: 12.5px; }
+@media (max-width: 480px) {
+  .seg.map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .seg.map-grid button { min-height: 34px; padding: 5px 6px; font-size: 12.5px; }
 }
 .seg.map-grid button + button { border-left: 1px solid var(--line); }
 .seg.map-grid button.on { background: var(--sel); border-color: var(--accent); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
@@ -631,7 +631,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 /* Dark map: night water, and region fills dimmed a touch so the pastels don't glare. Labels stay readable on dark pills. */
 [data-theme='dark'] .map { background: var(--water-mid); border-color: var(--line); }
 [data-theme='dark'] .region:not(.clickable) :is(polygon, rect) { stroke: #0b1317; }
-[data-theme='dark'] .map-decor { filter: brightness(0.84) saturate(0.92); }
 [data-theme='dark'] .offshore-name { fill: #c8d7e0; paint-order: stroke; stroke: rgba(12, 22, 28, 0.85); stroke-width: 3px; stroke-linejoin: round; }
 [data-theme='dark'] .water-label { opacity: 0.82; }
 [data-theme='dark'] .unrest-slot:not(.on) circle { fill: rgba(18, 28, 35, 0.86); stroke: #8aa2b0; }
@@ -1053,6 +1052,3 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .rotate-notice svg { color: var(--accent); }
   body:has(.rotate-notice) { overflow: hidden; }
 }
-
-/* Hand-drawn map artwork (MapDef.decor): never takes taps from the regions under it. */
-.map-decor { pointer-events: none; }

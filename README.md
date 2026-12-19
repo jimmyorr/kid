@@ -3,7 +3,7 @@
 King of Cowneck (repo: `kid`) is a browser game of shifting loyalties for 2–3 players against bots or humans. The rules are an
 original implementation of a classic eight-region area-influence design. Maps are
 pluggable data — led by Cowneck (Port Washington), alongside Long Island (traced from the art in
-[jimmyorr/kid-li](https://github.com/jimmyorr/kid-li)), Manhattan, New Jersey, Great Britain, Japan, Ireland, Italy, and The Castle (an invented map).
+[jimmyorr/kid-li](https://github.com/jimmyorr/kid-li)), Manhattan, New Jersey, Great Britain, Japan, Ireland, and Italy.
 
 ## Running it
 
@@ -61,4 +61,4 @@ Then either build the static site with `VITE_MP_URL=https://kid-mp.<your-subdoma
 
 ## Status
 
-Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 9 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).
+Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 8 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).
