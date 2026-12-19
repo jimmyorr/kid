@@ -116,6 +116,8 @@ interface UI {
   /** Active visual animation & callout for the latest opponent move. */
   activeFx: MoveFx | null;
   fxTimer?: number;
+  /** Counting down to pass for a player who has no cards left. */
+  autoPass?: { key: string; deadline: number; timer: number };
   /** Opponent moves since your last turn, replayable step-by-step on the board. */
   catchup: CatchupStep[];
   catchupAt: number | null;
@@ -1697,6 +1699,52 @@ function render(ui: UI, refit = true) {
     const target = focusable(same) ? same : fallback;
     target?.focus();
   }
+  syncAutoPass(ui);
+}
+
+const AUTO_PASS_MS = 3000;
+
+/** When it's your turn and you have no cards left, passing is the only move: the key names that moment, else ''. */
+function autoPassKey(ui: UI): string {
+  const s = ui.state;
+  if (!s || s.phase !== 'act' || ui.sel || !canAct(ui)) return '';
+  if (ui.replayAt !== null || ui.catchupAt !== null || ui.showSettings || ui.showRules || ui.confirmLeave) return '';
+  if (s.players[s.current].hand.length) return '';
+  return `${s.current}:${s.log.length}`;
+}
+
+/** Seconds left on the auto-pass countdown, as shown on the Pass button. */
+function autoPassLeft(ui: UI): number {
+  const left = ui.autoPass && ui.autoPass.key === autoPassKey(ui) ? ui.autoPass.deadline - performance.now() : AUTO_PASS_MS;
+  return Math.max(1, Math.ceil(left / 1000));
+}
+
+/** Starts, keeps or stops the countdown that passes for a player with no cards left. */
+function syncAutoPass(ui: UI) {
+  const key = autoPassKey(ui);
+  if (ui.autoPass && ui.autoPass.key === key) return;
+  if (ui.autoPass) window.clearInterval(ui.autoPass.timer);
+  ui.autoPass = undefined;
+  if (!key) return;
+  const deadline = performance.now() + AUTO_PASS_MS;
+  const timer = window.setInterval(() => {
+    if (autoPassKey(ui) !== key) {
+      window.clearInterval(timer);
+      if (ui.autoPass?.timer === timer) ui.autoPass = undefined;
+      return;
+    }
+    if (performance.now() >= deadline) {
+      window.clearInterval(timer);
+      ui.autoPass = undefined;
+      commit(ui, { kind: 'pass' });
+      return;
+    }
+    const el = ui.root.querySelector('.pass-count');
+    if (el) el.textContent = String(autoPassLeft(ui));
+  }, 200);
+  ui.autoPass = { key, deadline, timer };
+  const el = ui.root.querySelector('.pass-count');
+  if (el) el.textContent = String(autoPassLeft(ui));
 }
 
 /** Bespoke 3-jewel crown crest whose jewels echo the three factions (Red, Yellow, Blue). */
@@ -2374,7 +2422,7 @@ function renderGame(ui: UI): string {
           ${
             playingCatchup
               ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Next move'))}">▶</button><button data-act="catchup-stop" class="primary">${esc(t('Done'))}</button>`
-              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? `<button data-act="pass" class="primary">${esc(t('Pass'))}</button>` : ''}`
+              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? `<button data-act="pass" class="primary">${esc(t('Pass'))}${autoPassKey(ui) ? ` <span class="pass-count">${autoPassLeft(ui)}</span>` : ''}</button>` : ''}`
           }
         </div>
       </div>
