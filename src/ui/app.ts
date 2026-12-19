@@ -3077,6 +3077,7 @@ function renderMap(ui: UI, cl: Clickables): string {
       `<rect x="${vx - 40}" y="${vy - 40}" width="${vw + 80}" height="${vh + 80}" fill="url(#kid-land-light)"/>` +
       `</g>`,
   );
+  if (m.decor) parts.push(`<g class="map-decor" aria-hidden="true">${m.decor}</g>`);
   if (turn !== 'none') parts.push('</g>');
   let supplyPts: [number, number][];
   if (!rot) {
