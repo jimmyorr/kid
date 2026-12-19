@@ -3,7 +3,7 @@
 King of Cowneck (repo: `kid`) is a browser game of shifting loyalties for 2–3 players against bots or humans. The rules are an
 original implementation of a classic eight-region area-influence design. Maps are
 pluggable data — led by Cowneck (Port Washington), alongside Long Island (traced from the art in
-[jimmyorr/kid-li](https://github.com/jimmyorr/kid-li)), Manhattan, New Jersey, Great Britain, Japan, Ireland, Italy, and Iberia.
+[jimmyorr/kid-li](https://github.com/jimmyorr/kid-li)), Manhattan, Jersey, Britain, Japan, Ireland, Italy, and Iberia.
 
 ## Running it
 

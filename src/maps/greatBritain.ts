@@ -7,8 +7,8 @@ import { factionsWithHomes } from './factions';
 // North-up on both desktop and mobile with France across the southern Channel.
 
 export const greatBritain: MapDef = {
-  id: 'great-britain',
-  name: 'Great Britain',
+  id: 'britain',
+  name: 'Britain',
   shortName: 'UK',
   viewBox: '0 0 560 622',
   water: '#e3faff',

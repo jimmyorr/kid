@@ -7,8 +7,8 @@ import { factionsWithHomes } from './factions';
 // mobile, with a Raritan Bay sea lane connecting Jersey Shore to Meadowlands.
 
 export const newJersey: MapDef = {
-  id: 'new-jersey',
-  name: 'New Jersey',
+  id: 'jersey',
+  name: 'Jersey',
   shortName: 'NJ',
   viewBox: '0 0 600 580',
   water: '#e3faff',

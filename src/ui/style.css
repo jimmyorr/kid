@@ -924,7 +924,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .hints-sheet .standings .st-row { grid-template-columns: 102px 1fr; gap: 6px; }
   .hints-close { position: absolute; top: 5px; right: 5px; min-width: 28px; min-height: 28px; padding: 0; border: 0; color: var(--muted); font-size: 12px; }
 
-  /* Full-width stacked portrait layout for square & medium maps (Cowneck, Great Britain, New Jersey). */
+  /* Full-width stacked portrait layout for square & medium maps (Cowneck, Britain, Jersey). */
   .game.p-stack {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto auto;
