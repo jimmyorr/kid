@@ -1034,6 +1034,9 @@ function clickables(ui: UI): Clickables {
           .map((x) => ({ label: t('Seal {region} (#{n})', { region: regionName(s, shown[x]), n: x + 1 }), act: 'slot', n: x }));
         c.prompt = t('Swap previewed above. Pick which region to seal (it can’t be swapped again).');
       }
+      // The map's regions can be tapped too, standing for their boxes in the order bar.
+      const shown = shownOrder(ui);
+      for (const x of c.slots) c.regions.add(shown[x]);
       break;
     }
     case 'shift': {
@@ -1127,6 +1130,8 @@ function advanceGather(ui: UI, tapped = false) {
 function onRegion(ui: UI, r: number) {
   const sel = ui.sel;
   if (!sel) return;
+  // Swap order: tapping a region on the map picks its box in the order bar.
+  if (sel.kind === 'bargain') return onSlot(ui, shownOrder(ui).indexOf(r));
   if (sel.kind === 'rally') {
     ui.flash.set(`r:${r}`, performance.now());
     commit(ui, { kind: 'rally', card: sel.card, region: r });
