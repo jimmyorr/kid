@@ -78,7 +78,7 @@ const ptBR: TranslationTable = {
   'No {factions} left in supply.': 'Não há mais {factions} na reserva.',
   'Pick a region for the {faction} follower.': 'Escolha uma região para o seguidor {faction}.',
   'Pick the second region to swap with.': 'Escolha a segunda região para trocar.',
-  'Pick two upcoming regions in the order bar to swap.': 'Escolha duas regiões futuras na barra de ordem.',
+  'Pick two upcoming regions on the map or order bar to swap.': 'Escolha duas regiões futuras no mapa ou na barra de ordem.',
   'Seal {region} (#{n})': 'Selar {region} (#{n})',
   'Swap previewed above. Pick which region to seal (it can’t be swapped again).': 'Prévia acima. Escolha qual região selar (não poderá ser trocada de novo).',
   'Pick a follower in another region to swap with.': 'Escolha um seguidor em outra região para trocar.',

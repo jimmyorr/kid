@@ -78,7 +78,7 @@ const fr: TranslationTable = {
   'No {factions} left in supply.': 'Plus de {factions} en réserve.',
   'Pick a region for the {faction} follower.': 'Choisissez une région pour le partisan {faction}.',
   'Pick the second region to swap with.': 'Choisissez la seconde région à échanger.',
-  'Pick two upcoming regions in the order bar to swap.': 'Choisissez deux régions à venir dans la barre d’ordre.',
+  'Pick two upcoming regions on the map or order bar to swap.': 'Choisissez deux régions à venir sur la carte ou dans la barre d’ordre.',
   'Seal {region} (#{n})': 'Sceller {region} (#{n})',
   'Swap previewed above. Pick which region to seal (it can’t be swapped again).': 'Aperçu ci-dessus. Choisissez la région à sceller (elle ne pourra plus bouger).',
   'Pick a follower in another region to swap with.': 'Choisissez un partisan dans une autre région.',

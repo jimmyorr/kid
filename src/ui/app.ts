@@ -118,6 +118,10 @@ interface UI {
   fxTimer?: number;
   /** Counting down to pass for a player who has no cards left. */
   autoPass?: { key: string; deadline: number; timer: number };
+  /** Turn key where auto-pass is paused (e.g. immediately after Undo lands on a 0-card turn). */
+  autoPassPausedKey?: string;
+  /** Latched small-phone schematic default for the active game so browser toolbar resizes don't flip the board mid-turn. */
+  autoSchematic?: boolean;
   /** Opponent moves since your last turn, replayable step-by-step on the board. */
   catchup: CatchupStep[];
   catchupAt: number | null;
@@ -340,6 +344,8 @@ function connectOnlineRoom(ui: UI, code: string) {
         if (nextState) {
           if (!before || (before.end && !nextState.end)) {
             resetZoom(ui.root);
+            ui.autoSchematic = SMALL_PHONE.matches;
+            ui.autoPassPausedKey = undefined;
             ui.logSeen = 0;
             ui.flash.clear();
             resetCatchup(ui);
@@ -479,6 +485,7 @@ export function startApp(root: HTMLElement) {
     catchup: [],
     catchupAt: null,
     logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
+    autoSchematic: SMALL_PHONE.matches,
   };
   const handleWorkerFailure = () => {
     clearBotWatchdog(ui);
@@ -511,6 +518,7 @@ export function startApp(root: HTMLElement) {
   }
   // If iOS Safari/PWA suspends a Web Worker while backgrounded or in PiP, recover cleanly on return.
   document.addEventListener('visibilitychange', () => {
+    syncAutoPass(ui);
     if (document.visibilityState !== 'visible') return;
     const pending = ui.pendingBot;
     if (pending && pending.id === ui.requestId && ui.thinking && ui.state && !ui.mp && Date.now() - pending.startedAt > 5000) {
@@ -560,17 +568,25 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('change', (e) => onChange(ui, e));
   root.addEventListener('keydown', (e) => onKey(ui, e));
   SMALL_PHONE.addEventListener('change', () => {
-    if (ui.setup.schematic === undefined) render(ui);
+    if (ui.setup.schematic === undefined && !ui.state) {
+      ui.autoSchematic = SMALL_PHONE.matches;
+      render(ui);
+    }
   });
   PORTRAIT.addEventListener('change', () => {
+    ui.autoSchematic = SMALL_PHONE.matches;
     if (!PORTRAIT.matches) {
       ui.logOpen = false;
       ui.hintsOpen = false;
     }
     render(ui);
   });
+  ROTATE_NOTICE.addEventListener('change', () => render(ui));
   WIDE.addEventListener('change', () => render(ui));
-  window.addEventListener('resize', () => fitBoard(ui.root) && render(ui));
+  window.addEventListener('resize', () => {
+    if (fitBoard(ui.root)) render(ui);
+    else fitHeaderTitle(ui.root);
+  });
   initLongPress(root);
   if (roomLink) {
     connectOnlineRoom(ui, roomLink.room);
@@ -598,6 +614,8 @@ function newGame(ui: UI) {
     })),
   ];
   ui.state = createGame(map, { players });
+  ui.autoSchematic = SMALL_PHONE.matches;
+  ui.autoPassPausedKey = undefined;
   ui.timeline = [ui.state];
   ui.replayAt = null;
   ui.dailyDate = null;
@@ -636,6 +654,8 @@ function startDaily(ui: UI) {
     })),
   ];
   ui.state = createGame(spec.map, { players, seed: spec.seed, startPlayer: spec.startPlayer });
+  ui.autoSchematic = SMALL_PHONE.matches;
+  ui.autoPassPausedKey = undefined;
   ui.timeline = [ui.state];
   ui.replayAt = null;
   ui.dailyDate = spec.dateKey;
@@ -743,8 +763,9 @@ function stepCatchup(ui: UI, index: number, autoAdvance: boolean) {
   }
 }
 
-function commit(ui: UI, move: Move) {
+function commit(ui: UI, move: Move, opts?: { auto?: boolean }) {
   if (!ui.state) return;
+  ui.autoPassPausedKey = undefined;
   if (ui.mp) {
     const online = ui.mp;
     if (online.status !== 'connected') {
@@ -783,7 +804,7 @@ function commit(ui: UI, move: Move) {
   }
   const before = ui.state;
   const byHuman = before.players[before.current].bot === null;
-  if (byHuman && move.kind !== 'summon') ui.history.push(before);
+  if (byHuman && move.kind !== 'summon' && !opts?.auto) ui.history.push(before);
   ui.state = applyMove(before, move);
   ui.timeline.push(ui.state);
   ui.replayAt = null;
@@ -1024,7 +1045,7 @@ function clickables(ui: UI): Clickables {
         sel.slots.forEach((x) => c.slots.add(x));
         c.prompt = sel.slots.length
           ? t('Pick the second region to swap with.')
-          : t('Pick two upcoming regions in the order bar to swap.');
+          : t('Pick two upcoming regions on the map or order bar to swap.');
       } else {
         // The order bar now previews the swap, so each slot shows the region that will end up there.
         const shown = shownOrder(ui);
@@ -1418,6 +1439,7 @@ function onClick(ui: UI, e: Event) {
     const prev = ui.history.pop();
     if (prev) {
       ui.state = prev;
+      ui.autoPassPausedKey = prev.phase === 'act' && !prev.players[prev.current].hand.length ? `${prev.current}:${prev.log.length}` : undefined;
       const idx = ui.timeline.lastIndexOf(prev);
       if (idx >= 0) ui.timeline.length = idx + 1;
       ui.sel = null;
@@ -1684,8 +1706,14 @@ function render(ui: UI, refit = true) {
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
   const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-body')?.scrollTop ?? 0;
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
+  const rotateBlocked = ROTATE_NOTICE.matches;
   ui.root.innerHTML = body + renderModals(ui) + renderRotateNotice();
-  if (modalOpen) (ui.root.firstElementChild as HTMLElement | null)?.setAttribute('inert', '');
+  if (modalOpen || rotateBlocked) {
+    for (const child of Array.from(ui.root.children)) {
+      if (child.classList.contains('rotate-notice')) continue;
+      if (rotateBlocked || !child.classList.contains('overlay')) child.setAttribute('inert', '');
+    }
+  }
   // If the board came out at a different scale than its pieces were sized for, draw it once more.
   if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
@@ -1694,7 +1722,7 @@ function render(ui: UI, refit = true) {
   const settingsBody = ui.root.querySelector<HTMLElement>('.settings-body');
   if (settingsBody && prevSettingsScroll) settingsBody.scrollTop = prevSettingsScroll;
   syncLogScroll(ui);
-  if (hadFocus && !modalOpen) {
+  if (hadFocus && !modalOpen && !rotateBlocked) {
     let q = `[data-act="${hadFocus.act}"]`;
     if (hadFocus.n !== undefined) q += `[data-n="${hadFocus.n}"]`;
     if (hadFocus.f !== undefined) q += `[data-f="${hadFocus.f}"]`;
@@ -1714,6 +1742,7 @@ function fitHeaderTitle(root: HTMLElement) {
   const name = brand?.querySelector<HTMLElement>('.hdr-map-sm');
   const actions = root.querySelector<HTMLElement>('.game .hdr-actions');
   if (!brand || !name || !actions || !name.offsetParent || !name.dataset.short) return;
+  if (name.dataset.full) name.textContent = name.dataset.full;
   const wrapped = actions.offsetTop > brand.offsetTop + brand.offsetHeight / 2;
   if (wrapped || brand.scrollWidth > brand.clientWidth + 1) name.textContent = name.dataset.short;
 }
@@ -1725,8 +1754,11 @@ function autoPassKey(ui: UI): string {
   const s = ui.state;
   if (!s || s.phase !== 'act' || ui.sel || !canAct(ui)) return '';
   if (ui.replayAt !== null || ui.catchupAt !== null || ui.showSettings || ui.showRules || ui.confirmLeave) return '';
+  if (ui.logOpen || ui.hintsOpen || ROTATE_NOTICE.matches || document.hidden) return '';
   if (s.players[s.current].hand.length) return '';
-  return `${s.current}:${s.log.length}`;
+  const key = `${s.current}:${s.log.length}`;
+  if (ui.autoPassPausedKey === key) return '';
+  return key;
 }
 
 /** Seconds left on the auto-pass countdown, as shown on the Pass button. */
@@ -1752,7 +1784,8 @@ function syncAutoPass(ui: UI) {
     if (performance.now() >= deadline) {
       window.clearInterval(timer);
       ui.autoPass = undefined;
-      commit(ui, { kind: 'pass' });
+      ui.hintsOpen = false;
+      commit(ui, { kind: 'pass' }, { auto: true });
       return;
     }
     const el = ui.root.querySelector('.pass-count');
@@ -2289,8 +2322,9 @@ function renderPlayersInner(
       const nSets = Math.min(...p.court);
       const cardTxt = nCards === 1 ? t('1 card') : t('{n} cards', { n: nCards });
       const setTxt = nSets === 1 ? t('1 set') : t('{n} sets', { n: nSets });
+      const passTag = PORTRAIT.matches && passedNow.has(i) ? `<span class="pass-tag">${esc(t('Passed'))}</span>` : '';
       return `<div class="player ${active ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
-        <div class="pname">${connDot}${esc(displayName(p.name))}${ui.mp && seat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : ''}${spin}</div>
+        <div class="phead"><div class="pname">${connDot}${esc(displayName(p.name))}${ui.mp && seat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : ''}${spin}</div>${passTag}</div>
         <div class="court"><span class="court-lbl">${esc(t('court'))}:</span> ${[0, 1, 2]
           .map((f) => {
             const fa = flashAttrs(ui, `p:${i}:${f}`);
@@ -2298,7 +2332,7 @@ function renderPlayersInner(
             return factionDot(s, f, p.court[f], fxCourt ? 'flash' : fa.cls, { style: fxCourt ? '' : fa.style });
           })
           .join('')}</div>
-        <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>${PORTRAIT.matches ? `<span class="pass-tag${passedNow.has(i) ? '' : ' off'}"${passedNow.has(i) ? '' : ' aria-hidden="true"'}>${esc(t('Passed'))}</span>` : ''}
+        <div class="muted pmeta">${esc(cardTxt)} · ${esc(setTxt)}</div>
       </div>`;
     })
     .join('');
@@ -2406,7 +2440,7 @@ function renderGame(ui: UI): string {
         ${crownCrestSvg(portrait ? 22 : 26)}
         <h1 class="hdr-brand" title="${esc(fullTitle)}" aria-label="${esc(fullTitle)}">
           <span class="title-full"><span class="hdr-eyebrow">${esc(t('King of'))}</span><span class="hdr-map">${esc(mapDisplay)}</span></span>
-          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">${esc(t('King of'))}</span> <span class="hdr-map-sm" data-short="${esc(shortMap)}">${esc(mapDisplay)}</span></span>
+          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">${esc(t('King of'))}</span> <span class="hdr-map-sm" data-full="${esc(mapDisplay)}" data-short="${esc(shortMap)}">${esc(mapDisplay)}</span></span>
         </h1>
         ${mpBadge}
       </div>
@@ -2600,16 +2634,19 @@ const WIDE = matchMedia('(min-width: 901px) and (min-height: 501px)');
 const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
 /** Phones too small for the real map to stay legible: very narrow, or short (an SE-sized phone in Safari). */
 const SMALL_PHONE = matchMedia('(orientation: portrait) and (max-width: 340px), (orientation: portrait) and (max-width: 700px) and (max-height: 620px)');
+/** Sideways phones: mirrors CSS .rotate-notice media query so JS can pause auto-pass and mark the app inert. */
+const ROTATE_NOTICE = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
 
 /** Schematic board in effect: the player's own choice once they've made one, else on for small phones only. */
 function schematicOn(ui: UI): boolean {
-  return ui.setup.schematic ?? SMALL_PHONE.matches;
+  return ui.setup.schematic ?? (ui.state ? (ui.autoSchematic ?? SMALL_PHONE.matches) : SMALL_PHONE.matches);
 }
 
 /** Covers the app when a phone is held sideways (shown by CSS only, see .rotate-notice). */
 function renderRotateNotice(): string {
+  const active = ROTATE_NOTICE.matches;
   const phone = `<svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="5" width="18" height="34" rx="3.5"/><path d="M21.5 34h5"/><path d="M8 26a16 16 0 0 0 9 14"/><path d="M13 41.5l4-1.5-1.5-4"/></svg>`;
-  return `<div class="rotate-notice" role="alert">${phone}<p>${esc(t('Turn your phone upright'))}</p></div>`;
+  return `<div class="rotate-notice"${active ? ' role="status"' : ' aria-hidden="true"'}>${phone}<p>${esc(t('Turn your phone upright'))}</p></div>`;
 }
 
 type PieceBox = { x0: number; x1: number; y0: number; y1: number };
@@ -3482,7 +3519,7 @@ function renderEnd(ui: UI): string {
   const title =
     w.length > 1
       ? t('{players} share the win', { players: joinList(names) })
-      : soloMe && w[0] === seat
+      : (soloMe && w[0] === seat) || s.players[w[0]].name === 'You'
         ? t('You win!')
         : t('{player} wins', { player: displayName(s.players[w[0]].name) });
   const actions = ui.mp

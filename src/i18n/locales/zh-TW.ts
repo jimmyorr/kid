@@ -78,7 +78,7 @@ const zhTW: TranslationTable = {
   'No {factions} left in supply.': '供應中已無{factions}。',
   'Pick a region for the {faction} follower.': '為{faction}追隨者選擇一個地區。',
   'Pick the second region to swap with.': '選擇第二個要交換的地區。',
-  'Pick two upcoming regions in the order bar to swap.': '在順序條中選擇兩個待結算地區進行交換。',
+  'Pick two upcoming regions on the map or order bar to swap.': '在地圖或順序條中選擇兩個待結算地區進行交換。',
   'Seal {region} (#{n})': '封印 {region} (#{n})',
   'Swap previewed above. Pick which region to seal (it can’t be swapped again).': '上方已預覽交換。選擇要封印的地區（不可再交換）。',
   'Pick a follower in another region to swap with.': '選擇另一地區的追隨者進行互換。',

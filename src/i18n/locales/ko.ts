@@ -78,7 +78,7 @@ const ko: TranslationTable = {
   'No {factions} left in supply.': '공급처에 남은 {factions}이(가) 없습니다.',
   'Pick a region for the {faction} follower.': '{faction} 추종자를 놓을 지역을 선택하세요.',
   'Pick the second region to swap with.': '교환할 두 번째 지역을 선택하세요.',
-  'Pick two upcoming regions in the order bar to swap.': '순서 바에서 바꿀 두 지역을 선택하세요.',
+  'Pick two upcoming regions on the map or order bar to swap.': '지도나 순서 바에서 바꿀 두 지역을 선택하세요.',
   'Seal {region} (#{n})': '{region} (#{n}) 봉인',
   'Swap previewed above. Pick which region to seal (it can’t be swapped again).': '위에 미리보기가 표시됩니다. 봉인할 지역을 고르세요(재교환 불가).',
   'Pick a follower in another region to swap with.': '교환할 다른 지역의 추종자를 선택하세요.',
