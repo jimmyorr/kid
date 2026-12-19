@@ -57,6 +57,8 @@ export interface MapDef {
   portraitTurn?: 'cw' | 'ccw' | 'none';
   /** Compass heading of true North in degrees clockwise from up (0 = north up, 90 = north right). */
   northDeg?: number;
+  /** Optional hand-drawn artwork (raw SVG in viewBox units) laid over the regions, under names and pieces. Purely decorative. */
+  decor?: string;
   /** Background color (water) for the schematic. */
   water: string;
 }

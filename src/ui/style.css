@@ -1047,3 +1047,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .rotate-notice svg { color: var(--accent); }
   body:has(.rotate-notice) { overflow: hidden; }
 }
+
+/* Hand-drawn map artwork (MapDef.decor): never takes taps from the regions under it. */
+.map-decor { pointer-events: none; }
