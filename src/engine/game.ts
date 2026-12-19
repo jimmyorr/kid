@@ -318,8 +318,9 @@ export function movesForCard(s: GameState, card: number): Move[] {
           for (let fa = 0; fa < 3; fa++) {
             if (!s.regions[ra].followers[fa]) continue;
             for (const b of pairs) {
-              if (b.every((x) => x === fa) && b.length === 1) continue; // no-op
-              if (b.length === 2 && b[0] === fa && b[1] === fa) continue; // no-op
+              // 1-for-1 of the same faction changes nothing. (1-for-2 of the same faction is a real
+              // +1/-1 shift between the regions, so it stays legal.)
+              if (b.length === 1 && b[0] === fa) continue;
               const rec = { player: s.current, aRegion: ra, aOut: [fa], bRegion: rb, bOut: b };
               if (undoesLastSwap(s, rec)) continue;
               out.push({ kind: 'scheme', card, a: { region: ra, faction: fa }, region: rb, b });
@@ -352,25 +353,91 @@ export function summonMoves(s: GameState): Move[] {
   return out;
 }
 
-/** Checks a move against the generated legal set. */
+/** Checks a move against the generated legal set. Safe to call with untrusted, malformed input. */
 export function isLegal(s: GameState, m: Move): boolean {
-  const key = JSON.stringify(normalize(m));
-  return legalMovesFor(s, m).some((x) => JSON.stringify(normalize(x)) === key);
+  return findLegalMove(s, m) !== null;
+}
+
+/**
+ * Returns the engine-generated legal move matching `m` (compared canonically: property order,
+ * swap side order and follower order don't matter), or null if `m` is malformed or illegal.
+ * Never throws. Callers handling untrusted input should apply the returned move rather than `m`,
+ * so stray extra properties never reach the game state.
+ */
+export function findLegalMove(s: GameState, m: unknown): Move | null {
+  try {
+    if (!isWellFormedMove(m)) return null;
+    const key = moveKey(m);
+    return legalMovesFor(s, m).find((x) => moveKey(x) === key) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function legalMovesFor(s: GameState, m: Move): Move[] {
+  if (s.phase === 'over') return [];
   if (s.phase === 'summon') return summonMoves(s);
   if (m.kind === 'pass') return [{ kind: 'pass' }];
   if (m.kind === 'summon') return [];
-  if (!(m.card >= 0 && m.card < s.players[s.current].hand.length)) return [];
+  const hand = s.players[s.current]?.hand ?? [];
+  if (!(Number.isInteger(m.card) && m.card >= 0 && m.card < hand.length)) return [];
   return movesForCard(s, m.card);
 }
 
-function normalize(m: Move): Move {
-  if (m.kind === 'scheme') return { ...m, b: [...m.b].sort() };
-  if (m.kind === 'shift' && m.a && m.b && m.a.region > m.b.region) return { ...m, a: m.b, b: m.a };
-  if (m.kind === 'bargain' && m.slots) return { ...m, slots: [...m.slots].sort((x, y) => x - y) as [number, number] };
-  return m;
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+const isInt = (x: unknown): x is number => Number.isInteger(x);
+const isIntOrNull = (x: unknown) => x === null || isInt(x);
+const isPick = (x: unknown) => isObj(x) && isInt(x.region) && isInt(x.faction);
+const isPickOrNull = (x: unknown) => x === null || isPick(x);
+
+/** Structural validation of an untrusted move (types only; legality is checked against the generated set). */
+export function isWellFormedMove(m: unknown): m is Move {
+  if (!isObj(m) || typeof m.kind !== 'string') return false;
+  switch (m.kind) {
+    case 'pass':
+      return true;
+    case 'summon':
+      return isPickOrNull(m.pick);
+  }
+  if (!isInt(m.card)) return false;
+  switch (m.kind) {
+    case 'rally':
+      return isIntOrNull(m.region);
+    case 'gather':
+      return Array.isArray(m.regions) && m.regions.length <= 3 && m.regions.every(isIntOrNull);
+    case 'bargain':
+      return (m.slots === null || (Array.isArray(m.slots) && m.slots.length === 2 && m.slots.every(isInt))) && isIntOrNull(m.seal);
+    case 'shift':
+      return isPickOrNull(m.a) && isPickOrNull(m.b);
+    case 'scheme':
+      return isPickOrNull(m.a) && isIntOrNull(m.region) && Array.isArray(m.b) && m.b.length <= 2 && m.b.every(isInt);
+    default:
+      return false;
+  }
+}
+
+/** Canonical string for a well-formed move: equal keys mean the same move. */
+function moveKey(m: Move): string {
+  const n = (x: number | null) => (x === null ? '-' : String(x));
+  const pk = (p: Pick | null) => (p ? `${p.region}.${p.faction}` : '-');
+  switch (m.kind) {
+    case 'pass':
+      return 'pass';
+    case 'summon':
+      return `summon|${pk(m.pick)}`;
+    case 'rally':
+      return `rally|${m.card}|${n(m.region)}`;
+    case 'gather':
+      return `gather|${m.card}|${m.regions.map(n).join(',')}`;
+    case 'bargain':
+      return `bargain|${m.card}|${m.slots ? [...m.slots].sort((x, y) => x - y).join(',') : '-'}|${n(m.seal)}`;
+    case 'shift': {
+      const swap = m.a && m.b && m.a.region > m.b.region;
+      return `shift|${m.card}|${pk(swap ? m.b : m.a)}|${pk(swap ? m.a : m.b)}`;
+    }
+    case 'scheme':
+      return `scheme|${m.card}|${pk(m.a)}|${n(m.region)}|${[...m.b].sort((x, y) => x - y).join(',')}`;
+  }
 }
 
 // ---------------------------------------------------------------- applying moves
@@ -633,16 +700,23 @@ export function crowningResult(s: GameState): GameEnd {
   const crownLine =
     tiedTopFactions.length > 1 && count[top] > 0 && topSlot >= 0
       ? `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! ${joinAnd(tiedTopFactions.map((f) => factionName(s, f)))} tied at ${count[top]} region${count[top] === 1 ? '' : 's'}; ${factionName(s, top)} is strongest for winning a region more recently (#${topSlot + 1} ${regionName(s, s.showdowns[topSlot].region)}).`
-      : `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! Every region is decided. ${factionName(s, top)} are the strongest faction.`;
+      : `${TERMS.crowning[0].toUpperCase()}${TERMS.crowning.slice(1)}! Every region is decided. ${factionName(s, top)} is the strongest faction.`;
+  // With a single faction holding every won region, the other two are tied at 0 and their order is
+  // arbitrary: there is no real 2nd-strongest faction, so its tie-break is skipped.
+  const hasSecond = count[second] > 0;
   const explanation = [
     crownLine,
-    ...s.players.map((p) => `${p.name}: ${p.court[top]} ${factionName(s, top)}, ${p.court[second]} ${factionName(s, second)}.`),
+    ...s.players.map((p) =>
+      hasSecond
+        ? `${p.name}: ${p.court[top]} ${factionName(s, top)}, ${p.court[second]} ${factionName(s, second)}.`
+        : `${p.name}: ${p.court[top]} ${factionName(s, top)}.`,
+    ),
   ];
   // Most of the strongest faction, then most of the second, then whoever played all their cards first.
   let winners = best(all, (i) => s.players[i].court[top]);
   if (winners.length > 1) {
     const tiedTop = winners;
-    winners = best(tiedTop, (i) => s.players[i].court[second]);
+    if (hasSecond) winners = best(tiedTop, (i) => s.players[i].court[second]);
     if (winners.length === 1) {
       const secondSlot = lastWin[second];
       const secondTie =
@@ -655,7 +729,7 @@ export function crowningResult(s: GameState): GameEnd {
     } else {
       const tiedBoth = winners;
       winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
-      const tiedOn = `Tied on ${factionName(s, top)} and ${factionName(s, second)}`;
+      const tiedOn = hasSecond ? `Tied on ${factionName(s, top)} and ${factionName(s, second)}` : `Tied on ${factionName(s, top)}`;
       if (winners.length === 1) explanation.push(`${tiedOn}; ${s.players[winners[0]].name} played all ${poss(s.players[winners[0]].name)} cards first.`);
       else explanation.push(`${tiedOn} with no tie-break left: a shared win.`);
     }
@@ -663,8 +737,9 @@ export function crowningResult(s: GameState): GameEnd {
   return { kind: 'crowning', winners, ranking, explanation };
 }
 
+/** Whether two moves are the same move (canonical comparison; malformed moves never match). */
 export function sameMove(a: Move, b: Move): boolean {
-  return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+  return isWellFormedMove(a) && isWellFormedMove(b) && moveKey(a) === moveKey(b);
 }
 
 export type { Pick };

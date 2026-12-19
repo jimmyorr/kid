@@ -181,9 +181,20 @@ export function setTestLocale(lang: LangCode, table: TranslationTable | null) {
   activeTable = table;
 }
 
+/** A placeholder preceded by a standalone "de " (French elision candidate), or a bare placeholder. */
+const PLACEHOLDER = /((?<!\p{L})[Dd]e )?\{(\w+)\}/gu;
+const FR_VOWEL_START = /^[aeiouyàâäæéèêëîïôöœùûü]/iu;
+
 function fill(text: string, vars?: Record<string, string | number>): string {
   if (!vars) return text;
-  return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  const elide = activeLang === 'fr';
+  return text.replace(PLACEHOLDER, (m, de: string | undefined, k: string) => {
+    if (!(k in vars)) return m;
+    const v = String(vars[k]);
+    // French elides "de" before a vowel: "Roi de {map}" with Irlande reads "Roi d’Irlande".
+    if (de && elide && FR_VOWEL_START.test(v)) return `${de[0]}’${v}`;
+    return (de ?? '') + v;
+  });
 }
 
 /** Translates an English key into the active language, filling `{name}` placeholders. */

@@ -1,6 +1,6 @@
 :root {
   --ink: #1e2a32;
-  --muted: #6b7a84;
+  --muted: #606e77;
   --paper: #fbf8f1;
   --panel: #ffffff;
   --line: #e2ddd0;
@@ -36,11 +36,11 @@
   --neatline: rgba(30, 52, 62, 0.22);
   --fname-red: #c62828;
   --fname-blue: #1e56b0;
-  --fname-yellow: #9a7a00;
+  --fname-yellow: #856900;
   --f-red: #c62828;
   --f-blue: #1e56b0;
   --f-yellow: #f2c200;
-  --gold: #b68a24;
+  --gold: #89681b;
   --paper-warm: #f5efe1;
   --hero-land: #e7dec8;
   --hero-land-stroke: #8e836c;
@@ -58,7 +58,7 @@
   --paper: #12181c;
   --panel: #1b2329;
   --line: #303c45;
-  --accent: #4fb0cc;
+  --accent: #55b3ce;
   --accent-ink: #0c1b21;
   --hl: #ff8a3d;
   --field: #161d22;
@@ -213,7 +213,8 @@ button.ghost { background: transparent; }
 }
 /* 16px prevents iOS Safari / standalone PWAs from auto-zooming on input focus. */
 .setup input { font: inherit; font-size: 16px; min-height: 40px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s; }
-.setup input:focus, .settings-modal input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
+/* Transparent outline keeps a visible ring in forced-colors mode, where box-shadow is dropped. */
+.setup input:focus { outline: 2px solid transparent; outline-offset: 1px; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .icon-btn { display: inline-grid; place-items: center; min-width: 36px; padding: 6px; color: var(--muted); }
 .icon-btn:hover { color: var(--ink); }
 .setup-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; display: grid; gap: 9px; }
@@ -232,8 +233,6 @@ button.ghost { background: transparent; }
 .lobby-actions button { min-height: 44px; padding: 8px 18px; }
 .lobby-actions .primary { font-size: 15px; }
 .field { display: grid; gap: 5px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.bot-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.bot-row input { flex: 1 1 130px; min-width: 0; min-height: 44px; }
 .mp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mp-create, .mp-join input, .mp-join button { min-height: 38px; }
 .mp-create { white-space: nowrap; padding: 6px 11px; font-size: 13px; }
@@ -254,10 +253,7 @@ button.ghost { background: transparent; }
 .hdr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .seat-row { display: grid; gap: 6px; }
 .seat-info { display: flex; align-items: center; gap: 6px; font-size: 14px; min-height: 20px; }
-.daily-box { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
-.daily-info { display: grid; gap: 2px; font-size: 14px; }
 .daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }
-.settings-modal input { font: inherit; font-size: 16px; min-height: 42px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
 .seg { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--field); width: fit-content; max-width: 100%; }
 .seg button { border: 0; border-radius: 0; min-height: 44px; padding: 8px 16px; background: transparent; color: var(--ink); }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -275,7 +271,9 @@ button.ghost { background: transparent; }
 .seg.seg-compact { flex-wrap: nowrap; flex: none; }
 .seg.seg-compact button { min-height: 38px; min-width: 56px; padding: 6px 14px; }
 .seg.seg-count button { min-height: 30px; min-width: 38px; padding: 3px 10px; font-size: 12px; }
-.seg button:focus-visible, .rules summary:focus-visible { outline: 3px solid var(--hl); outline-offset: -3px; }
+/* Keyboard focus: one orange ring for every button-like control (primary, ghost, modal close, segmented, radios). */
+button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-visible { outline: 3px solid var(--hl); outline-offset: 2px; }
+.seg button:focus-visible { outline: 3px solid var(--hl); outline-offset: -3px; }
 .seg.map-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; gap: 6px; border: 0; border-radius: 0; overflow: visible; background: transparent; }
 .seg.map-grid button { border: 1px solid var(--line); border-radius: 10px; min-height: 38px; padding: 6px 8px; background: var(--field); font-size: 13px; line-height: 1.15; }
 @media (max-width: 480px) {
@@ -294,11 +292,6 @@ button.ghost { background: transparent; }
 .pal-name { flex: 1; min-width: 0; }
 .pal-strip { display: flex; flex: none; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.2); }
 .pal-strip i { width: clamp(16px, 4.6vw, 22px); height: 16px; }
-.rules { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.45; }
-.rules summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 32px; }
-.rules summary::-webkit-details-marker { display: none; }
-.rules summary::before { content: '▸'; font-size: 11px; }
-.rules[open] summary::before { content: '▾'; }
 
 /* ---------- game layout */
 .game { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px; padding: 10px; height: 100vh; height: 100dvh; }
@@ -754,6 +747,12 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   @keyframes dot-flash-still { 0%, 30% { box-shadow: 0 0 0 3px var(--ping-shadow); } }
   .move-banner, .fx-arc, .fx-arc-g, .fx-delta.fx-add, .fx-delta.fx-sub, .chip.staged.flash > :not(.ping), .ps-dot.active { animation: none; }
   .fx-flyer { display: none; }
+  /* The orange halo stays; it just stops pulsing. */
+  .region.clickable :is(polygon, rect), .slot.preview, .result { animation: none; }
+  /* `.game` lifts specificity over the later portrait-only rule. */
+  .game .track i.flash { animation-name: dot-flash-still; }
+  /* Still reads as "busy" without spinning. */
+  .spinner { animation: none; border-style: dotted; border-right-color: var(--accent); }
 }
 
 /* ---------- phones */

@@ -1,4 +1,11 @@
-import { normalizeRoomCode, randomRoomCode, type ClientMsg, type SeatConfig, type ServerMsg } from '../../src/mp/protocol';
+import {
+  normalizeRoomCode,
+  randomRoomCode,
+  ROOM_NOT_FOUND_MESSAGE,
+  WS_CLOSE_ROOM_NOT_FOUND,
+  type SeatConfig,
+  type ServerMsg,
+} from '../../src/mp/protocol';
 import {
   applyRoomMove,
   createRoom,
@@ -12,18 +19,23 @@ import {
   stepRoomBot,
   toRoomView,
   updateConfig,
+  validateCreateBody,
   type RoomData,
 } from '../../src/mp/room';
+import type { Move } from '../../src/engine/types';
 
 // Minimal Cloudflare Workers / Durable Objects runtime declarations so the worker
 // typechecks cleanly with or without @cloudflare/workers-types installed.
-interface DOStorage {
+export interface DOStorage {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
+  delete(key: string): Promise<boolean>;
+  deleteAll(): Promise<void>;
   setAlarm(scheduledTime: number | Date): Promise<void>;
+  deleteAlarm(): Promise<void>;
 }
 
-interface DOState {
+export interface DOState {
   storage: DOStorage;
   acceptWebSocket(ws: WebSocket, tags?: string[]): void;
   getWebSockets(tag?: string): WebSocket[];
@@ -44,6 +56,8 @@ interface Env {
 
 interface SocketAttachment {
   seat: number | null;
+  /** The seat token this socket joined with, so a seat reassigned by the host is detected. */
+  token?: string | null;
 }
 
 type HibernatingWebSocket = WebSocket & {
@@ -68,23 +82,76 @@ const json = (body: unknown, status = 200) =>
   });
 
 const BOT_DELAY_MS = 650;
+/** Rooms with no messages or moves for this long are deleted (their code becomes reusable). */
+export const IDLE_TTL_MS = 48 * 60 * 60 * 1000;
+/** Don't rewrite the expiry on every message: only when it would move by more than this. */
+const EXPIRY_SLACK_MS = 60 * 1000;
 const ROOM_KEY = 'room';
+const BOT_AT_KEY = 'botAt';
+const EXPIRES_AT_KEY = 'expiresAt';
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 export class GameRoom {
   private room: RoomData | null = null;
+  private botAt: number | undefined;
+  private expiresAt: number | undefined;
 
   constructor(private readonly ctx: DOState) {}
 
-  private async getRoom(code: string): Promise<RoomData> {
-    if (!this.room) {
-      this.room = (await this.ctx.storage.get<RoomData>(ROOM_KEY)) ?? createRoom(code);
-    }
+  /** The stored room, or null if this room was never created (or has expired). Never creates one. */
+  private async loadRoom(): Promise<RoomData | null> {
+    if (this.room) return this.room;
+    const stored = await this.ctx.storage.get<RoomData>(ROOM_KEY);
+    if (!stored) return null;
+    this.room = stored;
+    this.botAt = await this.ctx.storage.get<number>(BOT_AT_KEY);
+    this.expiresAt = await this.ctx.storage.get<number>(EXPIRES_AT_KEY);
+    // Rooms created before idle expiry existed get a deadline the first time they're touched.
+    if (this.expiresAt === undefined) await this.touch();
     return this.room;
   }
 
   private async saveRoom(room: RoomData): Promise<void> {
     this.room = room;
     await this.ctx.storage.put(ROOM_KEY, room);
+  }
+
+  /** Records activity: pushes the idle-expiry deadline out to IDLE_TTL_MS from now. */
+  private async touch(): Promise<void> {
+    const next = Date.now() + IDLE_TTL_MS;
+    if (this.expiresAt !== undefined && next - this.expiresAt < EXPIRY_SLACK_MS) return;
+    this.expiresAt = next;
+    await this.ctx.storage.put(EXPIRES_AT_KEY, next);
+    await this.reschedule();
+  }
+
+  /** Points the single DO alarm at whichever is due first: the next bot turn or idle expiry. */
+  private async reschedule(): Promise<void> {
+    const due = [this.botAt, this.expiresAt].filter((t): t is number => t !== undefined);
+    if (due.length) await this.ctx.storage.setAlarm(Math.min(...due));
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  private async scheduleBot(room: RoomData): Promise<void> {
+    if (needsBotMove(room)) {
+      this.botAt = Date.now() + BOT_DELAY_MS;
+      await this.ctx.storage.put(BOT_AT_KEY, this.botAt);
+    } else if (this.botAt !== undefined) {
+      this.botAt = undefined;
+      await this.ctx.storage.delete(BOT_AT_KEY);
+    }
+    await this.reschedule();
+  }
+
+  /** Deletes the room entirely and tells anyone still connected. */
+  private async expire(): Promise<void> {
+    this.room = null;
+    this.botAt = undefined;
+    this.expiresAt = undefined;
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.deleteAlarm();
+    for (const ws of this.ctx.getWebSockets()) this.rejectNotFound(ws);
   }
 
   private send(ws: WebSocket, msg: ServerMsg) {
@@ -95,31 +162,77 @@ export class GameRoom {
     }
   }
 
-  private broadcast(room: RoomData) {
-    for (const raw of this.ctx.getWebSockets()) {
-      const ws = raw as HibernatingWebSocket;
-      const att = (ws.deserializeAttachment() as SocketAttachment | null) ?? { seat: null };
-      this.send(ws, { type: 'state', room: toRoomView(room, att.seat) });
+  /** Tells a socket the room doesn't exist and closes it, so clients stop retrying. */
+  private rejectNotFound(ws: WebSocket) {
+    this.send(ws, { type: 'error', message: ROOM_NOT_FOUND_MESSAGE, code: 'room_not_found' });
+    try {
+      ws.close(WS_CLOSE_ROOM_NOT_FOUND, 'Room not found');
+    } catch {
+      /* already closed */
     }
   }
 
-  private async maybeScheduleBot(room: RoomData) {
-    if (needsBotMove(room)) {
-      await this.ctx.storage.setAlarm(Date.now() + BOT_DELAY_MS);
+  private attachment(ws: WebSocket): SocketAttachment {
+    try {
+      const att = (ws as HibernatingWebSocket).deserializeAttachment();
+      if (isObj(att) && (att.seat === null || Number.isInteger(att.seat))) return att as unknown as SocketAttachment;
+    } catch {
+      /* fall through */
+    }
+    return { seat: null };
+  }
+
+  /** The seat this socket may act for: null if it never had one or the seat was since reassigned. */
+  private seatFor(room: RoomData, att: SocketAttachment): number | null {
+    if (att.seat === null) return null;
+    const s = room.seats[att.seat];
+    if (!s || s.kind !== 'human' || s.token === null) return null;
+    if (att.token !== undefined && att.token !== s.token) return null;
+    return att.seat;
+  }
+
+  /** After the host changes seats, clear attachments of sockets whose seat became a bot, vanished, or changed hands. */
+  private reconcileSockets(room: RoomData) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = this.attachment(ws);
+      if (att.seat !== null && this.seatFor(room, att) === null) {
+        (ws as HibernatingWebSocket).serializeAttachment({ seat: null, token: null } satisfies SocketAttachment);
+      }
+    }
+  }
+
+  private broadcast(room: RoomData) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = this.attachment(ws);
+      this.send(ws, { type: 'state', room: toRoomView(room, this.seatFor(room, att)) });
     }
   }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    const code = normalizeRoomCode(url.searchParams.get('code') ?? '') ?? 'ROOM';
+    const code = normalizeRoomCode(url.searchParams.get('code') ?? '');
 
     if (request.method === 'POST' && url.pathname.endsWith('/init')) {
+      if (!code) return json({ error: 'Invalid room code.' }, 400);
       const existing = await this.ctx.storage.get<RoomData>(ROOM_KEY);
-      if (existing) return json({ exists: true, room: toRoomView(existing, null) }, 409);
-      const body = (await request.json().catch(() => ({}))) as { mapId?: string; seats?: SeatConfig[] };
-      const room = createRoom(code, body.mapId, body.seats);
+      if (existing) return json({ exists: true }, 409);
+      const body: unknown = await request.json().catch(() => ({}));
+      const err = validateCreateBody(body);
+      if (err) return json({ error: err }, 400);
+      const b = (body ?? {}) as { mapId?: string; seats?: SeatConfig[] };
+      const room = createRoom(code, b.mapId, b.seats);
       await this.saveRoom(room);
+      this.botAt = undefined;
+      this.expiresAt = undefined;
+      await this.touch();
       return json({ code: room.code, room: toRoomView(room, null) }, 201);
+    }
+
+    const room = await this.loadRoom();
+    if (room && code && room.code !== code) {
+      // Rooms saved by older versions could carry the placeholder code 'ROOM'.
+      room.code = code;
+      await this.saveRoom(room);
     }
 
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
@@ -127,36 +240,57 @@ export class GameRoom {
       const [client, server] = [pair[0], pair[1] as HibernatingWebSocket];
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment({ seat: null } satisfies SocketAttachment);
+      // A browser can't read the HTTP status of a failed upgrade, so accept and explain instead.
+      if (!room) this.rejectNotFound(server);
       return new Response(null, { status: 101, webSocket: client } as ResponseInit & { webSocket: WebSocket });
     }
 
-    const room = await this.getRoom(code);
+    if (!room) return json({ error: ROOM_NOT_FOUND_MESSAGE }, 404);
     return json({ room: toRoomView(room, null) });
   }
 
   async webSocketMessage(rawWs: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const ws = rawWs as HibernatingWebSocket;
-    let msg: ClientMsg;
+    let msg: unknown;
     try {
       const text = typeof message === 'string' ? message : new TextDecoder().decode(message);
-      msg = JSON.parse(text) as ClientMsg;
+      msg = JSON.parse(text);
     } catch {
       this.send(ws, { type: 'error', message: 'Invalid JSON message.' });
       return;
     }
-
+    if (!isObj(msg) || typeof msg.type !== 'string') {
+      this.send(ws, { type: 'error', message: 'Invalid message.' });
+      return;
+    }
     if (msg.type === 'ping') {
       this.send(ws, { type: 'pong' });
       return;
     }
+    try {
+      await this.handleMessage(ws, msg);
+    } catch (e) {
+      console.error('webSocketMessage failed', e);
+      this.send(ws, { type: 'error', message: 'Server error.' });
+    }
+  }
 
-    const room = await this.getRoom('ROOM');
-    const att = (ws.deserializeAttachment() as SocketAttachment | null) ?? { seat: null };
+  private async handleMessage(ws: HibernatingWebSocket, msg: Record<string, unknown>): Promise<void> {
+    const room = await this.loadRoom();
+    if (!room) {
+      this.rejectNotFound(ws);
+      return;
+    }
 
     if (msg.type === 'join') {
-      const joined = joinSeat(room, { name: msg.name, token: msg.token, seat: msg.seat });
-      ws.serializeAttachment({ seat: joined.seat } satisfies SocketAttachment);
+      const joined = joinSeat(room, {
+        name: msg.name as string,
+        token: msg.token as string | undefined,
+        seat: msg.seat as number | undefined,
+      });
+      ws.serializeAttachment({ seat: joined.seat, token: joined.token } satisfies SocketAttachment);
       await this.saveRoom(room);
+      await this.touch();
       this.send(ws, {
         type: 'welcome',
         seat: joined.seat,
@@ -164,31 +298,38 @@ export class GameRoom {
         room: toRoomView(room, joined.seat),
       });
       this.broadcast(room);
-      await this.maybeScheduleBot(room);
+      await this.scheduleBot(room);
       return;
     }
 
+    const seat = this.seatFor(room, this.attachment(ws));
     let err: string | null = null;
     switch (msg.type) {
       case 'config':
-        err = updateConfig(room, att.seat, { mapId: msg.mapId, seats: msg.seats });
+        err = updateConfig(room, seat, {
+          mapId: msg.mapId as string | undefined,
+          seats: msg.seats as SeatConfig[] | undefined,
+        });
+        if (!err) this.reconcileSockets(room);
         break;
       case 'rename':
-        err = renameSeat(room, att.seat, msg.name);
+        err = renameSeat(room, seat, msg.name as string);
         break;
       case 'start':
-        err = startRoomGame(room, att.seat);
+        err = startRoomGame(room, seat);
         break;
       case 'move':
-        err = applyRoomMove(room, att.seat, msg.move);
+        err = applyRoomMove(room, seat, msg.move as Move);
         break;
       case 'rematch':
-        err = rematchRoomGame(room, att.seat);
+        err = rematchRoomGame(room, seat);
         break;
       case 'leave':
-        err = leaveSeat(room, att.seat);
-        if (!err) ws.serializeAttachment({ seat: null } satisfies SocketAttachment);
+        err = leaveSeat(room, seat);
+        if (!err) ws.serializeAttachment({ seat: null, token: null } satisfies SocketAttachment);
         break;
+      default:
+        err = 'Unknown message type.';
     }
 
     if (err) {
@@ -197,25 +338,26 @@ export class GameRoom {
     }
 
     await this.saveRoom(room);
+    await this.touch();
     this.broadcast(room);
-    await this.maybeScheduleBot(room);
+    await this.scheduleBot(room);
   }
 
   async webSocketClose(rawWs: WebSocket): Promise<void> {
-    const ws = rawWs as HibernatingWebSocket;
-    const att = (ws.deserializeAttachment() as SocketAttachment | null) ?? { seat: null };
-    if (att.seat === null) return;
-    // Only mark disconnected if no other active socket holds this same seat.
-    const stillHere = this.ctx.getWebSockets().some((other) => {
-      if (other === ws) return false;
-      const o = (other as HibernatingWebSocket).deserializeAttachment() as SocketAttachment | null;
-      return o?.seat === att.seat;
-    });
-    if (stillHere) return;
-    const room = await this.getRoom('ROOM');
-    if (setSeatConnected(room, att.seat, false)) {
-      await this.saveRoom(room);
-      this.broadcast(room);
+    try {
+      const att = this.attachment(rawWs);
+      if (att.seat === null) return;
+      // Only mark disconnected if no other active socket holds this same seat.
+      const stillHere = this.ctx.getWebSockets().some((other) => other !== rawWs && this.attachment(other).seat === att.seat);
+      if (stillHere) return;
+      const room = await this.loadRoom();
+      if (!room) return;
+      if (setSeatConnected(room, att.seat, false)) {
+        await this.saveRoom(room);
+        this.broadcast(room);
+      }
+    } catch (e) {
+      console.error('webSocketClose failed', e);
     }
   }
 
@@ -224,12 +366,36 @@ export class GameRoom {
   }
 
   async alarm(): Promise<void> {
-    const room = await this.getRoom('ROOM');
-    const moved = stepRoomBot(room, 250);
-    if (!moved) return;
-    await this.saveRoom(room);
-    this.broadcast(room);
-    await this.maybeScheduleBot(room);
+    const room = await this.loadRoom();
+    if (!room) {
+      // Stale alarm for a room that no longer exists: make sure nothing lingers.
+      await this.ctx.storage.deleteAll();
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    const now = Date.now();
+    if (this.expiresAt !== undefined && now >= this.expiresAt) {
+      await this.expire();
+      return;
+    }
+    if (this.botAt !== undefined && now >= this.botAt - 25) {
+      this.botAt = undefined;
+      await this.ctx.storage.delete(BOT_AT_KEY);
+      let moved: Move | null = null;
+      try {
+        moved = stepRoomBot(room, 250);
+      } catch (e) {
+        console.error('bot move failed', e);
+      }
+      if (moved) {
+        await this.saveRoom(room);
+        await this.touch();
+        this.broadcast(room);
+        await this.scheduleBot(room);
+        return;
+      }
+    }
+    await this.reschedule();
   }
 }
 
@@ -243,6 +409,16 @@ export default {
     // POST /api/rooms — allocate a fresh room code and initialize its Durable Object.
     if (request.method === 'POST' && parts.length === 2 && parts[0] === 'api' && parts[1] === 'rooms') {
       const bodyText = await request.text();
+      let body: unknown = {};
+      if (bodyText.trim()) {
+        try {
+          body = JSON.parse(bodyText);
+        } catch {
+          return json({ error: 'Invalid request body.' }, 400);
+        }
+      }
+      const err = validateCreateBody(body);
+      if (err) return json({ error: err }, 400);
       for (let attempt = 0; attempt < 6; attempt++) {
         const code = randomRoomCode(4);
         const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
@@ -250,7 +426,7 @@ export default {
           new Request(`https://room.internal/init?code=${code}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: bodyText || '{}',
+            body: JSON.stringify(body ?? {}),
           }),
         );
         if (res.status !== 409) return res;

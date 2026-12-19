@@ -3,9 +3,11 @@ import {
   applyMove,
   createGame,
   crowningResult,
+  findLegalMove,
   invasionResult,
   isLegal,
   legalMoves,
+  sameMove,
   passesToDecide,
   projectedControl,
   rallyTargets,
@@ -306,5 +308,142 @@ describe('forecast', () => {
     const card = legalMoves(s).find((m) => m.kind !== 'pass')!;
     s = applyMove(s, card);
     expect(passesToDecide(s)).toBe(3);
+  });
+});
+
+describe('swap 1-for-2 (scheme)', () => {
+  it('allows swapping 1 follower for 2 of the same faction (a real +1/-1 shift)', () => {
+    let s = createGame(longIsland, { ...two, seed: 6, startPlayer: 0 });
+    const ra = idx('rockaway');
+    const rb = s.adj[ra][0];
+    s.regions[ra].followers = [1, 0, 0];
+    s.regions[rb].followers = [2, 0, 0];
+    const card = s.players[0].hand.findIndex((c) => c.kind === 'scheme');
+    const m: Move = { kind: 'scheme', card, a: { region: ra, faction: 0 }, region: rb, b: [0, 0] };
+    expect(legalMoves(s).some((x) => sameMove(x, m))).toBe(true);
+    expect(isLegal(s, m)).toBe(true);
+    s = applyMove(s, m);
+    expect(s.regions[ra].followers[0]).toBe(2);
+    expect(s.regions[rb].followers[0]).toBe(1);
+  });
+
+  it('still skips the 1-for-1 same-faction no-op', () => {
+    const s = createGame(longIsland, { ...two, seed: 6, startPlayer: 0 });
+    const ra = idx('rockaway');
+    const rb = s.adj[ra][0];
+    s.regions[ra].followers = [1, 0, 0];
+    s.regions[rb].followers = [1, 0, 0];
+    const card = s.players[0].hand.findIndex((c) => c.kind === 'scheme');
+    expect(isLegal(s, { kind: 'scheme', card, a: { region: ra, faction: 0 }, region: rb, b: [0] })).toBe(false);
+  });
+});
+
+describe('move validation hardening', () => {
+  const fresh = () => createGame(longIsland, { ...two, seed: 7, startPlayer: 0 });
+
+  it('never throws on malformed input and rejects it', () => {
+    const s = fresh();
+    const bad: unknown[] = [
+      null,
+      undefined,
+      'pass',
+      42,
+      [],
+      { kind: 5 },
+      { kind: 'nonsense', card: 0 },
+      { kind: 'rally' },
+      { kind: 'rally', card: '0', region: null },
+      { kind: 'rally', card: 0.5, region: null },
+      { kind: 'rally', card: -1, region: null },
+      { kind: 'rally', card: 99, region: null },
+      { kind: 'rally', card: 0, region: '3' },
+      { kind: 'gather', card: 3, regions: 'abc' },
+      { kind: 'gather', card: 3, regions: [{}, null, null] },
+      { kind: 'bargain', card: 5, slots: { 0: 1, 1: 2 }, seal: 1 },
+      { kind: 'bargain', card: 5, slots: [1], seal: 1 },
+      { kind: 'shift', card: 6, a: 'x', b: null },
+      { kind: 'shift', card: 6, a: { region: 0 }, b: { region: 1, faction: 0 } },
+      { kind: 'scheme', card: 7, a: null, region: null, b: null },
+      { kind: 'scheme', card: 7, a: { region: 0, faction: 0 }, region: 1, b: 'ab' },
+      { kind: 'summon', pick: 'x' },
+    ];
+    for (const m of bad) {
+      expect(() => isLegal(s, m as Move)).not.toThrow();
+      expect(isLegal(s, m as Move)).toBe(false);
+      expect(findLegalMove(s, m)).toBeNull();
+      expect(() => applyMove(s, m as Move)).toThrow(/Illegal move/);
+    }
+  });
+
+  it('matches moves regardless of JSON property order and returns the canonical move', () => {
+    const s = fresh();
+    for (const m of legalMoves(s)) {
+      const reordered = Object.fromEntries(Object.entries(m).reverse()) as Move;
+      expect(isLegal(s, reordered)).toBe(true);
+      const withJunk = { ...reordered, junk: { deep: true } } as unknown as Move;
+      const found = findLegalMove(s, withJunk);
+      expect(found).not.toBeNull();
+      expect('junk' in found!).toBe(false);
+    }
+    const rally = legalMoves(s).find((m) => m.kind === 'rally' && m.region !== null) as Extract<Move, { kind: 'rally' }>;
+    expect(isLegal(s, { region: rally.region, card: rally.card, kind: 'rally' } as Move)).toBe(true);
+  });
+
+  it('has no legal moves once the game is over', () => {
+    const s = fresh();
+    s.phase = 'over';
+    expect(legalMoves(s)).toEqual([]);
+    expect(isLegal(s, { kind: 'pass' })).toBe(false);
+  });
+});
+
+describe('crowning with no real 2nd-strongest faction', () => {
+  // Only Red won regions: Blue and Yellow are tied at 0, so "2nd strongest" would be decided by array order.
+  const setup = () => {
+    const s = createGame(longIsland, { ...three, seed: 4 });
+    s.showdowns = [
+      { region: 0, winner: 0 },
+      { region: 1, winner: 0 },
+      { region: 2, winner: null },
+      { region: 3, winner: 0 },
+    ];
+    s.players[0].court = [3, 5, 0]; // more Blue, which must NOT count
+    s.players[1].court = [3, 0, 4];
+    s.players[2].court = [1, 2, 2];
+    return s;
+  };
+
+  it('skips the 2nd-faction tie-break and goes to first-to-empty', () => {
+    const s = setup();
+    s.players[0].emptiedSeq = Infinity;
+    s.players[1].emptiedSeq = 30;
+    const end = crowningResult(s);
+    s.end = end;
+    expect(end.winners).toEqual([1]);
+    expect(end.explanation[0]).toBe('Crowning! Every region is decided. Red is the strongest faction.');
+    expect(end.explanation[1]).toBe('You: 3 Red.');
+    expect(end.explanation.at(-1)).toBe('Tied on Red; B1 played all their cards first.');
+    const formatted = formatEndExplanation(s);
+    expect(formatted.length).toBe(end.explanation.length);
+    expect(formatted[0]).toBe('Crowning! Every region is decided. Red is the strongest faction.');
+    expect(formatted[1]).toBe('You: 3 Red.');
+    expect(formatted.at(-1)).toBe('Tied on Red; B1 played all cards first.');
+  });
+
+  it('falls through to a shared win when nobody emptied their hand', () => {
+    const s = setup();
+    const end = crowningResult(s);
+    s.end = end;
+    expect(end.winners).toEqual([0, 1]);
+    expect(end.explanation.at(-1)).toBe('Tied on Red with no tie-break left: a shared win.');
+    expect(formatEndExplanation(s).at(-1)).toBe('Tied on Red with no tie-break left: a shared win.');
+  });
+
+  it('still uses the 2nd faction when it holds regions', () => {
+    const s = setup();
+    s.showdowns.push({ region: 4, winner: 2 });
+    const end = crowningResult(s);
+    expect(end.winners).toEqual([1]);
+    expect(end.explanation.at(-1)).toMatch(/B1 has the most Yellow/);
   });
 });

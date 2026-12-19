@@ -63,8 +63,15 @@ export type ClientMsg =
 export type ServerMsg =
   | { type: 'welcome'; seat: number | null; token: string | null; room: RoomView }
   | { type: 'state'; room: RoomView }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; code?: ServerErrorCode }
   | { type: 'pong' };
+
+/** Machine-readable error codes (the `message` stays a short English sentence). */
+export type ServerErrorCode = 'room_not_found';
+
+/** WebSocket close code sent when the room doesn't exist (never created or expired). */
+export const WS_CLOSE_ROOM_NOT_FOUND = 4404;
+export const ROOM_NOT_FOUND_MESSAGE = 'Room not found.';
 
 export function serializeState(s: GameState): SerializedGameState {
   return {

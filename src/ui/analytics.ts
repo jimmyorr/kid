@@ -15,7 +15,7 @@ let analyticsInitialized = false;
 
 function isLiveHost(): boolean {
   if (typeof location === 'undefined') return false;
-  return !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|)$/.test(location.hostname);
+  return !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|::1|)$/.test(location.hostname);
 }
 
 /** Lazily loads GA4 on live hosts once online so flaky/offline PWA startup is never delayed. */

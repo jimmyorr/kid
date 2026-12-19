@@ -1,6 +1,7 @@
 import type { BotLevel, GameState, MapDef } from '../engine/types';
+import { mapTitle } from '../i18n/format';
+import { t } from '../i18n';
 import { MAPS } from '../maps';
-import { TERMS } from '../terms';
 
 export interface DailySpec {
   dateKey: string;
@@ -17,6 +18,7 @@ export interface DailyRecord {
 }
 
 const DAILY_KEY = 'kid.daily.v1';
+const DAILY_URL = 'https://kid.cowneck.com/#daily';
 
 /** Local calendar date key in YYYY-MM-DD format. */
 export function todayKey(now = new Date()): string {
@@ -87,14 +89,18 @@ export function dailyShareText(spec: DailySpec, state: GameState, humanSeat = 0)
   const end = state.end;
   const won = !!end && end.winners.includes(humanSeat);
   const shared = !!end && won && end.winners.length > 1;
+  const endKind = end ? (end.kind === 'invasion' ? t('invasion') : t('crowning')) : '';
   const outcome = !end
-    ? 'In progress'
+    ? t('In progress')
     : won
       ? shared
-        ? `Shared win (${end.kind})`
-        : `Won by ${end.kind}`
-      : `Lost (${end.kind})`;
+        ? t('Shared win ({kind})', { kind: endKind })
+        : t('Won by {kind}', { kind: endKind })
+      : t('Lost ({kind})', { kind: endKind });
   const cardsLeft = state.players[humanSeat]?.hand.length ?? 0;
+  const cardsLabel = cardsLeft === 1
+    ? t('{n} card left', { n: cardsLeft })
+    : t('{n} cards left', { n: cardsLeft });
   const strip = state.order
     .map((o) => {
       if (!o.resolved) return '⬜';
@@ -102,5 +108,5 @@ export function dailyShareText(spec: DailySpec, state: GameState, humanSeat = 0)
       return marker === 'unrest' ? '⬛' : marker === null ? '⬜' : FACTION_EMOJI[marker] ?? '⬜';
     })
     .join('');
-  return `${TERMS.title(spec.map.name)} — Daily ${spec.dateKey}\n${outcome} · ${cardsLeft} card${cardsLeft === 1 ? '' : 's'} left\n${strip}`;
+  return `${mapTitle(spec.map)} — ${t('Daily {date}', { date: spec.dateKey })}\n${outcome} · ${cardsLabel}\n${strip}\n${DAILY_URL}`;
 }

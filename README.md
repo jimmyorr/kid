@@ -40,9 +40,10 @@ The factions (Red, Blue and Yellow) are the same on every map and live in
 `src/maps/factions.ts`: a map only picks their homes, with
 `factionsWithHomes([redHome, blueHome, yellowHome])`.
 
-Region colors come from the palette picked on the setup screen (`src/maps/palettes.ts`:
-Pastel (the default), Bold (lightened), Vintage and Accessible, from
-[jimmyorr/counters](https://github.com/jimmyorr/counters)). Each home always takes the
+Region colors come from a palette in `src/maps/palettes.ts`: Vintage (the default), plus
+Pastel, Bold (lightened) and Accessible, all from
+[jimmyorr/counters](https://github.com/jimmyorr/counters). The in-app picker is hidden for
+now (`SHOW_PALETTE_SETTING` in `src/ui/app.ts`), so everyone sees Vintage. Each home always takes the
 palette's color in its faction's family, and a map's `otherRegions` lists its other
 five regions in the order they take the remaining colors (roughly green, purple,
 warm, then two more), so pick that order to keep look-alike colors apart.
@@ -51,13 +52,15 @@ is connected, and that each of the three factions has its own home region.
 
 ## Multiplayer (Cloudflare Durable Objects)
 
-Pass & Play works locally out of the box (set any opponent to **Human**). For online rooms across devices, deploy the Cloudflare Worker in `worker/`:
+Pass & Play works locally out of the box (set any opponent to **Human**). Online rooms across devices go through the Cloudflare Worker in `worker/`, which keeps each room in a Durable Object. The site connects to the production Worker URL baked into `src/mp/client.ts`; to point a build at your own Worker, set `VITE_MP_URL=https://kid-mp.<your-subdomain>.workers.dev` when you run `npm run build`.
+
+Deploy the Worker by hand with:
 
 ```sh
 cd worker && npx wrangler deploy
 ```
 
-Then either build the static site with `VITE_MP_URL=https://kid-mp.<your-subdomain>.workers.dev` or paste the deployed Worker URL in **Settings → Multiplayer server**.
+Or let CI do it: `.github/workflows/deploy-worker.yml` deploys the Worker automatically once a `CLOUDFLARE_API_TOKEN` repository secret is set (add `CLOUDFLARE_ACCOUNT_ID` too if the token can see more than one account).
 
 ## Status
 

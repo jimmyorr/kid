@@ -1,4 +1,12 @@
-import { normalizeRoomCode, type ClientMsg, type RoomView, type SeatConfig, type ServerMsg } from './protocol';
+import {
+  normalizeRoomCode,
+  ROOM_NOT_FOUND_MESSAGE,
+  WS_CLOSE_ROOM_NOT_FOUND,
+  type ClientMsg,
+  type RoomView,
+  type SeatConfig,
+  type ServerMsg,
+} from './protocol';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'closed';
 
@@ -29,21 +37,49 @@ export function wsUrlForRoom(serverUrl: string, code: string): string {
   return `${wsBase}/api/rooms/${encodeURIComponent(code)}/ws`;
 }
 
-export function loadRoomToken(code: string): string | undefined {
+export function loadRoomToken(code: string, serverUrl: string = defaultServerUrl()): string | undefined {
   try {
-    return localStorage.getItem(TOKEN_PREFIX + code) ?? undefined;
+    const key = tokenKey(serverUrl, code);
+    const token = localStorage.getItem(key);
+    if (token !== null) return token;
+    // One-time migration of tokens saved before keys were namespaced by server (only the default server used them).
+    if (serverOrigin(serverUrl) === serverOrigin(DEFAULT_MP_URL)) {
+      const legacy = localStorage.getItem(TOKEN_PREFIX + code);
+      if (legacy !== null) {
+        localStorage.setItem(key, legacy);
+        localStorage.removeItem(TOKEN_PREFIX + code);
+        return legacy;
+      }
+    }
+    return undefined;
   } catch {
     return undefined;
   }
 }
 
-export function saveRoomToken(code: string, token: string | null) {
+export function saveRoomToken(code: string, token: string | null, serverUrl: string = defaultServerUrl()) {
   try {
-    if (token) localStorage.setItem(TOKEN_PREFIX + code, token);
-    else localStorage.removeItem(TOKEN_PREFIX + code);
+    const key = tokenKey(serverUrl, code);
+    if (token) localStorage.setItem(key, token);
+    else localStorage.removeItem(key);
   } catch {
     /* storage unavailable */
   }
+}
+
+/** Origin (scheme://host[:port]) of a server URL, used to namespace saved tokens. */
+function serverOrigin(serverUrl: string): string {
+  const base = normalizeServerUrl(serverUrl);
+  try {
+    return new URL(base).origin;
+  } catch {
+    return base;
+  }
+}
+
+/** localStorage key for a room's seat token on a given server: `kid.mp.token.v1.<origin>.<CODE>`. */
+export function tokenKey(serverUrl: string, code: string): string {
+  return `${TOKEN_PREFIX}${serverOrigin(serverUrl)}.${code}`;
 }
 
 export async function createOnlineRoom(
@@ -167,7 +203,7 @@ export class RoomConnection {
     this.code = code;
     this.serverUrl = normalizeServerUrl(serverUrl);
     this.name = name;
-    this.token = loadRoomToken(code);
+    this.token = loadRoomToken(code, this.serverUrl);
     this.handlers = handlers;
     this.connectTimeoutMs = opts.connectTimeoutMs ?? 8000;
     this.pingIntervalMs = opts.pingIntervalMs ?? 20_000;
@@ -297,10 +333,15 @@ export class RoomConnection {
       } catch {
         return;
       }
+      if (typeof msg !== 'object' || msg === null) return;
+      if (msg.type === 'error' && msg.code === 'room_not_found') {
+        this.roomNotFound(msg.message || ROOM_NOT_FOUND_MESSAGE);
+        return;
+      }
       if (msg.type === 'welcome') {
         if (msg.token) {
           this.token = msg.token;
-          saveRoomToken(this.code, msg.token);
+          saveRoomToken(this.code, msg.token, this.serverUrl);
         }
         this.handlers.onRoom(msg.room);
       } else if (msg.type === 'state') {
@@ -310,8 +351,12 @@ export class RoomConnection {
       }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       if (this.closed || ws !== this.ws) return;
+      if (ev && ev.code === WS_CLOSE_ROOM_NOT_FOUND) {
+        this.roomNotFound(ROOM_NOT_FOUND_MESSAGE);
+        return;
+      }
       this.ws = null;
       this.clearTimers();
       this.scheduleReconnect();
@@ -320,6 +365,18 @@ export class RoomConnection {
     ws.onerror = () => {
       /* close event triggers reconnect */
     };
+  }
+
+  /**
+   * The room doesn't exist (never created, or expired after being idle): stop reconnecting for good,
+   * forget any saved seat token for it, and report status 'closed' followed by the error message.
+   */
+  private roomNotFound(message: string) {
+    if (this.closed) return;
+    this.token = undefined;
+    saveRoomToken(this.code, null, this.serverUrl);
+    this.close();
+    this.handlers.onError(message);
   }
 
   /** Probes an open socket for liveness or kicks off an immediate reconnect if disconnected. */

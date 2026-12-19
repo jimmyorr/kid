@@ -15,6 +15,7 @@ const SOURCE_FILES = [
   'src/i18n/index.ts',
   'src/i18n/format.ts',
   'src/ui/app.ts',
+  'src/ui/daily.ts',
   'src/ui/moveFx.ts',
   'src/ui/replay.ts',
 ];

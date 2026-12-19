@@ -1,5 +1,5 @@
 import { EASY, greedyMove, mctsMove, NORMAL } from '../bots/bots';
-import { applyMove, createGame, isLegal } from '../engine/game';
+import { applyMove, createGame, findLegalMove } from '../engine/game';
 import type { BotLevel, GameState, Move } from '../engine/types';
 import { MAPS } from '../maps';
 import {
@@ -32,13 +32,46 @@ export interface RoomData {
 }
 
 const MAX_NAME = 20;
-const cleanName = (raw: string | undefined, fallback: string) => (raw ?? '').trim().slice(0, MAX_NAME) || fallback;
-const cleanHumanName = (raw: string | undefined, fallback: string) => {
-  const trimmed = (raw ?? '').trim().slice(0, MAX_NAME);
+const asName = (raw: unknown) => (typeof raw === 'string' ? raw.trim().slice(0, MAX_NAME) : '');
+const cleanName = (raw: unknown, fallback: string) => asName(raw) || fallback;
+const cleanHumanName = (raw: unknown, fallback: string) => {
+  const trimmed = asName(raw);
   return !trimmed || trimmed.toLowerCase() === 'you' ? fallback : trimmed;
 };
 
-function uniqueSeatName(room: RoomData, seatIndex: number, raw: string | undefined): string {
+export const BOT_LEVELS: readonly BotLevel[] = ['easy', 'normal', 'hard'];
+export const isBotLevel = (x: unknown): x is BotLevel => typeof x === 'string' && (BOT_LEVELS as readonly string[]).includes(x);
+const isMapId = (x: unknown): x is string => typeof x === 'string' && MAPS.some((m) => m.id === x);
+
+/**
+ * Validates an untrusted seat list (room creation body or host `config` message).
+ * Returns an error message, or null if it is a usable 2–3 seat list with a human host in seat 1.
+ */
+export function validateSeatConfigs(seats: unknown): string | null {
+  if (!Array.isArray(seats)) return 'Invalid seats.';
+  if (seats.length < 2 || seats.length > 3) return 'Games require 2 or 3 players.';
+  for (const s of seats) {
+    if (typeof s !== 'object' || s === null) return 'Invalid seats.';
+    const cfg = s as Record<string, unknown>;
+    if (cfg.kind !== 'human' && cfg.kind !== 'bot') return 'Invalid seats.';
+    if (cfg.name !== undefined && cfg.name !== null && typeof cfg.name !== 'string') return 'Invalid seats.';
+    if (cfg.kind === 'bot' && !isBotLevel(cfg.level)) return 'Invalid bot level.';
+  }
+  if ((seats[0] as SeatConfig).kind !== 'human') return 'Seat 1 must remain human (host).';
+  return null;
+}
+
+/** Validates an untrusted room-creation body: `{ mapId?, seats? }`. Returns an error message or null. */
+export function validateCreateBody(body: unknown): string | null {
+  if (body === null || body === undefined) return null;
+  if (typeof body !== 'object' || Array.isArray(body)) return 'Invalid request body.';
+  const b = body as Record<string, unknown>;
+  if (b.mapId !== undefined && !isMapId(b.mapId)) return `Unknown map: ${String(b.mapId).slice(0, 40)}`;
+  if (b.seats !== undefined) return validateSeatConfigs(b.seats);
+  return null;
+}
+
+function uniqueSeatName(room: RoomData, seatIndex: number, raw: unknown): string {
   const base = cleanHumanName(raw, `Player ${seatIndex + 1}`);
   const taken = new Set(
     room.seats
@@ -61,7 +94,8 @@ function makeSeat(cfg: SeatConfig, index: number): StoredSeat {
       name: cleanName(cfg.name, `Bot ${index}`),
       token: null,
       connected: true,
-      level: cfg.level,
+      // Never let an unknown level reach the bot runner.
+      level: isBotLevel(cfg.level) ? cfg.level : 'normal',
     };
   }
   return {
@@ -72,12 +106,9 @@ function makeSeat(cfg: SeatConfig, index: number): StoredSeat {
   };
 }
 
-export function createRoom(code: string, mapId = MAPS[0].id, seats?: SeatConfig[]): RoomData {
-  const validMap = MAPS.some((m) => m.id === mapId) ? mapId : MAPS[0].id;
-  const spec: SeatConfig[] =
-    seats && seats.length >= 2 && seats.length <= 3
-      ? seats
-      : [{ kind: 'human' }, { kind: 'human' }];
+export function createRoom(code: string, mapId: string = MAPS[0].id, seats?: SeatConfig[]): RoomData {
+  const validMap = isMapId(mapId) ? mapId : MAPS[0].id;
+  const spec: SeatConfig[] = seats !== undefined && validateSeatConfigs(seats) === null ? seats : [{ kind: 'human' }, { kind: 'human' }];
   return {
     code,
     mapId: validMap,
@@ -106,19 +137,20 @@ export function joinSeat(
   room: RoomData,
   opts: { name: string; token?: string; seat?: number },
 ): { seat: number | null; token: string | null } {
-  if (opts.token) {
+  if (typeof opts.token === 'string' && opts.token) {
     const existing = room.seats.findIndex((s) => s.kind === 'human' && s.token === opts.token);
     if (existing >= 0) {
       room.seats[existing].connected = true;
-      if (!room.state && opts.name.trim()) room.seats[existing].name = uniqueSeatName(room, existing, opts.name);
+      if (!room.state && asName(opts.name)) room.seats[existing].name = uniqueSeatName(room, existing, opts.name);
       room.updatedAt = Date.now();
       return { seat: existing, token: room.seats[existing].token };
     }
   }
   if (!room.state) {
+    const wanted = Number.isInteger(opts.seat) ? (opts.seat as number) : -1;
     const preferred =
-      opts.seat !== undefined && room.seats[opts.seat]?.kind === 'human' && !room.seats[opts.seat].token
-        ? opts.seat
+      wanted >= 0 && room.seats[wanted]?.kind === 'human' && !room.seats[wanted].token
+        ? wanted
         : room.seats.findIndex((s) => s.kind === 'human' && !s.token);
     if (preferred >= 0) {
       const token = randomToken();
@@ -169,17 +201,18 @@ export function updateConfig(
 ): string | null {
   if (seat !== 0) return 'Only the host can change room settings.';
   if (room.state) return 'Cannot change settings after the game starts.';
-  if (patch.mapId !== undefined) {
-    if (!MAPS.some((m) => m.id === patch.mapId)) return `Unknown map: ${patch.mapId}`;
-    room.mapId = patch.mapId;
-  }
+  // Validate everything before mutating, so a bad patch never half-applies.
+  if (patch.mapId !== undefined && !isMapId(patch.mapId)) return `Unknown map: ${String(patch.mapId).slice(0, 40)}`;
   if (patch.seats !== undefined) {
-    if (patch.seats.length < 2 || patch.seats.length > 3) return 'Games require 2 or 3 players.';
-    if (patch.seats[0].kind !== 'human') return 'Seat 1 must remain human (host).';
+    const err = validateSeatConfigs(patch.seats);
+    if (err) return err;
+  }
+  if (patch.mapId !== undefined) room.mapId = patch.mapId;
+  if (patch.seats !== undefined) {
     room.seats = patch.seats.map((cfg, i) => {
       const prev = room.seats[i];
       if (cfg.kind === 'human' && prev?.kind === 'human') {
-        return { ...prev, name: cfg.name ? cleanName(cfg.name, prev.name) : prev.name };
+        return { ...prev, name: asName(cfg.name) ? cleanHumanName(cfg.name, prev.name) : prev.name };
       }
       return makeSeat(cfg, i);
     });
@@ -194,7 +227,7 @@ function startFreshGame(room: RoomData): string | null {
   if (!map) return `Unknown map: ${room.mapId}`;
   const players = room.seats.map((s) => ({
     name: s.name,
-    bot: s.kind === 'bot' ? (s.level ?? 'normal') : null,
+    bot: s.kind === 'bot' ? (isBotLevel(s.level) ? s.level : 'normal') : null,
   }));
   const startPlayer = room.startPlayer % players.length;
   const state = createGame(map, { players, startPlayer });
@@ -213,7 +246,7 @@ export function startRoomGame(room: RoomData, seat: number | null): string | nul
 }
 
 export function rematchRoomGame(room: RoomData, seat: number | null): string | null {
-  if (seat === null) return 'Only seated players can start a rematch.';
+  if (seat === null || room.seats[seat]?.kind !== 'human') return 'Only seated players can start a rematch.';
   if (!room.state || !room.state.end) return 'Game is not finished yet.';
   room.startPlayer = (room.startPlayer + 1) % room.seats.length;
   return startFreshGame(room);
@@ -225,10 +258,12 @@ export function applyRoomMove(room: RoomData, seat: number | null, move: Move): 
   if (!state) return 'Invalid game state.';
   if (state.end) return 'Game is already over.';
   if (seat === null || state.current !== seat) return 'Not your turn.';
-  if (!isLegal(state, move)) return 'Illegal move.';
-  const next = applyMove(state, move);
+  // Untrusted input: apply the engine's own copy of the move so stray fields never reach storage.
+  const legal = findLegalMove(state, move);
+  if (!legal) return 'Illegal move.';
+  const next = applyMove(state, legal, { trusted: true });
   room.state = serializeState(next);
-  room.lastMove = move;
+  room.lastMove = legal;
   room.seq++;
   room.updatedAt = Date.now();
   return null;
@@ -236,7 +271,8 @@ export function applyRoomMove(room: RoomData, seat: number | null, move: Move): 
 
 export function needsBotMove(room: RoomData): boolean {
   if (!room.state || room.state.end) return false;
-  return room.state.players[room.state.current]?.bot !== null;
+  const p = room.state.players[room.state.current];
+  return !!p && p.bot !== null;
 }
 
 /** Computes a bot move with a Cloudflare-Workers-safe MCTS budget for Hard bots. */
@@ -244,10 +280,12 @@ function chooseRoomBotMove(s: GameState, level: BotLevel, hardBudgetMs: number):
   switch (level) {
     case 'easy':
       return greedyMove(s, EASY.noise, EASY.hold);
-    case 'normal':
-      return greedyMove(s, NORMAL.noise);
     case 'hard':
       return mctsMove(s, hardBudgetMs);
+    case 'normal':
+    default:
+      // Unknown levels (e.g. legacy or corrupted storage) play as Normal.
+      return greedyMove(s, NORMAL.noise);
   }
 }
 
@@ -255,7 +293,7 @@ export function stepRoomBot(room: RoomData, hardBudgetMs = 250): Move | null {
   if (!room.state || room.state.end) return null;
   const state = deserializeState(room.state);
   if (!state || state.end) return null;
-  const level = state.players[state.current].bot;
+  const level = state.players[state.current]?.bot;
   if (!level) return null;
   const move = chooseRoomBotMove(state, level, hardBudgetMs);
   const next = applyMove(state, move);

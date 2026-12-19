@@ -214,9 +214,6 @@ export function mapDefs(idPrefix: string): string {
       <stop offset="55%" stop-color="#ffffff" stop-opacity="0" />
       <stop offset="100%" stop-color="#000000" stop-opacity="0.24" />
     </radialGradient>
-    <filter id="${idPrefix}-shadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="1.4" stdDeviation="1.2" flood-color="#000000" flood-opacity="0.32" />
-    </filter>
   </defs>`;
 }
 
@@ -263,19 +260,6 @@ export function renderCompassRose(x: number, y: number, r: number, northDeg = 0)
     `<polygon points="${-r},0 0,${s} 0,0" class="compass-light"/>` +
     `<circle r="${(ds * 0.9).toFixed(1)}" class="compass-hub"/>` +
     `<text x="0" y="${nY.toFixed(1)}" class="compass-n" text-anchor="middle" dominant-baseline="central"${nRot}>N</text>` +
-    `</g>`
-  );
-}
-
-/** Renders a subtle double-line cartographic frame (neatline) inside the map viewBox. */
-export function renderNeatline(box: [number, number, number, number]): string {
-  const [vx, vy, vw, vh] = box;
-  const m1 = 4;
-  const m2 = 7;
-  return (
-    `<g class="neatline" aria-hidden="true">` +
-    `<rect x="${vx + m1}" y="${vy + m1}" width="${vw - 2 * m1}" height="${vh - 2 * m1}" rx="6"/>` +
-    `<rect x="${vx + m2}" y="${vy + m2}" width="${vw - 2 * m2}" height="${vh - 2 * m2}" rx="4" class="inner"/>` +
     `</g>`
   );
 }

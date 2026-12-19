@@ -21,7 +21,7 @@ import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schem
 import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { mapDefs, pickBoardExtras, renderCoastBathymetry, renderCompassRose } from './cartography';
-import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, stripSetupUrl, THEMES, type OpponentKind, type Setup, type Theme } from './setupUrl';
+import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, sanitizeSetup, stripSetupUrl, THEMES, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { cueForTransition, playCue } from './sound';
 import { createOnlineRoom, defaultServerUrl, isBrowserOnline, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
@@ -53,6 +53,8 @@ const BOT_SUMMON_DELAY_MS = 1150;
 const FX_LINGER_MS = 2800;
 const OWN_FX_LINGER_MS = 1400;
 const CATCHUP_STEP_MS = 1400;
+/** After this many worker crashes or stalls, bots stay on the main thread for the rest of the session. */
+const MAX_WORKER_FAILURES = 3;
 
 interface CatchupStep {
   state: GameState;
@@ -76,6 +78,15 @@ interface OnlineState {
   copied?: boolean;
 }
 
+interface PendingBot {
+  id: number;
+  state: GameState;
+  level: BotLevel;
+  startedAt: number;
+  /** Already handed to the main thread, so a later fallback can't compute (and play) it twice. */
+  onMainThread?: boolean;
+}
+
 interface UI {
   root: HTMLElement;
   state: GameState | null;
@@ -83,9 +94,17 @@ interface UI {
   setup: Setup;
   thinking: boolean;
   requestId: number;
+  /** Bot Web Worker; null until (re)spawned lazily on the next bot turn, or when workers are unavailable. */
   worker: Worker | null;
-  pendingBot?: { id: number; state: GameState; level: BotLevel; startedAt: number } | null;
+  /** Worker crashes and stalls so far (see MAX_WORKER_FAILURES). */
+  workerFailures: number;
+  /** The bot move being computed, tied to `requestId` and the exact state it was asked about. */
+  pendingBot?: PendingBot | null;
   botWatchdog?: number;
+  /** Delay before a bot acts, or a queued main-thread bot computation. */
+  botTimer?: number;
+  /** Multiplayer server override from a `server=` room link, honored on local dev hosts only and never saved. */
+  devServer?: string;
   history: GameState[];
   /** Every GameState snapshot recorded in the current game, for post-game replay & win graph. */
   timeline: GameState[];
@@ -109,7 +128,7 @@ interface UI {
   settingsPage?: 'main' | 'language';
   /** In a game: the "leave this game?" dialog is showing. */
   confirmLeave?: boolean;
-  /** In a game: the rules are showing. */
+  /** The rules dialog is showing (from Setup, the lobby, or a game). */
   showRules?: boolean;
   /** Recently changed pieces (see noteChanges) and when they changed. */
   flash: Map<string, number>;
@@ -160,21 +179,54 @@ function save(ui: UI) {
   }
 }
 
+/**
+ * Reads saved preferences and the saved game separately, so a corrupt or outdated game save never costs the
+ * player their preferences (and vice versa).
+ */
 function load(): { state: GameState | null; setup: Setup | null; dailyDate: string | null } {
+  let setup: Setup | null = null;
   try {
-    const setup = JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null') as Setup | null;
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null');
-    if (!raw) return { state: null, setup, dailyDate: null };
-    const map = MAPS.find((m) => m.id === raw.map);
-    if (!map) return { state: null, setup, dailyDate: null };
-    for (const p of raw.players) if (p.emptiedSeq === null) p.emptiedSeq = Infinity;
-    if (raw.end && !raw.end.winners) raw.end.winners = [raw.end.winner];
-    const dailyDate = typeof raw.dailyDate === 'string' ? raw.dailyDate : null;
-    delete raw.dailyDate;
-    return { state: { ...raw, map } as GameState, setup, dailyDate };
+    const rawSetup: unknown = JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null');
+    setup = sanitizeSetup(rawSetup);
+    // Heal setups saved while a `?server=` link could still redirect the multiplayer server.
+    if (rawSetup && typeof rawSetup === 'object' && 'mpServer' in rawSetup) {
+      if (setup) localStorage.setItem(SETUP_KEY, JSON.stringify(setup));
+      else localStorage.removeItem(SETUP_KEY);
+    }
   } catch {
-    return { state: null, setup: null, dailyDate: null };
+    setup = null;
   }
+  try {
+    const restored = restoreSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'));
+    return { setup, state: restored?.state ?? null, dailyDate: restored?.dailyDate ?? null };
+  } catch {
+    return { setup, state: null, dailyDate: null };
+  }
+}
+
+/** Rebuilds a saved game, upgrading older save shapes; returns null if the save is unusable. */
+function restoreSave(raw: unknown): { state: GameState; dailyDate: string | null } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, any>;
+  const map = MAPS.find((m) => m.id === r.map);
+  if (!map) return null;
+  if (!Array.isArray(r.players) || r.players.length < 2 || r.players.length > 3) return null;
+  if (!Array.isArray(r.regions) || r.regions.length !== map.regions.length) return null;
+  if (!Array.isArray(r.order) || !Array.isArray(r.log) || typeof r.current !== 'number' || !r.players[r.current]) return null;
+  for (const p of r.players) {
+    if (!p || typeof p !== 'object' || !Array.isArray(p.hand) || !Array.isArray(p.court)) return null;
+    // JSON turns Infinity into null, and saves from before emptiedSeq existed have none at all.
+    if (typeof p.emptiedSeq !== 'number') p.emptiedSeq = Infinity;
+  }
+  if (r.end) {
+    // Saves from before shared wins carry a single `winner`.
+    if (!Array.isArray(r.end.winners)) r.end.winners = typeof r.end.winner === 'number' ? [r.end.winner] : [];
+    delete r.end.winner;
+    if (!r.end.winners.length || r.end.winners.some((w: unknown) => typeof w !== 'number' || !r.players[w])) return null;
+  }
+  const dailyDate = typeof r.dailyDate === 'string' ? r.dailyDate : null;
+  delete r.dailyDate;
+  return { state: { ...r, map } as GameState, dailyDate };
 }
 
 // ---------------------------------------------------------------- theme
@@ -216,19 +268,15 @@ function canAct(ui: UI): boolean {
 }
 
 function effectiveServerUrl(ui: UI): string {
-  return normalizeServerUrl(ui.setup.mpServer ?? '') || defaultServerUrl();
+  return normalizeServerUrl(ui.devServer ?? '') || defaultServerUrl();
 }
 
-function inviteUrl(ui: UI, code: string): string {
-  const base = `${location.origin}${location.pathname}`;
-  const custom = normalizeServerUrl(ui.setup.mpServer ?? '');
-  const def = defaultServerUrl();
-  const params = new URLSearchParams({ room: code });
-  if (custom && custom !== def) params.set('server', custom);
-  return `${base}?${params.toString()}`;
+/** Invite links only ever carry the room code: the server always comes from the build (or a local dev override). */
+function inviteUrl(code: string): string {
+  return `${location.origin}${location.pathname}?${new URLSearchParams({ room: code }).toString()}`;
 }
 
-function setRoomQueryUrl(ui: UI, code: string | null) {
+function setRoomQueryUrl(code: string | null) {
   try {
     if (!code) {
       const q = new URLSearchParams(location.search);
@@ -237,7 +285,7 @@ function setRoomQueryUrl(ui: UI, code: string | null) {
       history.replaceState(null, '', location.pathname + (qs ? `?${qs}` : ''));
       return;
     }
-    const url = new URL(inviteUrl(ui, code));
+    const url = new URL(inviteUrl(code));
     history.replaceState(null, '', url.pathname + url.search);
   } catch {
     /* history API unavailable */
@@ -264,10 +312,10 @@ function leaveOnlineRoom(ui: UI) {
   ui.showRules = false;
   ui.logOpen = false;
   ui.hintsOpen = false;
-  ui.requestId++;
-  ui.thinking = false;
-  ui.pendingBot = null;
-  setRoomQueryUrl(ui, null);
+  ui.joinCode = '';
+  ui.mpError = null;
+  cancelBot(ui);
+  setRoomQueryUrl(null);
   render(ui);
 }
 
@@ -276,6 +324,55 @@ function customPlayerName(raw: string | undefined): string {
   const trimmed = (raw ?? '').trim();
   return !trimmed || trimmed.toLowerCase() === 'you' ? '' : trimmed;
 }
+
+/**
+ * Server and client multiplayer errors arrive as English sentences: show the localized version of known ones, and a
+ * generic localized message (with the original text for bug reports) otherwise.
+ */
+function localizeMpError(message: string): string {
+  const trimmed = message.trim();
+  const known = MP_ERRORS[trimmed];
+  if (known) return known();
+  const status = /^Server returned (\d+)$/.exec(trimmed);
+  if (status) return t('The multiplayer server returned an error ({status}).', { status: status[1] });
+  const unknownMap = /^Unknown map:\s*(.+)$/.exec(trimmed);
+  if (unknownMap) return t('Unknown map: {map}', { map: unknownMap[1] });
+  return trimmed ? `${t('Something went wrong.')} (${trimmed})` : t('Something went wrong.');
+}
+
+const MP_ERRORS: Record<string, () => string> = {
+  'No multiplayer server URL configured.': () => t('Multiplayer server is unavailable.'),
+  'Offline — local and bot games still work.': () => t('Offline — local and bot games still work.'),
+  'Could not reach multiplayer server.': () => t('Could not reach multiplayer server.'),
+  'Invalid room code.': () => t('Enter a valid room code.'),
+  'Room not found.': () => t('Room not found.'),
+  'Connection timed out.': () => t('Connection timed out.'),
+  'Invalid JSON message.': () => t('Invalid message.'),
+  'Invalid message.': () => t('Invalid message.'),
+  'Server error.': () => t('Server error.'),
+  'Could not allocate room code.': () => t('Could not allocate room code.'),
+  'Invalid request body.': () => t('Invalid request body.'),
+  'Invalid seats.': () => t('Invalid seats.'),
+  'Games require 2 or 3 players.': () => t('Games require 2 or 3 players.'),
+  'Invalid bot level.': () => t('Invalid bot level.'),
+  'Seat 1 must remain human (host).': () => t('Seat 1 must remain human (host).'),
+  'Not seated.': () => t('Not seated.'),
+  'Cannot leave a seat once the game has started.': () => t('Cannot leave a seat once the game has started.'),
+  'The host cannot vacate seat 1.': () => t('The host cannot vacate seat 1.'),
+  'Cannot rename after the game starts.': () => t('Cannot rename after the game starts.'),
+  'Only the host can change room settings.': () => t('Only the host can change room settings.'),
+  'Cannot change settings after the game starts.': () => t('Cannot change settings after the game starts.'),
+  'Only the host can start the game.': () => t('Only the host can start the game.'),
+  'Game has already started.': () => t('Game has already started.'),
+  'Waiting for all human seats to be filled.': () => t('Waiting for all human seats to be filled.'),
+  'Only seated players can start a rematch.': () => t('Only seated players can start a rematch.'),
+  'Game is not finished yet.': () => t('Game is not finished yet.'),
+  'Game has not started yet.': () => t('Game has not started yet.'),
+  'Invalid game state.': () => t('Invalid game state.'),
+  'Game is already over.': () => t('Game is already over.'),
+  'Not your turn.': () => t('Not your turn.'),
+  'Illegal move.': () => t('Illegal move.'),
+};
 
 function connectOnlineRoom(ui: UI, code: string) {
   const server = effectiveServerUrl(ui);
@@ -300,9 +397,7 @@ function connectOnlineRoom(ui: UI, code: string) {
   ui.flash.clear();
   resetCatchup(ui);
   ui.logSeen = 0;
-  ui.requestId++;
-  ui.thinking = false;
-  ui.pendingBot = null;
+  cancelBot(ui);
   const playerName = customPlayerName(ui.setup.name);
   const online: OnlineState = {
     conn: null!,
@@ -328,7 +423,7 @@ function connectOnlineRoom(ui: UI, code: string) {
     },
     onError: (message) => {
       if (ui.mp !== online) return;
-      online.error = message;
+      online.error = localizeMpError(message);
       clearPendingMove();
       render(ui);
     },
@@ -355,7 +450,13 @@ function connectOnlineRoom(ui: UI, code: string) {
           } else if (prevRoom && prevRoom.seq !== room.seq) {
             ui.timeline.push(nextState);
             if (!before.end && nextState.end) trackGameEnd(nextState, 'online', room.mySeat);
-            if (room.lastMove) {
+            // After a reconnect several moves may have landed at once: lastMove no longer follows from `before`, so
+            // animating it would fly the wrong pieces. Just flash what changed.
+            const missedMoves = room.seq - prevRoom.seq > 1;
+            if (missedMoves) {
+              resetCatchup(ui);
+              noteChanges(ui, before, nextState, false);
+            } else if (room.lastMove) {
               const byMe = room.mySeat !== null && before.current === room.mySeat;
               playCue(cueForTransition(before, nextState, room.lastMove, room.mySeat ?? -1), ui.setup.sound !== false);
               noteChanges(ui, before, nextState, byMe);
@@ -380,7 +481,7 @@ function connectOnlineRoom(ui: UI, code: string) {
       render(ui);
     },
   });
-  setRoomQueryUrl(ui, online.conn.code);
+  setRoomQueryUrl(online.conn.code);
   render(ui);
 }
 
@@ -413,20 +514,54 @@ async function createAndJoinOnlineRoomAsync(ui: UI) {
     connectOnlineRoom(ui, code);
   } catch (err) {
     ui.mpBusy = false;
-    ui.mpError = err instanceof Error ? err.message : t('Could not reach multiplayer server.');
+    ui.mpError = err instanceof Error ? localizeMpError(err.message) : t('Could not reach multiplayer server.');
     render(ui);
   }
 }
 
 // ---------------------------------------------------------------- app
 
-function createBotWorker(): Worker | null {
-  if (typeof Worker === 'undefined') return null;
+/** Spawns the bot Web Worker, or returns null when workers are unavailable or have failed too often. */
+function createBotWorker(ui: UI): Worker | null {
+  if (typeof Worker === 'undefined' || ui.workerFailures >= MAX_WORKER_FAILURES) return null;
+  let worker: Worker;
   try {
-    return new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('../bots/worker.ts', import.meta.url), { type: 'module' });
   } catch {
+    ui.workerFailures++;
     return null;
   }
+  worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
+    const pending = ui.pendingBot;
+    if (worker !== ui.worker || !pending || pending.id !== e.data.id) return;
+    commitBotMove(ui, pending, e.data.move);
+  };
+  worker.onerror = (ev) => {
+    ev.preventDefault();
+    if (worker === ui.worker) handleWorkerFailure(ui);
+  };
+  worker.onmessageerror = () => {
+    if (worker === ui.worker) handleWorkerFailure(ui);
+  };
+  return worker;
+}
+
+/** Terminates the bot worker; the next bot turn spawns a fresh one. */
+function dropWorker(ui: UI) {
+  if (!ui.worker) return;
+  try {
+    ui.worker.terminate();
+  } catch {
+    /* ignore */
+  }
+  ui.worker = null;
+}
+
+function handleWorkerFailure(ui: UI) {
+  ui.workerFailures++;
+  dropWorker(ui);
+  const pending = ui.pendingBot;
+  if (pending && isBotRequestLive(ui, pending)) runBotOnMainThread(ui, pending);
 }
 
 function clearBotWatchdog(ui: UI) {
@@ -436,33 +571,62 @@ function clearBotWatchdog(ui: UI) {
   }
 }
 
-function runBotOnMainThread(ui: UI, id: number, state: GameState, level: BotLevel) {
-  setTimeout(() => {
-    if (id !== ui.requestId || !ui.state || ui.mp) return;
-    clearBotWatchdog(ui);
+function clearBotTimers(ui: UI) {
+  clearBotWatchdog(ui);
+  if (ui.botTimer !== undefined) {
+    clearTimeout(ui.botTimer);
+    ui.botTimer = undefined;
+  }
+}
+
+/** Abandons any bot move in flight: its worker reply or timer will find a newer requestId and do nothing. */
+function cancelBot(ui: UI) {
+  ui.requestId++;
+  ui.thinking = false;
+  ui.pendingBot = null;
+  clearBotTimers(ui);
+}
+
+/** A bot answer only counts while it's still the current request about the exact board the bot was shown. */
+function isBotRequestLive(ui: UI, pending: PendingBot): boolean {
+  return pending.id === ui.requestId && ui.pendingBot === pending && ui.thinking && ui.state === pending.state && !ui.mp;
+}
+
+function commitBotMove(ui: UI, pending: PendingBot, move: Move) {
+  if (!isBotRequestLive(ui, pending)) return;
+  clearBotTimers(ui);
+  ui.thinking = false;
+  ui.pendingBot = null;
+  commit(ui, move);
+}
+
+function runBotOnMainThread(ui: UI, pending: PendingBot) {
+  if (pending.onMainThread) return;
+  pending.onMainThread = true;
+  clearBotTimers(ui);
+  ui.botTimer = window.setTimeout(() => {
+    ui.botTimer = undefined;
+    if (!isBotRequestLive(ui, pending)) return;
+    const { state, level } = pending;
     let move: Move;
     try {
       move = chooseMove(state, level);
     } catch {
       move = state.phase === 'summon' ? summonMoves(state)[0] : { kind: 'pass' };
     }
-    if (id !== ui.requestId || !ui.state || ui.mp) return;
-    ui.thinking = false;
-    ui.pendingBot = null;
-    commit(ui, move);
+    commitBotMove(ui, pending, move);
   }, 0);
 }
 
 export function startApp(root: HTMLElement) {
   const saved = load();
-  const roomLink = parseRoomLink(location.hash, location.search);
+  const roomLink = parseRoomLink(location.hash, location.search, location.hostname);
   const fromUrl = parseSetupUrl(location.hash, location.search);
   const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal', 'normal'] };
   const mergedSetup: Setup = {
     ...baseSetup,
     ...(!SHOW_PALETTE_SETTING ? { palette: undefined } : {}),
     ...(fromUrl ?? {}),
-    ...(roomLink?.server ? { mpServer: roomLink.server } : {}),
   };
   const ui: UI = {
     root,
@@ -471,8 +635,10 @@ export function startApp(root: HTMLElement) {
     setup: mergedSetup,
     thinking: false,
     requestId: 0,
-    worker: createBotWorker(),
+    worker: null,
+    workerFailures: 0,
     pendingBot: null,
+    devServer: roomLink?.server,
     history: [],
     timeline: !fromUrl && !roomLink && saved.state ? [saved.state] : [],
     replayAt: null,
@@ -487,42 +653,17 @@ export function startApp(root: HTMLElement) {
     logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
     autoSchematic: SMALL_PHONE.matches,
   };
-  const handleWorkerFailure = () => {
-    clearBotWatchdog(ui);
-    if (ui.worker) {
-      try {
-        ui.worker.terminate();
-      } catch {
-        /* ignore */
-      }
-      ui.worker = null;
-    }
-    const pending = ui.pendingBot;
-    if (pending && pending.id === ui.requestId && ui.state && !ui.mp) {
-      runBotOnMainThread(ui, pending.id, pending.state, pending.level);
-    }
-  };
-  if (ui.worker) {
-    ui.worker.onmessage = (e: MessageEvent<{ id: number; move: Move }>) => {
-      if (e.data.id !== ui.requestId || !ui.state || ui.mp) return;
-      clearBotWatchdog(ui);
-      ui.thinking = false;
-      ui.pendingBot = null;
-      commit(ui, e.data.move);
-    };
-    ui.worker.onerror = (ev) => {
-      ev.preventDefault();
-      handleWorkerFailure();
-    };
-    ui.worker.onmessageerror = handleWorkerFailure;
-  }
-  // If iOS Safari/PWA suspends a Web Worker while backgrounded or in PiP, recover cleanly on return.
+  ui.worker = createBotWorker(ui);
+  // If iOS Safari/PWA suspends a Web Worker while backgrounded or in PiP, recover cleanly on return. The suspended
+  // worker is dropped (not counted as a failure); runBotOnMainThread runs at most once per request, and a late
+  // worker reply is ignored, so this can't play the bot's move twice.
   document.addEventListener('visibilitychange', () => {
     syncAutoPass(ui);
     if (document.visibilityState !== 'visible') return;
     const pending = ui.pendingBot;
-    if (pending && pending.id === ui.requestId && ui.thinking && ui.state && !ui.mp && Date.now() - pending.startedAt > 5000) {
-      handleWorkerFailure();
+    if (pending && isBotRequestLive(ui, pending) && !pending.onMainThread && Date.now() - pending.startedAt > 5000) {
+      dropWorker(ui);
+      runBotOnMainThread(ui, pending);
     }
   });
   applyTheme(ui.setup.theme);
@@ -535,10 +676,17 @@ export function startApp(root: HTMLElement) {
     render(ui);
   });
   window.addEventListener('hashchange', () => {
-    const rl = parseRoomLink(location.hash, location.search);
+    const rl = parseRoomLink(location.hash, location.search, location.hostname);
     if (rl) {
-      if (rl.server) ui.setup.mpServer = rl.server;
+      if (rl.server) ui.devServer = rl.server;
       connectOnlineRoom(ui, rl.room);
+      return;
+    }
+    if (location.hash.replace(/^[#/?]+/, '').toLowerCase() === 'daily') {
+      ui.confirmLeave = false;
+      ui.showRules = false;
+      ui.showSettings = false;
+      startDaily(ui);
       return;
     }
     const next = parseSetupUrl(location.hash);
@@ -556,9 +704,8 @@ export function startApp(root: HTMLElement) {
     ui.settingsPage = 'main';
     ui.logOpen = false;
     ui.hintsOpen = false;
-    ui.requestId++;
-    ui.thinking = false;
-    ui.pendingBot = null;
+    resetCatchup(ui);
+    cancelBot(ui);
     applyTheme(ui.setup.theme);
     render(ui);
   });
@@ -566,7 +713,8 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('click', (e) => onClick(ui, e));
   root.addEventListener('input', (e) => onChange(ui, e));
   root.addEventListener('change', (e) => onChange(ui, e));
-  root.addEventListener('keydown', (e) => onKey(ui, e));
+  // On document, not root: Escape and the dialogs' Tab focus trap must work even when focus sits outside the app.
+  document.addEventListener('keydown', (e) => onKey(ui, e));
   SMALL_PHONE.addEventListener('change', () => {
     if (ui.setup.schematic === undefined && !ui.state) {
       ui.autoSchematic = SMALL_PHONE.matches;
@@ -627,9 +775,7 @@ function newGame(ui: UI) {
   ui.logSeen = 0;
   ui.logOpen = false;
   ui.hintsOpen = false;
-  ui.requestId++;
-  ui.thinking = false;
-  ui.pendingBot = null;
+  cancelBot(ui);
   resetZoom(ui.root);
   try {
     const clean = stripSetupUrl(location.pathname, location.search, location.hash);
@@ -667,9 +813,7 @@ function startDaily(ui: UI) {
   ui.logSeen = 0;
   ui.logOpen = false;
   ui.hintsOpen = false;
-  ui.requestId++;
-  ui.thinking = false;
-  ui.pendingBot = null;
+  cancelBot(ui);
   resetZoom(ui.root);
   try {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -889,43 +1033,38 @@ function maybeBot(ui: UI, afterHuman = false) {
   if (!s || s.end || ui.mp || ui.thinking) return;
   const level = s.players[s.current].bot;
   if (!level) return;
+  clearBotTimers(ui);
   ui.thinking = true;
   const id = ++ui.requestId;
-  ui.pendingBot = { id, state: s, level, startedAt: Date.now() };
+  const pending: PendingBot = { id, state: s, level, startedAt: Date.now() };
+  ui.pendingBot = pending;
   render(ui);
   // Give the previous move's staggered piece flight a full beat to land before the next bot action fires.
   const base = s.phase === 'summon' ? BOT_SUMMON_DELAY_MS : afterHuman ? BOT_ACT_AFTER_HUMAN_MS : BOT_ACT_AFTER_BOT_MS;
   const seqMs = ui.activeFx ? fxSequenceMs(ui.activeFx) : 0;
   const delay = Math.max(base, seqMs > 0 ? seqMs + 280 : 0);
-  clearBotWatchdog(ui);
   ui.botWatchdog = window.setTimeout(() => {
-    if (id !== ui.requestId || !ui.thinking || !ui.state || ui.mp) return;
-    if (ui.worker) {
-      try {
-        ui.worker.terminate();
-      } catch {
-        /* ignore */
-      }
-      ui.worker = null;
-    }
-    runBotOnMainThread(ui, id, s, level);
+    ui.botWatchdog = undefined;
+    if (!isBotRequestLive(ui, pending) || pending.onMainThread) return;
+    // The worker seems stuck: drop it (a fresh one is spawned on the next bot turn) and finish this move here.
+    ui.workerFailures++;
+    dropWorker(ui);
+    runBotOnMainThread(ui, pending);
   }, delay + 8000);
-  setTimeout(() => {
-    if (id !== ui.requestId || !ui.state || ui.mp) return;
+  ui.botTimer = window.setTimeout(() => {
+    ui.botTimer = undefined;
+    if (!isBotRequestLive(ui, pending) || pending.onMainThread) return;
+    if (!ui.worker) ui.worker = createBotWorker(ui);
     if (ui.worker) {
       try {
         ui.worker.postMessage({ id, state: s, level });
         return;
       } catch {
-        try {
-          ui.worker.terminate();
-        } catch {
-          /* ignore */
-        }
-        ui.worker = null;
+        handleWorkerFailure(ui);
+        return;
       }
     }
-    runBotOnMainThread(ui, id, s, level);
+    runBotOnMainThread(ui, pending);
   }, delay);
 }
 
@@ -1247,7 +1386,7 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'mp-leave') return leaveOnlineRoom(ui);
   if (act === 'mp-copy' && ui.mp) {
-    const url = inviteUrl(ui, ui.mp.conn.code);
+    const url = inviteUrl(ui.mp.conn.code);
     void navigator.clipboard?.writeText(url).catch(() => {});
     trackMultiplayer('invite_copy', ui.mp.room?.mapId);
     ui.mp.copied = true;
@@ -1394,9 +1533,7 @@ function onClick(ui: UI, e: Event) {
     ui.hintsOpen = false;
     ui.state = null;
     resetCatchup(ui);
-    ui.requestId++;
-    ui.thinking = false;
-    ui.pendingBot = null;
+    cancelBot(ui);
     save(ui);
     return render(ui);
   }
@@ -1446,9 +1583,7 @@ function onClick(ui: UI, e: Event) {
       ui.flash.clear();
       resetCatchup(ui);
       ui.logSeen = prev.log.length;
-      ui.requestId++;
-      ui.thinking = false;
-      ui.pendingBot = null;
+      cancelBot(ui);
       save(ui);
       render(ui);
     }
@@ -1503,16 +1638,19 @@ function onKey(ui: UI, e: KeyboardEvent) {
         const first = items[0];
         const last = items[items.length - 1];
         const cur = document.activeElement as HTMLElement | null;
-        if (e.shiftKey && (!cur || cur === first || !dialog.contains(cur))) {
+        if (!cur || !dialog.contains(cur)) {
           e.preventDefault();
-          last.focus();
+          (e.shiftKey ? last : first).focus();
           return;
         }
-        if (!e.shiftKey && (!cur || cur === last || !dialog.contains(cur))) {
-          e.preventDefault();
-          first.focus();
-          return;
-        }
+        // Focus can sit on an element outside the tab order (e.g. a radio reached with the arrow keys): step from
+        // its position in the dialog so Tab never falls out of the dialog.
+        const after = items.filter((el) => cur.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const before = items.filter((el) => cur.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+        const target = e.shiftKey ? (before[before.length - 1] ?? last) : (after[0] ?? first);
+        e.preventDefault();
+        target.focus();
+        return;
       }
     }
   }
@@ -1547,6 +1685,8 @@ function onKey(ui: UI, e: KeyboardEvent) {
     render(ui);
     return;
   }
+  // Everything below only concerns controls inside the app.
+  if (!(e.target instanceof Element) || !ui.root.contains(e.target)) return;
   const t = e.target as HTMLElement;
   if (e.key === 'Enter' && t instanceof HTMLInputElement) {
     if (t.name === 'join-code') {
@@ -1561,7 +1701,7 @@ function onKey(ui: UI, e: KeyboardEvent) {
       return;
     }
   }
-  // Map regions and chips are SVG groups with role="button": make Enter and Space click them.
+  // Map regions and chips (SVG groups) and the portrait log toggle have role="button": make Enter and Space click them.
   if ((e.key === 'Enter' || e.key === ' ') && (t instanceof SVGElement || t.getAttribute('role') === 'button') && t.dataset.act) {
     e.preventDefault();
     t.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -1574,6 +1714,8 @@ function onKey(ui: UI, e: KeyboardEvent) {
   const radios = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
   const next = radios[(radios.indexOf(t) + step + radios.length) % radios.length];
   if (group.classList.contains('lang-list')) {
+    // Arrows only move focus here (Enter/Space picks); keep the roving tabindex on the focused option.
+    for (const r of radios) r.tabIndex = r === next ? 0 : -1;
     next?.focus();
     return;
   }
@@ -1594,6 +1736,8 @@ function onChange(ui: UI, e: Event) {
   if (el.name === 'join-code') {
     ui.joinCode = el.value.toUpperCase();
     ui.mpError = null;
+    // Typing a new code clears the last error right away (without a re-render, which would steal the caret).
+    ui.root.querySelector('.mp-box .mp-err')?.remove();
     const btn = ui.root.querySelector<HTMLButtonElement>('button[data-act="mp-join"]');
     if (btn) btn.disabled = !isBrowserOnline() || !normalizeRoomCode(ui.joinCode);
     return;
@@ -1834,16 +1978,30 @@ function mapSilhouetteSvg(map: MapDef): string {
   return `<svg class="atlas-sil-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g>${polys}</g></svg>`;
 }
 
+/**
+ * Splits the localized "King of {map}" title around the map name, so the small eyebrow text can sit before the name
+ * ("King of" Cowneck, "Roi d’" Irlande) or after it (Cowneck "Kralı" in Turkish).
+ */
+function titleParts(map: MapDef): { before: string; name: string; after: string } {
+  const name = localizeMapName(map);
+  const full = mapTitle(map);
+  const at = full.indexOf(name);
+  if (at < 0) return { before: '', name: full, after: '' };
+  return { before: full.slice(0, at).trim(), name, after: full.slice(at + name.length).trim() };
+}
+
 /** Royal Atlas masthead used on the Setup and Lobby screens, keeping the map silhouette clear of the Settings button. */
 function renderMasthead(map: MapDef): string {
-  const mName = localizeMapName(map);
+  const tp = titleParts(map);
+  const eyebrow = (text: string) => (text ? `<span class="atlas-eyebrow" aria-hidden="true">${esc(text)}</span>` : '');
   return `<div class="atlas-hero">
     <div class="atlas-hero-main">
       <div class="atlas-brand">
         ${crownCrestSvg(36)}
         <div class="atlas-titles">
-          <span class="atlas-eyebrow">${esc(t('King of'))}</span>
-          <h1 aria-label="${esc(mapTitle(map))}">${esc(mName)}</h1>
+          ${eyebrow(tp.before)}
+          <h1 aria-label="${esc(mapTitle(map))}">${esc(tp.name)}</h1>
+          ${eyebrow(tp.after)}
         </div>
       </div>
       <div class="atlas-sil" aria-hidden="true">${mapSilhouetteSvg(map)}</div>
@@ -1867,6 +2025,9 @@ function mapPicker(act: string, selectedId: string): string {
     MAPS.length > 3 ? 'map-grid' : '',
   );
 }
+
+/** Longest room code normalizeRoomCode (src/mp/protocol.ts) accepts. */
+const ROOM_CODE_MAX = 12;
 
 function renderSetup(ui: UI): string {
   const st = ui.setup;
@@ -1918,7 +2079,7 @@ function renderSetup(ui: UI): string {
       <h2 class="section-lbl">${esc(t('Online multiplayer'))}</h2>
       <div class="mp-row">
         <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
-        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="8" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
+        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
       </div>
       ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
       ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
@@ -1947,24 +2108,24 @@ function renderLobby(ui: UI): string {
     ${renderMasthead(map)}
     <div class="mp-meta">
       <span class="mp-code">${esc(t('Room {code}', { code: mp.conn.code }))}</span>
-      <button data-act="mp-copy" class="ghost mp-copy">${esc(mp.copied ? t('Copied!') : t('Copy invite link'))}</button>
+      <button data-act="mp-copy" class="ghost mp-copy"><span class="mp-copy-labels"><span${mp.copied ? ' class="off"' : ''}>${esc(t('Copy invite link'))}</span><span${mp.copied ? '' : ' class="off"'}>${esc(t('Copied!'))}</span></span></button>
       <span class="mp-status"><span class="mp-dot ${mp.status}"></span><span class="muted">${esc(statusLabel)}</span></span>
     </div>
     ${mp.error ? `<div class="mp-err">${esc(mp.error)}</div>` : ''}
     ${
       !room
         ? `<p class="muted">${esc(mp.status === 'offline' ? t('Offline — waiting for connection…') : t('Joining room…'))}</p>
-      <div class="row lobby-actions"><button data-act="mp-leave" class="ghost">${esc(t('Leave room'))}</button></div>`
+      <div class="setup-actions lobby-actions"><button data-act="mp-leave" class="ghost setup-cta">${esc(t('Leave room'))}</button><button data-act="rules" class="ghost setup-rules">${esc(t('Rules'))}</button></div>`
         : `
       ${
         room.mySeat !== null
-          ? `<label>${esc(t('Your name'))} <input name="name" value="${esc(customPlayerName(ui.setup.name))}" placeholder="${esc(mySeatName)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
+          ? `<label class="field"><span class="section-lbl">${esc(t('Your name'))}</span><input name="name" value="${esc(customPlayerName(ui.setup.name))}" placeholder="${esc(mySeatName)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
           : `<p class="muted">${esc(t('Room is full — you are spectating.'))}</p>`
       }
       ${
         isHost
-          ? `<div class="field"><span>${esc(t('Map'))}</span>${mapPicker('mp-map', map.id)}</div>`
-          : `<div class="muted">${esc(t('Map'))}: <b>${esc(localizeMapName(map))}</b></div>`
+          ? `<div class="field"><span class="section-lbl">${esc(t('Map'))}</span>${mapPicker('mp-map', map.id)}</div>`
+          : `<div class="field"><span class="section-lbl">${esc(t('Map'))}</span><span class="lobby-map">${esc(localizeMapName(map))}</span></div>`
       }
       <section class="setup-card">
         <h2 class="section-lbl">${esc(t('Seats'))}</h2>
@@ -1995,10 +2156,11 @@ function renderLobby(ui: UI): string {
             : ''
         }
       </section>
-      <div class="row lobby-actions">
-        ${isHost ? `<button data-act="mp-start" class="primary" ${room.canStart ? '' : 'disabled'}>${esc(room.canStart ? t('Start game') : t('Waiting for players…'))}</button>` : `<span class="muted">${esc(t('Waiting for host to start…'))}</span>`}
-        <button data-act="mp-leave" class="ghost">${esc(t('Leave room'))}</button>
-      </div>`
+      <div class="setup-actions lobby-actions">
+        ${isHost ? `<button data-act="mp-start" class="primary setup-cta" ${room.canStart ? '' : 'disabled'}>${esc(room.canStart ? t('Start game') : t('Waiting for players…'))}</button>` : `<span class="muted lobby-wait" role="status">${esc(t('Waiting for host to start…'))}</span>`}
+        <button data-act="rules" class="ghost setup-rules">${esc(t('Rules'))}</button>
+      </div>
+      <button data-act="mp-leave" class="ghost lobby-leave">${esc(t('Leave room'))}</button>`
     }
   </main>`;
 }
@@ -2014,7 +2176,7 @@ const ICONS = {
 
 const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="${esc(t('Settings'))}" aria-label="${esc(t('Settings'))}">${GEAR}</button>`;
 
-/** Settings dialog: language, theme, hints, schematic, sound, and map colors. */
+/** Settings dialog: language (its own sub-page), theme, hints, schematic, sound, and map colors when SHOW_PALETTE_SETTING is on. */
 function renderSettings(ui: UI): string {
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const current = paletteById(ui.setup.palette).id;
@@ -2028,7 +2190,7 @@ function renderSettings(ui: UI): string {
       <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="rules-head settings-head">
         <div class="settings-head-left">
-          <button type="button" data-act="settings-back" class="ghost settings-back" aria-label="${esc(t('Settings'))}">‹</button>
+          <button type="button" data-act="settings-back" class="ghost settings-back" aria-label="${esc(t('Back to settings'))}">‹</button>
           <h2 id="settings-t">${esc(t('Language'))}</h2>
         </div>
         <button data-act="settings-close" class="ghost" aria-label="${esc(t('Close settings'))}">✕</button>
@@ -2077,10 +2239,16 @@ function rulesHtml(map: MapDef): string {
       return `<b class="fname fname-${x.id}">${esc(t(x.name))}</b> (${esc(t('home: {region}', { region: home }))})`;
     })
     .join(t(', '));
+  const hand = t('Everyone holds the same 8 cards: 3 Rally (one per faction), 2 {place}, and one each of {swapOrder}, {swap11} and {swap12}.', {
+    place: t('Place 3'),
+    swapOrder: t('Swap order'),
+    swap11: t('Swap 1-for-1'),
+    swap12: t('Swap 1-for-2'),
+  });
   return `
-  <p>${t('{n} regions are decided one at a time, in the order shown on the order bar. Three factions compete: {factions}.', { n: map.regions.length, factions: factionList })}</p>
+  <p>${t('{n} regions are decided one at a time, in the order shown on the order bar. Three factions compete: {factions}.', { n: map.regions.length, factions: factionList })} ${esc(t('On the map, ◆ marks each faction’s home region.'))}</p>
   <p>${esc(t('On your turn, either play a card and then take any follower from the board into your court, or pass. Everyone has the same 8 cards and each card is used once.'))}</p>
-  <p>${esc(t("When every player passes in a row, the next region in the order is decided: the faction with the most followers there takes control. A tie (or an empty region) adds an unrest marker instead. Either way the region's followers go back to the supply and the region is closed."))}</p>
+  <p>${esc(t("When every player passes in a row, the next region in the order is decided: the faction with the most followers there takes control. A tie (or an empty region) adds an unrest marker instead. Either way the region's followers go back to the supply and the region is closed."))} ${esc(t('Passing doesn’t lock you out: if anyone plays a card, the pass count starts over and you’ll get another turn.'))}</p>
   <p><b>${esc(t('Game end.'))}</b> ${esc(t('Once the last region is decided, the faction controlling the most regions is strongest, and whoever has the most of that faction in their court wins.'))}</p>
   <p><b>${esc(t('Early end.'))}</b> ${esc(t('If {limit} unrest markers pile up first, {offshore} invades and the game ends at once: whoever has the most complete sets (one of each faction) in their court wins.', { limit: UNREST_LIMIT, offshore: localizeOffshore(map) }))}</p>
   <p><b>${esc(t('Ties.'))}</b></p>
@@ -2091,13 +2259,15 @@ function rulesHtml(map: MapDef): string {
     <li><b>${esc(t('Winner, invasion:'))}</b> ${esc(t('most complete sets. If tied, whoever played a card most recently. If still tied, the tied players share the win.'))}</li>
   </ul>
   <p>${esc(t("The colored stripe on a player's panel marks each faction they hold the most of in their court (dashed: tied with someone)."))}</p>
+  <p><b>${esc(t('Cards.'))}</b> ${esc(hand)}</p>
   <ul>
     <li><b>${esc(t('Rally {faction}', { faction: 'X' }))}</b>: ${esc(t("Put 2 {faction} followers into an open region that borders a region {faction} controls, or borders {faction}'s home while the home is still open.", { faction: 'X' }))}</li>
     <li><b>${esc(t('Place 3'))}</b>: ${esc(t('Put one follower of each faction from the supply into any open regions.'))}</li>
     <li><b>${esc(t('Swap order'))}</b>: ${esc(t('Swap two upcoming regions in the order, and seal one of them so it can’t be swapped again.'))}</li>
     <li><b>${esc(t('Swap 1-for-1'))}</b>: ${esc(t('Swap one follower in a region with one follower in another region.'))}</li>
-    <li><b>${esc(t('Swap 1-for-2'))}</b>: ${esc(t('Swap one follower in a region with two followers in a bordering region.'))}</li>
+    <li><b>${esc(t('Swap 1-for-2'))}</b>: ${esc(t('Swap one follower in a region with two followers in a bordering region.'))} ${esc(t('If that region has only 1 follower, it’s a 1-for-1 swap.'))}</li>
   </ul>
+  <p>${esc(t('A card with no effect (no valid target, or an empty supply) can still be played, and you still take a follower into your court.'))}</p>
   <p>${esc(t("You can't immediately undo another player's swap with an exact reverse swap."))}</p>`;
 }
 
@@ -2182,7 +2352,8 @@ function renderStandings(ui: UI): string {
   const s = ui.state!;
   const slot = nextSlot(s);
   if (slot < 0) return '';
-  const r = s.order[slot].region;
+  // Follow a Swap order being previewed, like the order bar does.
+  const r = shownOrder(ui)[slot];
   const proj = projectedControl(s, r);
   const offshore = localizeOffshore(s.map);
   const outcome =
@@ -2283,7 +2454,7 @@ function renderBoardHud(ui: UI, viewUi: UI, s: GameState, fx: MoveFx | null, sta
 function renderPortraitHintsToggle(ui: UI, s: GameState): string {
   const slot = nextSlot(s);
   if (slot < 0) return '';
-  const r = s.order[slot].region;
+  const r = shownOrder(ui)[slot];
   const proj = projectedControl(s, r);
   const badge = proj === 'unrest' ? `<span class="unrest-mark">✕</span>` : factionDot(s, proj, undefined, 'small');
   return `<button type="button" class="hints-toggle${ui.hintsOpen ? ' open' : ''}" data-act="hints-toggle" aria-expanded="${!!ui.hintsOpen}" aria-label="${esc(t('Where things stand'))}">
@@ -2316,7 +2487,7 @@ function renderPlayersInner(
         seatInfo && seatInfo.kind === 'human'
           ? `<span class="mp-dot ${seatInfo.connected ? 'connected' : 'reconnecting'}" title="${esc(seatInfo.connected ? t('Online') : t('Away'))}"></span>`
           : '';
-      const spin = i === s.current && !s.end && !scrubbing && !playingCatchup && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner"></span>' : '';
+      const spin = i === s.current && !s.end && !scrubbing && !playingCatchup && (ui.thinking || (ui.mp && p.bot)) ? ' <span class="spinner" aria-hidden="true"></span>' : '';
       const active = playingCatchup ? fx?.actor === i : i === s.current && !s.end;
       const nCards = p.hand.length;
       const nSets = Math.min(...p.court);
@@ -2410,8 +2581,11 @@ function renderGame(ui: UI): string {
       ? `<span class="daily-badge" title="${esc(t('Daily Challenge {date}', { date: ui.dailyDate }))}">${esc(t('Daily'))}</span>`
       : '';
   const fullTitle = mapTitle(s.map);
-  const mapDisplay = localizeMapName(s.map);
+  const tp = titleParts(s.map);
+  const mapDisplay = tp.name;
   const shortMap = localizeMapShortName(s.map);
+  // An elided eyebrow ("Roi d’") runs straight into the name in the one-line short title.
+  const shortGap = /['’]$/.test(tp.before) ? '' : ' ';
   const handTitle = !me
     ? t('Spectating')
     : passPlay && me.name !== 'You'
@@ -2431,7 +2605,7 @@ function renderGame(ui: UI): string {
       : esc(promptText);
   const portraitHintsSheet =
     portrait && ui.setup.hints && ui.hintsOpen && !live.end
-      ? `<div class="hints-sheet">${renderStandings(ui)}<button type="button" class="ghost hints-close" data-act="hints-toggle" aria-label="${esc(t('Hints'))}">▴</button></div>`
+      ? `<div class="hints-sheet">${renderStandings(ui)}<button type="button" class="ghost hints-close" data-act="hints-toggle" aria-label="${esc(t('Close hints'))}">▴</button></div>`
       : '';
   return `
   <div class="game${stacked ? ' p-stack' : ''}" ${!stacked && lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
@@ -2439,8 +2613,8 @@ function renderGame(ui: UI): string {
       <div class="hdr-title">
         ${crownCrestSvg(portrait ? 22 : 26)}
         <h1 class="hdr-brand" title="${esc(fullTitle)}" aria-label="${esc(fullTitle)}">
-          <span class="title-full"><span class="hdr-eyebrow">${esc(t('King of'))}</span><span class="hdr-map">${esc(mapDisplay)}</span></span>
-          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">${esc(t('King of'))}</span> <span class="hdr-map-sm" data-full="${esc(mapDisplay)}" data-short="${esc(shortMap)}">${esc(mapDisplay)}</span></span>
+          <span class="title-full">${tp.before ? `<span class="hdr-eyebrow">${esc(tp.before)}</span>` : ''}<span class="hdr-map">${esc(mapDisplay)}</span>${tp.after ? `<span class="hdr-eyebrow">${esc(tp.after)}</span>` : ''}</span>
+          <span class="title-short" aria-hidden="true">${tp.before ? `<span class="hdr-eyebrow-sm">${esc(tp.before)}</span>${shortGap}` : ''}<span class="hdr-map-sm" data-full="${esc(mapDisplay)}" data-short="${esc(shortMap)}">${esc(mapDisplay)}</span>${tp.after ? ` <span class="hdr-eyebrow-sm">${esc(tp.after)}</span>` : ''}</span>
         </h1>
         ${mpBadge}
       </div>
@@ -2468,7 +2642,7 @@ function renderGame(ui: UI): string {
           : `<div class="prompt ${myTurn ? 'mine' : ''}">
         <div class="prompt-text" aria-live="polite">${playingCatchup || cl.confirm ? '' : renderPromptSteps(ui, s)}<span>${promptHtml}</span></div>
         ${ui.mp?.error ? `<div class="mp-err">${esc(ui.mp.error)}</div>` : ''}
-        <div class="row">
+        <div class="row${cl.choices?.length ? ' seal-row' : ''}">
           ${
             playingCatchup
               ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Next move'))}">▶</button><button data-act="catchup-stop" class="primary">${esc(t('Done'))}</button>`
@@ -2511,11 +2685,12 @@ function renderModals(ui: UI): string {
   const s = ui.state;
   const parts: string[] = [];
   if (ui.showRules) {
-    const rulesMap = s?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
+    const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : undefined;
+    const rulesMap = s?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
       <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="rules-head"><h2 id="rules-t">${esc(t('How to play'))}</h2><button data-act="rules-close" class="ghost" aria-label="${esc(t('Close rules'))}">✕</button></div>
-      <div class="rules-body">${rulesHtml(rulesMap)}</div>
+      <div class="rules-body" tabindex="0">${rulesHtml(rulesMap)}</div>
     </div></div>`);
   }
   if (ui.confirmLeave && s) {
@@ -2628,9 +2803,9 @@ function renderOrder(ui: UI, cl: Clickables): string {
 const CHIP_R = 11;
 const CHIP_GAP = 24;
 
-/** Phones held upright get the board turned a quarter turn, so a long map runs top to bottom. */
 /** Wide screens: the log fills the bottom of the right column instead of sharing a strip under the board. */
 const WIDE = matchMedia('(min-width: 901px) and (min-height: 501px)');
+/** Phones held upright: the portrait layout, where maps with a `portraitTurn` turn a quarter turn so a long map runs top to bottom. */
 const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
 /** Phones too small for the real map to stay legible: very narrow, or short (an SE-sized phone in Safari). */
 const SMALL_PHONE = matchMedia('(orientation: portrait) and (max-width: 340px), (orientation: portrait) and (max-width: 700px) and (max-height: 620px)');
@@ -2652,13 +2827,12 @@ function renderRotateNotice(): string {
 type PieceBox = { x0: number; x1: number; y0: number; y1: number };
 const boxesHit = (a: PieceBox, b: PieceBox) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
+let layoutMemo: { key: string; pieces: ReturnType<typeof layoutPieces>; labels: ReturnType<typeof placeRotatedLabels> } | null = null;
 /**
  * Where each region's pieces go on the turned board. Pieces huddle (two side by side, three in a triangle). A
  * cluster switches to another shape (an upside-down triangle, a column or a row) only where that keeps pieces off
  * a neighbor's and inside their own region better, and clusters that still touch are nudged apart a little.
  */
-let layoutMemo: { key: string; pieces: ReturnType<typeof layoutPieces>; labels: ReturnType<typeof placeRotatedLabels> } | null = null;
-
 function layoutPieces(ui: UI, P: (x: number, y: number) => [number, number], R: number) {
   const s = ui.state!;
   const h = 1.05 * R;
@@ -2885,7 +3059,7 @@ function rotatedBox(m: MapDef, P: (x: number, y: number) => [number, number], R:
 }
 
 const portraitAspectCache = new Map<string, number>();
-/** Portrait landmass width/height ratio after portraitTurn; maps >= 0.50 (Cowneck, Great Britain, New Jersey) use full-width stacked portrait layout. */
+/** Portrait landmass width/height ratio after portraitTurn; maps at 0.50 or wider use the full-width stacked portrait layout (isStackedPortrait). */
 function portraitAspect(m: MapDef): number {
   const cached = portraitAspectCache.get(m.id);
   if (cached !== undefined) return cached;
@@ -3048,8 +3222,8 @@ function initLongPress(root: HTMLElement) {
 function renderMap(ui: UI, cl: Clickables): string {
   const s = ui.state!;
   const m = s.map;
-  // Rotated: shapes turn a quarter turn (clockwise unless the map says otherwise); text and pieces are placed at the
-  // turned positions but drawn upright, and pieces stack in columns instead of rows.
+  // Portrait (`rot`): maps with a portraitTurn turn their shapes a quarter turn; text and pieces are placed at the
+  // turned positions but drawn upright, and pieces are laid out by layoutPieces with portrait sizing.
   const rot = PORTRAIT.matches;
   const [vx, vy, vw, vh] = m.viewBox.split(/[\s,]+/).map(Number);
   // Maps stay upright by default; wide horizontal maps (Long Island, Japan) opt into 'cw' or 'ccw' on upright phones.
@@ -3406,11 +3580,6 @@ function regionPieces(ui: UI, cl: Clickables, i: number, x: number, y: number, o
 }
 
 /**
- * Where to put each region's name on the turned board. All regions share a single uniform font
- * size; names sit upright above or below their pieces and nudge sideways/vertically if needed
- * to stay clear of neighboring pieces and labels without drifting onto another region.
- */
-/**
  * Places each region's name on the turned board. A name should read as belonging to its own pieces: it goes where it
  * is closer to them than to any other region's pieces, inside its own region where it can, and never over another
  * name or (if avoidable) another region's pieces. The most boxed-in regions pick their spot first.
@@ -3528,9 +3697,10 @@ function renderEnd(ui: UI): string {
       : `<div class="row"><button data-act="start" class="primary">${esc(t('Play again'))}</button><button data-act="menu" class="ghost">${esc(t('Change setup'))}</button></div>`;
   const cursor = ui.replayAt ?? Math.max(0, ui.timeline.length - 1);
   const explanation = formatEndExplanation(s);
-  return `<section class="result" role="status" aria-live="polite">
+  // Only the headline is a live region: the rest re-renders while scrubbing the replay and shouldn't be announced.
+  return `<section class="result">
     <div class="faction-hairline result-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="result-head">${crownCrestSvg(28)}<h2>${esc(title)}</h2></div>
+    <div class="result-head" role="status">${crownCrestSvg(28)}<h2>${esc(title)}</h2></div>
     ${explanation.map((l) => `<p>${esc(l)}</p>`).join('')}
     ${ui.timeline.length > 1 ? renderWinGraph(ui.timeline, cursor, esc) : ''}
     ${actions}

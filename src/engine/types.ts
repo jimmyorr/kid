@@ -35,7 +35,7 @@ export interface WaterLabel {
 export interface MapDef {
   id: string;
   name: string;
-  /** Short abbreviation used in compact headers (e.g. 'LI', 'PW', 'NYC', 'UK'). Falls back to `name`. */
+  /** Short label used in compact headers (e.g. 'LI', 'NYC', 'UK', or 'Cowneck'). Falls back to `name`. */
   shortName?: string;
   regions: RegionDef[];
   /** Undirected borders. */

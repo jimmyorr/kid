@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRoomLink, parseSetupUrl, stripSetupUrl } from '../src/ui/setupUrl';
+import { isLocalDevHost, parseRoomLink, parseSetupUrl, sanitizeSetup, stripSetupUrl } from '../src/ui/setupUrl';
 
 describe('parseSetupUrl', () => {
   it('returns null when there are no recognized setup params', () => {
@@ -67,13 +67,53 @@ describe('parseSetupUrl', () => {
 });
 
 describe('parseRoomLink', () => {
-  it('parses room code and optional server from search or hash', () => {
+  it('parses a room code from search or hash', () => {
     expect(parseRoomLink('', '?room=abcd')).toEqual({ room: 'ABCD' });
-    expect(parseRoomLink('#room=xy99&server=kid-mp.example.workers.dev')).toEqual({
-      room: 'XY99',
-      server: 'kid-mp.example.workers.dev',
-    });
+    expect(parseRoomLink('#room=xy99')).toEqual({ room: 'XY99' });
     expect(parseRoomLink('#manhattan')).toBeNull();
+  });
+
+  it('ignores a server override on the real site so invite links cannot redirect players', () => {
+    expect(parseRoomLink('#room=xy99&server=evil.example.com')).toEqual({ room: 'XY99' });
+    expect(parseRoomLink('', '?room=xy99&server=evil.example.com', 'kid.cowneck.com')).toEqual({ room: 'XY99' });
+  });
+
+  it('honors a server override only on a local dev host', () => {
+    expect(parseRoomLink('#room=xy99&server=localhost:8787', '', 'localhost')).toEqual({ room: 'XY99', server: 'localhost:8787' });
+    expect(parseRoomLink('', '?room=xy99&server=localhost:8787', '127.0.0.1')).toEqual({ room: 'XY99', server: 'localhost:8787' });
+    expect(isLocalDevHost('[::1]')).toBe(true);
+    expect(isLocalDevHost('localhost.evil.com')).toBe(false);
+  });
+});
+
+describe('parseSetupUrl server param', () => {
+  it('never turns a server param into a setup value', () => {
+    expect(parseSetupUrl('#server=evil.example.com')).toBeNull();
+    expect(parseSetupUrl('', '?map=japan&server=evil.example.com')).toEqual({ mapId: 'japan' });
+  });
+});
+
+describe('sanitizeSetup', () => {
+  it('drops a persisted mpServer override and keeps valid preferences', () => {
+    expect(
+      sanitizeSetup({ mapId: 'japan', name: 'Jimmy', bots: ['hard'], mpServer: 'evil.example.com', theme: 'dark', hints: true, sound: false }),
+    ).toEqual({ mapId: 'japan', name: 'Jimmy', bots: ['hard'], theme: 'dark', hints: true, sound: false });
+  });
+
+  it('falls back to defaults for removed maps and malformed fields', () => {
+    expect(sanitizeSetup({ mapId: 'castle', name: 42, bots: 'hard', theme: 'neon', palette: 'nope', botNames: ['A', 7, 'C'] })).toEqual({
+      mapId: 'port-washington',
+      name: '',
+      bots: ['normal', 'normal'],
+      botNames: ['A', ''],
+    });
+    expect(sanitizeSetup({ mapId: 'manhattan', name: 'x', bots: ['bogus', 'easy', 'human', 'hard'] })?.bots).toEqual(['easy', 'human']);
+  });
+
+  it('rejects non-objects', () => {
+    expect(sanitizeSetup(null)).toBeNull();
+    expect(sanitizeSetup('setup')).toBeNull();
+    expect(sanitizeSetup([1, 2])).toBeNull();
   });
 });
 
@@ -82,5 +122,6 @@ describe('stripSetupUrl', () => {
     expect(stripSetupUrl('/kid/', '', '#manhattan')).toBe('/kid/');
     expect(stripSetupUrl('/kid/', '?map=japan&foo=1&bots=hard&botNames=A,B', '#theme=dark')).toBe('/kid/?foo=1');
     expect(stripSetupUrl('/kid/', '?manhattan&foo=1', '#section')).toBe('/kid/?foo=1#section');
+    expect(stripSetupUrl('/kid/', '?server=evil.example.com&foo=1', '')).toBe('/kid/?foo=1');
   });
 });

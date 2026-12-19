@@ -19,7 +19,8 @@ export function displayName(name: string): string {
 }
 
 export function mapTitle(map: MapDef): string {
-  return t('King of {map}', { map: localizeMapName(map) });
+  const title = t('King of {map}', { map: localizeMapName(map) });
+  return title.replace(/^Roi de ([AEIOUYÀÂÄÉÈÊËÎÏÔÖÙÛÜaeiouyàâäéèêëîïôöùûü])/, 'Roi d’$1');
 }
 
 export function localizeMapName(map: MapDef): string {
@@ -143,22 +144,26 @@ export function formatEndExplanation(s: GameState): string[] {
           region: s.map.regions[s.showdowns[topSlot].region]?.name ?? '',
         })
       : t('Crowning! Every region is decided. {faction} is the strongest faction.', { faction: topName });
+  // No real 2nd-strongest faction when it holds 0 regions (its order vs. the 3rd is arbitrary): skip that tie-break.
+  const hasSecond = st.count[second] > 0;
   const lines = [
     crownLine,
     ...s.players.map((p) =>
-      t('{player}: {n1} {f1}, {n2} {f2}.', {
-        player: displayName(p.name),
-        n1: p.court[top],
-        f1: topName,
-        n2: p.court[second],
-        f2: secondName,
-      }),
+      hasSecond
+        ? t('{player}: {n1} {f1}, {n2} {f2}.', {
+            player: displayName(p.name),
+            n1: p.court[top],
+            f1: topName,
+            n2: p.court[second],
+            f2: secondName,
+          })
+        : t('{player}: {n1} {f1}.', { player: displayName(p.name), n1: p.court[top], f1: topName }),
     ),
   ];
   let winners = best(all, (i) => s.players[i].court[top]);
   if (winners.length > 1) {
     const tiedTop = winners;
-    winners = best(tiedTop, (i) => s.players[i].court[second]);
+    if (hasSecond) winners = best(tiedTop, (i) => s.players[i].court[second]);
     if (winners.length === 1) {
       const secondSlot = st.lastWin[second];
       const tiedSecond = st.count[second] === st.count[third] && st.count[second] > 0 && secondSlot >= 0;
@@ -186,13 +191,22 @@ export function formatEndExplanation(s: GameState): string[] {
       winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
       if (winners.length === 1) {
         const a = { f1: topName, f2: secondName, winner: displayName(s.players[winners[0]].name) };
+        const you = isYou(s, winners[0]);
         lines.push(
-          isYou(s, winners[0])
-            ? t('Tied on {f1} and {f2}; you played all cards first.', a)
-            : t('Tied on {f1} and {f2}; {winner} played all cards first.', a),
+          hasSecond
+            ? you
+              ? t('Tied on {f1} and {f2}; you played all cards first.', a)
+              : t('Tied on {f1} and {f2}; {winner} played all cards first.', a)
+            : you
+              ? t('Tied on {f1}; you played all cards first.', a)
+              : t('Tied on {f1}; {winner} played all cards first.', a),
         );
       } else {
-        lines.push(t('Tied on {f1} and {f2} with no tie-break left: a shared win.', { f1: topName, f2: secondName }));
+        lines.push(
+          hasSecond
+            ? t('Tied on {f1} and {f2} with no tie-break left: a shared win.', { f1: topName, f2: secondName })
+            : t('Tied on {f1} with no tie-break left: a shared win.', { f1: topName }),
+        );
       }
     }
   }

@@ -30,8 +30,6 @@ export interface Setup {
   schematic?: boolean;
   /** Play subtle Web Audio sound effects. On unless turned off. */
   sound?: boolean;
-  /** Optional Cloudflare Worker URL for online multiplayer rooms. */
-  mpServer?: string;
   name: string;
   bots: OpponentKind[];
   /** Optional custom names for each opponent slot (blank falls back to default label). */
@@ -41,6 +39,7 @@ export interface Setup {
 const VALID_OPPONENTS = new Set<string>(OPPONENT_KINDS.map((b) => b.id));
 const VALID_THEMES = new Set<string>(THEMES.map((t) => t.id));
 const VALID_PALETTES = new Set<string>(PALETTES.map((p) => p.id));
+// `server` is listed so stripSetupUrl scrubs it from the address bar; it is never read as a setup value.
 const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'hints', 'schematic', 'sound', 'server']);
 const MAX_NAME = 20;
 const MAX_BOTS = 2;
@@ -126,10 +125,6 @@ function parseParams(qs: string, out: Partial<Setup>, bots: OpponentKind[]) {
         if (b !== null) out.sound = b;
         break;
       }
-      case 'server': {
-        if (val) out.mpServer = val;
-        break;
-      }
     }
   }
 }
@@ -153,15 +148,47 @@ export function parseSetupUrl(hash: string, search = ''): Partial<Setup> | null 
   return Object.keys(out).length ? out : null;
 }
 
-/** Extracts an online room invite (`?room=ABCD` or `#room=ABCD`) and optional `server` URL. */
-export function parseRoomLink(hash: string, search = ''): { room: string; server?: string } | null {
+/** Hostnames of a local dev server, the only place a `server=` multiplayer override is honored. */
+export function isLocalDevHost(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1';
+}
+
+/**
+ * Extracts an online room invite (`?room=ABCD` or `#room=ABCD`). A `server` override is only returned when
+ * `hostname` is a local dev host: on the real site an invite link must never point players at another server.
+ */
+export function parseRoomLink(hash: string, search = '', hostname = ''): { room: string; server?: string } | null {
   const q = new URLSearchParams(search.replace(/^\?/, ''));
   const h = new URLSearchParams(hash.replace(/^[#/?]+/, ''));
   const rawRoom = h.get('room') ?? q.get('room') ?? '';
   const room = normalizeRoomCode(rawRoom);
   if (!room) return null;
-  const server = (h.get('server') ?? q.get('server') ?? '').trim() || undefined;
+  const server = isLocalDevHost(hostname) ? (h.get('server') ?? q.get('server') ?? '').trim() : '';
   return server ? { room, server } : { room };
+}
+
+/**
+ * Validates a setup saved in localStorage by any earlier version, dropping unknown or invalid fields
+ * (including the retired `mpServer` override) and falling back to defaults. Returns null if unusable.
+ */
+export function sanitizeSetup(raw: unknown): Setup | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const mapId = typeof r.mapId === 'string' && MAPS.some((m) => m.id === r.mapId) ? r.mapId : MAPS[0].id;
+  const name = typeof r.name === 'string' ? r.name.slice(0, MAX_NAME) : '';
+  let bots = Array.isArray(r.bots)
+    ? r.bots.filter((b): b is OpponentKind => typeof b === 'string' && VALID_OPPONENTS.has(b)).slice(0, MAX_BOTS)
+    : [];
+  if (!bots.length) bots = ['normal', 'normal'];
+  const out: Setup = { mapId, name, bots };
+  if (Array.isArray(r.botNames)) out.botNames = r.botNames.slice(0, MAX_BOTS).map((n) => (typeof n === 'string' ? n.slice(0, MAX_NAME) : ''));
+  if (typeof r.palette === 'string' && VALID_PALETTES.has(r.palette)) out.palette = r.palette;
+  if (typeof r.theme === 'string' && VALID_THEMES.has(r.theme)) out.theme = r.theme as Theme;
+  if (typeof r.hints === 'boolean') out.hints = r.hints;
+  if (typeof r.schematic === 'boolean') out.schematic = r.schematic;
+  if (typeof r.sound === 'boolean') out.sound = r.sound;
+  return out;
 }
 
 /**
