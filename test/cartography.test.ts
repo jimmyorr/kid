@@ -49,6 +49,12 @@ describe('cartography', () => {
         expect(landPolys.some((pts) => ptInPoly(wl.x, wl.y, pts)), `${map.name} waterLabel "${wl.name}"`).toBe(false);
       }
 
+      // Offshore label and its 3 unrest circles (centered at y+22, r=10, x±30) must stay inside the viewBox.
+      expect(map.offshore.label.x - 40, `${map.name} offshore left`).toBeGreaterThanOrEqual(box[0]);
+      expect(map.offshore.label.x + 40, `${map.name} offshore right`).toBeLessThanOrEqual(box[0] + box[2]);
+      expect(map.offshore.label.y - 14, `${map.name} offshore top`).toBeGreaterThanOrEqual(box[1]);
+      expect(map.offshore.label.y + 32, `${map.name} offshore bottom`).toBeLessThanOrEqual(box[1] + box[3]);
+
       // Offshore and context landmasses must bleed past letterboxing without exposed straight crop borders into water.
       const bleed = 350;
       const inBleed = (x: number, y: number) =>
