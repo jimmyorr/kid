@@ -1690,6 +1690,7 @@ function render(ui: UI, refit = true) {
   if (fitBoard(ui.root) && refit) return render(ui, false);
   applyZoom(ui.root);
   decorateLabels(ui.root);
+  fitHeaderTitle(ui.root);
   const settingsBody = ui.root.querySelector<HTMLElement>('.settings-body');
   if (settingsBody && prevSettingsScroll) settingsBody.scrollTop = prevSettingsScroll;
   syncLogScroll(ui);
@@ -1705,6 +1706,16 @@ function render(ui: UI, refit = true) {
     target?.focus();
   }
   syncAutoPass(ui);
+}
+
+/** Phones show the full map name in the header, and its short name only when the full one doesn't fit on the row. */
+function fitHeaderTitle(root: HTMLElement) {
+  const brand = root.querySelector<HTMLElement>('.game .hdr-brand');
+  const name = brand?.querySelector<HTMLElement>('.hdr-map-sm');
+  const actions = root.querySelector<HTMLElement>('.game .hdr-actions');
+  if (!brand || !name || !actions || !name.offsetParent || !name.dataset.short) return;
+  const wrapped = actions.offsetTop > brand.offsetTop + brand.offsetHeight / 2;
+  if (wrapped || brand.scrollWidth > brand.clientWidth + 1) name.textContent = name.dataset.short;
 }
 
 const AUTO_PASS_MS = 3000;
@@ -2395,7 +2406,7 @@ function renderGame(ui: UI): string {
         ${crownCrestSvg(portrait ? 22 : 26)}
         <h1 class="hdr-brand" title="${esc(fullTitle)}" aria-label="${esc(fullTitle)}">
           <span class="title-full"><span class="hdr-eyebrow">${esc(t('King of'))}</span><span class="hdr-map">${esc(mapDisplay)}</span></span>
-          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">${esc(t('King of'))}</span> ${esc(shortMap)}</span>
+          <span class="title-short" aria-hidden="true"><span class="hdr-eyebrow-sm">${esc(t('King of'))}</span> <span class="hdr-map-sm" data-short="${esc(shortMap)}">${esc(mapDisplay)}</span></span>
         </h1>
         ${mpBadge}
       </div>

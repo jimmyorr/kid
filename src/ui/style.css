@@ -324,7 +324,7 @@ button.ghost { background: transparent; }
   letter-spacing: 0.14em;
   color: var(--gold);
 }
-.title-short { display: none; }
+.title-short { display: none; white-space: nowrap; }
 .hdr-actions { display: flex; gap: 8px; }
 .hdr-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .hdr-actions .ico { width: 16px; height: 16px; }
@@ -758,6 +758,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .game header h1 { font-size: 19px; }
   .title-full { display: none; }
   .title-short { display: inline; }
+  .game .hdr-brand { overflow: hidden; }
   .hdr-actions { gap: 4px; }
   .hdr-actions button { padding: 6px 9px; min-height: 36px; }
   /* Order bar: one row that scrolls sideways. */
