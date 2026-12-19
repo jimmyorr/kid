@@ -1142,7 +1142,7 @@ interface Clickables {
   /** A ready-made move the player can confirm (e.g. no-effect plays). */
   confirm?: { label: string; move: Move };
   /** Extra buttons in the prompt that act like clicking a board element. */
-  choices?: { label: string; act: string; n: number }[];
+  choices?: { label: string; act: string; n: number; /** Shown instead of the label (which stays as the accessible name). */ html?: string }[];
 }
 
 /** Moves for the selected card, or for the card Mimic is copying (as that card's own moves). */
@@ -1336,6 +1336,8 @@ function clickables(ui: UI): Clickables {
               .filter((f) => counts[f])
               .map((f) => `+${counts[f]} ${localizeFaction(s, f)}`)
               .join(' '),
+            // One follower circle per follower added, like the board and supply.
+            html: `<span class="choice-dots" aria-hidden="true">+${x.fs.map((f) => factionDot(s, f, undefined, 'choice-dot')).join('')}</span>`,
             act: 'pick',
             n: ui.pickOptions.length - 1,
           });
@@ -2934,7 +2936,7 @@ function renderGame(ui: UI): string {
           ${
             playingCatchup
               ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Next move'))}">▶</button><button data-act="catchup-stop" class="primary">${esc(t('Done'))}</button>`
-              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary">${esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? `<button data-act="pass" class="primary">${esc(t('Pass'))}${autoPassKey(ui) ? ` <span class="pass-count">${autoPassLeft(ui)}</span>` : ''}</button>` : ''}`
+              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary"${ch.html ? ` aria-label="${esc(ch.label)}"` : ''}>${ch.html ?? esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? `<button data-act="pass" class="primary">${esc(t('Pass'))}${autoPassKey(ui) ? ` <span class="pass-count">${autoPassLeft(ui)}</span>` : ''}</button>` : ''}`
           }
         </div>
       </div>
