@@ -61,13 +61,34 @@ export interface MapDef {
   water: string;
 }
 
-/** Card kinds. `rally` carries a faction index. */
-export type CardKind = 'rally' | 'gather' | 'bargain' | 'shift' | 'scheme';
+/** The base game's card kinds. `rally` carries a faction index. */
+export type BaseCardKind = 'rally' | 'gather' | 'bargain' | 'shift' | 'scheme';
+/** Advanced-variant cards whose effect is a list of follower ops (see `OpsMove`). */
+export type OpsCardKind =
+  | 'exodus'
+  | 'underdog'
+  | 'raid'
+  | 'recruit'
+  | 'backlash'
+  | 'exchange'
+  | 'purge'
+  | 'turncoat'
+  | 'sweep'
+  | 'bribe';
+/** Advanced-variant cards: the ops cards, plus Mimic (copies a discard) and Wildcard (never played). */
+export type AdvancedCardKind = OpsCardKind | 'mimic' | 'wildcard';
+export type CardKind = BaseCardKind | AdvancedCardKind;
 export interface Card {
   kind: CardKind;
-  /** Faction index for rally cards. */
+  /** Faction index for rally cards and the faction-specific Advanced cards. */
   faction?: number;
 }
+
+/** One step of an ops card: add from supply, remove to supply, or move between regions. */
+export type Op =
+  | { t: 'add'; r: number; f: number }
+  | { t: 'del'; r: number; f: number }
+  | { t: 'mv'; r: number; to: number; f: number };
 
 /** Faction-indexed counts, always length 3. */
 export type Counts = [number, number, number];
@@ -86,8 +107,10 @@ export interface PlayerState {
   actionsTaken: number;
   /** Global action sequence number of this player's most recent card play, -1 if none. */
   lastPlayedSeq: number;
-  /** Sequence number at which the hand became empty, or Infinity. */
+  /** Sequence number at which the hand ran out of playable cards, or Infinity. */
   emptiedSeq: number;
+  /** Cards played so far, oldest first (the last one is the top of the discard pile). Missing in older saves. */
+  played?: Card[];
 }
 
 export type BotLevel = 'easy' | 'normal' | 'hard';
@@ -116,7 +139,27 @@ export type Move =
   | { kind: 'bargain'; card: number; slots: [number, number] | null; seal: number | null }
   | { kind: 'shift'; card: number; a: Pick | null; b: Pick | null }
   | { kind: 'scheme'; card: number; a: Pick | null; region: number | null; b: number[] }
-  | { kind: 'summon'; pick: Pick | null };
+  | { kind: 'summon'; pick: Pick | null }
+  | OpsMove
+  | MimicMove;
+
+/** An Advanced ops card play. `ops` is empty when the card has no effect. */
+export interface OpsMove {
+  kind: OpsCardKind;
+  card: number;
+  ops: Op[];
+}
+
+/** Mimic: resolve the top card of another player's discard pile. `move` is that card's move (same `card` index). */
+export interface MimicMove {
+  kind: 'mimic';
+  card: number;
+  from: number | null;
+  move: CardMove | null;
+}
+
+/** A card play of any kind other than Mimic (what Mimic can copy). */
+export type CardMove = Exclude<Move, { kind: 'pass' } | { kind: 'summon' } | MimicMove>;
 
 export interface SwapRecord {
   player: number;
@@ -148,6 +191,8 @@ export type LogEvent =
   | { kind: 'bargain'; player: number; slots: [number, number]; regions: [number, number]; sealSlot: number; sealRegion: number }
   | { kind: 'shift'; player: number; a: Pick; b: Pick }
   | { kind: 'scheme'; player: number; a: Pick; region: number; b: number[] }
+  | { kind: 'ops'; player: number; card: Card; ops: Op[] }
+  | { kind: 'mimic'; player: number; from: number; copied: Card }
   | { kind: 'showdown_win'; region: number; faction: number }
   | { kind: 'showdown_unrest'; region: number; unrest: number }
   | { kind: 'end_line'; index: number };
@@ -170,6 +215,8 @@ export interface GameState {
   showdowns: Showdown[];
   end: GameEnd | null;
   log: string[];
+  /** Advanced variant: each player drops their Rally cards and gets 3 secret Advanced cards. */
+  advanced?: boolean;
   /** Structured counterparts to `log` (1:1 by index) so clients can render moves in any language. */
   events?: LogEvent[];
 }
@@ -179,4 +226,6 @@ export interface GameOptions {
   seed?: number;
   /** Index of the player who starts. */
   startPlayer?: number;
+  /** Play the Advanced variant. */
+  advanced?: boolean;
 }

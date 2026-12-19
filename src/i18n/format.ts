@@ -1,4 +1,5 @@
-import { UNREST_LIMIT, factionStandings } from '../engine/game';
+import { scoringCourt, wildcardFaction, wildcardHolder } from '../engine/advanced';
+import { UNREST_LIMIT, factionStandings, groupOps } from '../engine/game';
 import type { Card, GameState, LogEvent, MapDef } from '../engine/types';
 import { joinList, t } from './index';
 
@@ -51,6 +52,30 @@ export function localizeCard(s: GameState, c: Card): string {
       return t('Swap 1-for-1');
     case 'scheme':
       return t('Swap 1-for-2');
+    case 'mimic':
+      return t('Mimic');
+    case 'exodus':
+      return t('Exodus');
+    case 'wildcard':
+      return t('Wildcard');
+    case 'underdog':
+      return t('Underdog');
+    case 'raid':
+      return t('Raid');
+    case 'recruit':
+      return t('Recruit');
+    case 'backlash':
+      return t('Backlash');
+    case 'exchange':
+      return t('Exchange');
+    case 'purge':
+      return t('Purge');
+    case 'turncoat':
+      return t('Turncoat');
+    case 'sweep':
+      return t('Sweep');
+    case 'bribe':
+      return t('Bribe');
   }
 }
 
@@ -66,6 +91,32 @@ export function localizeCardShort(s: GameState, c: Card): string {
       return t('Swap 1 follower for 1 elsewhere.');
     case 'scheme':
       return t('Swap 1 follower for 2 next door.');
+  }
+  const a = { faction: localizeFaction(s, c.faction ?? 0) };
+  switch (c.kind) {
+    case 'mimic':
+      return t("Copy another player's last card.");
+    case 'exodus':
+      return t('Move 2 followers into a bordering region.');
+    case 'wildcard':
+      return t('Never played. Counts as 1 follower at the end.');
+    case 'underdog':
+      return t('Add 2 of the faction with the most left in supply.');
+    case 'raid':
+      return t('Add 2 {faction} anywhere, then remove 1 there.', a);
+    case 'recruit':
+    case 'purge':
+      return t("Next to {faction}'s land: remove 1 {faction}, add any 2.", a);
+    case 'backlash':
+      return t("Next to {faction}'s land: add 2 of the other factions.", a);
+    case 'exchange':
+      return t('Swap 2 {faction} for 2 others next door.', a);
+    case 'turncoat':
+      return t('Swap 1 {faction} for 1 other anywhere.', a);
+    case 'sweep':
+      return t("Next to {faction}'s land: remove 1 {faction} and 1 more, add any 1.", a);
+    case 'bribe':
+      return t('Swap 1 {faction} for 2 others anywhere.', a);
   }
 }
 
@@ -84,6 +135,32 @@ export function localizeCardHelp(s: GameState, c: Card): string {
     case 'scheme':
       return t('Swap one follower in a region with two followers in a bordering region.');
   }
+  const a = { faction: localizeFaction(s, c.faction ?? 0) };
+  switch (c.kind) {
+    case 'mimic':
+      return t('Play a copy of the card on top of another player’s discard pile (the last card they played).');
+    case 'exodus':
+      return t('Move 2 followers from one region into one bordering region. If no region can give 2, move 1.');
+    case 'wildcard':
+      return t('Can’t be played. At the end it counts as one follower of whichever faction helps you most, and at a crowning it wins any tie left after the second-strongest faction.');
+    case 'underdog':
+      return t('Put 2 followers of the faction with the most followers left in the supply into any open region. If factions are tied, pick one.');
+    case 'raid':
+      return t('Put 2 {faction} followers from the supply into any open region, then return 1 follower from that region to the supply (it can be one you just placed).', a);
+    case 'recruit':
+    case 'purge':
+      return t('In an open region that borders a region {faction} controls, or {faction}’s home while it is open: return 1 {faction} follower to the supply, then put any 2 followers from the supply there. If no such region has {faction}, just add the 2.', a);
+    case 'backlash':
+      return t('Put 2 followers of the other factions into an open region that borders a region {faction} controls, or {faction}’s home while it is open.', a);
+    case 'exchange':
+      return t('Swap 2 {faction} followers in a region with 2 followers of other factions in a bordering region. If that can’t be done, swap as many as you can.', a);
+    case 'turncoat':
+      return t('Swap 1 {faction} follower in a region with 1 follower of another faction in any other region.', a);
+    case 'sweep':
+      return t('In an open region that borders a region {faction} controls, or {faction}’s home while it is open: return 1 {faction} follower and then 1 more follower to the supply, then put any 1 follower from the supply there.', a);
+    case 'bribe':
+      return t('Swap 1 {faction} follower in a region with 2 followers of other factions in any other region (1 if no region has 2).', a);
+  }
 }
 
 function best(ids: number[], score: (i: number) => number): number[] {
@@ -96,14 +173,21 @@ export function formatEndExplanation(s: GameState): string[] {
   const end = s.end;
   if (!end) return [];
   const all = s.players.map((_, i) => i);
+  const wildLine = (kind: 'invasion' | 'crowning', top: number): string[] => {
+    const h = wildcardHolder(s);
+    if (h < 0) return [];
+    const a = { player: displayName(s.players[h].name), card: t('Wildcard'), faction: localizeFaction(s, wildcardFaction(s, kind, top)) };
+    return [isYou(s, h) ? t('You reveal {card} as {faction}.', a) : t('{player} reveals {card} as {faction}.', a)];
+  };
   if (end.kind === 'invasion') {
-    const sets = s.players.map((p) => Math.min(...p.court));
+    const sets = s.players.map((_, i) => Math.min(...scoringCourt(s, i, 'invasion', 0)));
     const tied = best(all, (i) => sets[i]);
     const lines = [
       t('Invasion! {limit} unrest markers reached {offshore}.', {
         limit: UNREST_LIMIT,
         offshore: localizeOffshore(s.map),
       }),
+      ...wildLine('invasion', 0),
       ...s.players.map((p, i) =>
         sets[i] === 1
           ? t('{player}: 1 complete set.', { player: displayName(p.name) })
@@ -146,24 +230,26 @@ export function formatEndExplanation(s: GameState): string[] {
       : t('Crowning! Every region is decided. {faction} is the strongest faction.', { faction: topName });
   // No real 2nd-strongest faction when it holds 0 regions (its order vs. the 3rd is arbitrary): skip that tie-break.
   const hasSecond = st.count[second] > 0;
+  const court = s.players.map((_, i) => scoringCourt(s, i, 'crowning', top));
   const lines = [
     crownLine,
-    ...s.players.map((p) =>
+    ...wildLine('crowning', top),
+    ...s.players.map((p, i) =>
       hasSecond
         ? t('{player}: {n1} {f1}, {n2} {f2}.', {
             player: displayName(p.name),
-            n1: p.court[top],
+            n1: court[i][top],
             f1: topName,
-            n2: p.court[second],
+            n2: court[i][second],
             f2: secondName,
           })
-        : t('{player}: {n1} {f1}.', { player: displayName(p.name), n1: p.court[top], f1: topName }),
+        : t('{player}: {n1} {f1}.', { player: displayName(p.name), n1: court[i][top], f1: topName }),
     ),
   ];
-  let winners = best(all, (i) => s.players[i].court[top]);
+  let winners = best(all, (i) => court[i][top]);
   if (winners.length > 1) {
     const tiedTop = winners;
-    if (hasSecond) winners = best(tiedTop, (i) => s.players[i].court[second]);
+    if (hasSecond) winners = best(tiedTop, (i) => court[i][second]);
     if (winners.length === 1) {
       const secondSlot = st.lastWin[second];
       const tiedSecond = st.count[second] === st.count[third] && st.count[second] > 0 && secondSlot >= 0;
@@ -188,6 +274,21 @@ export function formatEndExplanation(s: GameState): string[] {
       );
     } else {
       const tiedBoth = winners;
+      const holder = wildcardHolder(s);
+      if (tiedBoth.includes(holder)) {
+        const a = { f1: topName, f2: secondName, winner: displayName(s.players[holder].name), card: t('Wildcard') };
+        const you = isYou(s, holder);
+        lines.push(
+          hasSecond
+            ? you
+              ? t('Tied on {f1} and {f2}; you hold {card}, which wins ties.', a)
+              : t('Tied on {f1} and {f2}; {winner} holds {card}, which wins ties.', a)
+            : you
+              ? t('Tied on {f1}; you hold {card}, which wins ties.', a)
+              : t('Tied on {f1}; {winner} holds {card}, which wins ties.', a),
+        );
+        return lines;
+      }
       winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
       if (winners.length === 1) {
         const a = { f1: topName, f2: secondName, winner: displayName(s.players[winners[0]].name) };
@@ -281,6 +382,21 @@ export function formatLogEvent(s: GameState, ev: LogEvent, endLines?: string[]):
       return you
         ? t('You play {card}: {f1} in {r1} swaps with {f2} in {r2}.', a)
         : t('{player} plays {card}: {f1} in {r1} swaps with {f2} in {r2}.', a);
+    }
+    case 'ops': {
+      const parts = groupOps(ev.ops).map(({ op, n }) =>
+        op.t === 'add'
+          ? t('{n} {faction} into {region}', { n, faction: fName(op.f), region: rName(op.r) })
+          : op.t === 'del'
+            ? t('{n} {faction} out of {region}', { n, faction: fName(op.f), region: rName(op.r) })
+            : t('{n} {faction} from {r1} to {r2}', { n, faction: fName(op.f), r1: rName(op.r), r2: rName(op.to) }),
+      );
+      const a = { player: pName(ev.player), card: localizeCard(s, ev.card), details: parts.join(t(', ')) };
+      return you ? t('You play {card}: {details}.', a) : t('{player} plays {card}: {details}.', a);
+    }
+    case 'mimic': {
+      const a = { player: pName(ev.player), card: t('Mimic'), copied: localizeCard(s, ev.copied), other: pName(ev.from) };
+      return you ? t('You play {card}, copying {copied} from {other}.', a) : t('{player} plays {card}, copying {copied} from {other}.', a);
     }
     case 'showdown_win':
       return t('{region} falls to {faction}.', { region: rName(ev.region), faction: fName(ev.faction) });

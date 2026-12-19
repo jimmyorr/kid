@@ -65,3 +65,5 @@ Or let CI do it: `.github/workflows/deploy-worker.yml` deploys the Worker automa
 ## Status
 
 Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 9 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).
+
+The **Advanced** setup toggle (`#advanced=on`) plays the 2nd-edition advanced game: each player swaps their 3 Rally cards for 3 of 12 secret Advanced cards (`src/engine/advanced.ts`). Bots never see rival hands: they plan against a random guess of the unseen cards. Online rooms don't offer it yet.

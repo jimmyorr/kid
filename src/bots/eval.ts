@@ -73,7 +73,7 @@ function softmax(xs: number[], temp: number): number[] {
  * spend their saved cards decisively instead of dying with cards in hand.
  */
 function handWorth(s: GameState, playerIdx: number, progress: number): number {
-  const hand = s.players[playerIdx].hand;
+  const hand = s.players[playerIdx].hand.filter((c) => c.kind !== 'wildcard');
   const h = hand.length;
   if (h === 0) return -0.35 * (1 - progress);
   const remainingSlots = s.order.length - s.showdowns.length;
@@ -86,6 +86,9 @@ function handWorth(s: GameState, playerIdx: number, progress: number): number {
     else if (c.kind === 'bargain') quality += 0.1 * (1 - 0.5 * progress);
     else if (c.kind === 'gather') quality += s.supply[0] + s.supply[1] + s.supply[2] >= 3 ? 0.08 : -0.05;
     else if (c.kind === 'shift') quality += 0.04;
+    else if (c.kind === 'mimic') quality += 0.06;
+    else if (c.kind === 'exchange' || c.kind === 'bribe' || c.kind === 'exodus') quality += 0.1;
+    else if (c.kind !== 'rally') quality += 0.06;
     else if (c.kind === 'rally') {
       const sup = s.supply[c.faction!];
       quality += sup >= 2 ? 0.04 : sup === 1 ? 0 : -0.08;
@@ -117,14 +120,22 @@ export function utilities(s: GameState): number[] {
   const w = proj.invasion ? 0.72 + 0.28 * done : Math.min(0.62, 0.2 * proj.unrest);
 
   const score = s.players.map((p, i) => {
+    // The Wildcard counts as one follower of whichever faction helps most at the end.
+    const wild = p.hand.some((c) => c.kind === 'wildcard');
     const crown =
       strength[0] * p.court[0] +
       strength[1] * p.court[1] +
       strength[2] * p.court[2] +
-      0.08 * p.court[ranked[1]];
-    const c0 = p.court[0],
+      0.08 * p.court[ranked[1]] +
+      (wild ? Math.max(strength[0], strength[1], strength[2]) : 0);
+    let c0 = p.court[0],
       c1 = p.court[1],
       c2 = p.court[2];
+    if (wild) {
+      if (c0 <= c1 && c0 <= c2) c0++;
+      else if (c1 <= c2) c1++;
+      else c2++;
+    }
     const minC = Math.min(c0, c1, c2);
     const maxC = Math.max(c0, c1, c2);
     const midC = c0 + c1 + c2 - minC - maxC;

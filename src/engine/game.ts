@@ -1,7 +1,9 @@
 import { TERMS } from '../terms';
+import { ADVANCED_DECK, ADVANCED_HAND_SIZE, applyOps, isOpsKind, isPlayable, opsMoves, scoringCourt, wildcardFaction, wildcardHolder } from './advanced';
 import { makeRng, shuffle } from './rng';
 import type {
   Card,
+  CardMove,
   Counts,
   GameEnd,
   GameOptions,
@@ -9,6 +11,8 @@ import type {
   LogEvent,
   MapDef,
   Move,
+  Op,
+  OpsMove,
   Pick,
   PlayerState,
   SwapRecord,
@@ -69,6 +73,11 @@ export function buildAdjacency(map: MapDef): number[][] {
 
 // ---------------------------------------------------------------- setup
 
+/** The Advanced variant's hand: the base hand without its Rally cards, plus the dealt Advanced cards. */
+export function advancedHand(dealt: Card[]): Card[] {
+  return [...startingHand().filter((c) => c.kind !== 'rally'), ...dealt];
+}
+
 export function startingHand(): Card[] {
   return [
     { kind: 'rally', faction: 0 },
@@ -115,7 +124,8 @@ export function createGame(map: MapDef, opts: GameOptions): GameState {
       region.followers[f]++;
     }
   }
-  const players: PlayerState[] = opts.players.map((p) => {
+  const deck = opts.advanced ? shuffle(ADVANCED_DECK.map((c) => ({ ...c })), rng) : [];
+  const players: PlayerState[] = opts.players.map((p, pi) => {
     const court: Counts = [0, 0, 0];
     for (let i = 0; i < START_COURT; i++) {
       const f = drawRandom(supply, rng);
@@ -125,11 +135,12 @@ export function createGame(map: MapDef, opts: GameOptions): GameState {
     return {
       name: p.name,
       bot: p.bot,
-      hand: startingHand(),
+      hand: opts.advanced ? advancedHand(deck.slice(pi * ADVANCED_HAND_SIZE, (pi + 1) * ADVANCED_HAND_SIZE)) : startingHand(),
       court,
       actionsTaken: 0,
       lastPlayedSeq: -1,
       emptiedSeq: Infinity,
+      played: [],
     };
   });
   const order = shuffle(
@@ -155,6 +166,7 @@ export function createGame(map: MapDef, opts: GameOptions): GameState {
     log: [`First turn: ${players[start].name}.`],
     events: [{ kind: 'start', player: start }],
   };
+  if (opts.advanced) state.advanced = true;
   return state;
 }
 
@@ -168,7 +180,7 @@ export function cloneState(s: GameState, keepLog = true): GameState {
     supply: [...s.supply] as Counts,
     order: s.order.map((o) => ({ ...o })),
     unrest: s.unrest,
-    players: s.players.map((p) => ({ ...p, hand: p.hand.slice(), court: [...p.court] as Counts })),
+    players: s.players.map((p) => ({ ...p, hand: p.hand.slice(), court: [...p.court] as Counts, ...(p.played ? { played: p.played.slice() } : {}) })),
     current: s.current,
     phase: s.phase,
     consecutivePasses: s.consecutivePasses,
@@ -178,6 +190,7 @@ export function cloneState(s: GameState, keepLog = true): GameState {
     end: s.end,
     log: keepLog ? s.log.slice() : [],
     events: keepLog ? (s.events ? s.events.slice() : undefined) : [],
+    ...(s.advanced ? { advanced: true } : {}),
   };
 }
 
@@ -196,6 +209,12 @@ export const poss = (name: string) => (isYou(name) ? 'your' : 'their');
 export function cardLabel(s: GameState, c: Card): string {
   return c.kind === 'rally' ? TERMS.cards.rally(factionName(s, c.faction!)) : TERMS.cards[c.kind];
 }
+
+/** Whether a player still holds a card they can play (Wildcard never counts). */
+export const hasPlayable = (p: PlayerState) => p.hand.some(isPlayable);
+
+/** The card on top of a player's discard pile, or null. */
+export const topDiscard = (p: PlayerState): Card | null => p.played?.[p.played.length - 1] ?? null;
 
 /** Index of the next unresolved slot in the showdown order, or -1. */
 export function nextSlot(s: GameState): number {
@@ -239,22 +258,46 @@ function undoesLastSwap(s: GameState, rec: SwapRecord): boolean {
 
 // ---------------------------------------------------------------- move generation
 
-/** Distinct hand indices (one per distinct card). */
+/** Distinct playable hand indices (one per distinct card). */
 function distinctCards(p: PlayerState): number[] {
   const seen = new Set<string>();
   const out: number[] = [];
   p.hand.forEach((c, i) => {
+    if (!isPlayable(c)) return;
     const k = `${c.kind}${c.faction ?? ''}`;
     if (!seen.has(k)) seen.add(k), out.push(i);
   });
   return out;
 }
 
+/** Other players whose top discard Mimic can copy, with that card. */
+export function mimicSources(s: GameState): { from: number; card: Card }[] {
+  const out: { from: number; card: Card }[] = [];
+  s.players.forEach((p, i) => {
+    const top = topDiscard(p);
+    if (i !== s.current && top && top.kind !== 'mimic' && isPlayable(top)) out.push({ from: i, card: top });
+  });
+  return out;
+}
+
 export function movesForCard(s: GameState, card: number): Move[] {
-  const p = s.players[s.current];
-  const c = p.hand[card];
+  const c = s.players[s.current].hand[card];
+  if (!c || !isPlayable(c)) return [];
+  if (c.kind === 'mimic') {
+    const out: Move[] = [];
+    for (const src of mimicSources(s))
+      for (const m of movesForSpec(s, card, src.card)) out.push({ kind: 'mimic', card, from: src.from, move: m });
+    if (!out.length) out.push({ kind: 'mimic', card, from: null, move: null });
+    return out;
+  }
+  return movesForSpec(s, card, c);
+}
+
+/** Moves for playing card `c` from hand slot `card` (`c` differs from the hand card when Mimic copies it). */
+function movesForSpec(s: GameState, card: number, c: Card): CardMove[] {
   const R = s.regions.length;
-  const out: Move[] = [];
+  const out: CardMove[] = [];
+  if (isOpsKind(c.kind)) return opsMoves(s, card, c);
   switch (c.kind) {
     case 'rally': {
       const f = c.faction!;
@@ -374,6 +417,28 @@ export function findLegalMove(s: GameState, m: unknown): Move | null {
   }
 }
 
+/** Whether a move has no effect on the board (the card is still played, and a follower still summoned). */
+export function isNoEffect(m: Move): boolean {
+  switch (m.kind) {
+    case 'rally':
+      return m.region === null;
+    case 'gather':
+      return m.regions.every((r) => r === null);
+    case 'bargain':
+      return !m.slots;
+    case 'shift':
+    case 'scheme':
+      return !m.a;
+    case 'mimic':
+      return !m.move || isNoEffect(m.move);
+    case 'pass':
+    case 'summon':
+      return false;
+    default:
+      return !m.ops.length;
+  }
+}
+
 function legalMovesFor(s: GameState, m: Move): Move[] {
   if (s.phase === 'over') return [];
   if (s.phase === 'summon') return summonMoves(s);
@@ -389,6 +454,8 @@ const isInt = (x: unknown): x is number => Number.isInteger(x);
 const isIntOrNull = (x: unknown) => x === null || isInt(x);
 const isPick = (x: unknown) => isObj(x) && isInt(x.region) && isInt(x.faction);
 const isPickOrNull = (x: unknown) => x === null || isPick(x);
+const isOp = (x: unknown) =>
+  isObj(x) && isInt(x.r) && isInt(x.f) && (x.t === 'add' || x.t === 'del' || (x.t === 'mv' && isInt(x.to)));
 
 /** Structural validation of an untrusted move (types only; legality is checked against the generated set). */
 export function isWellFormedMove(m: unknown): m is Move {
@@ -411,10 +478,14 @@ export function isWellFormedMove(m: unknown): m is Move {
       return isPickOrNull(m.a) && isPickOrNull(m.b);
     case 'scheme':
       return isPickOrNull(m.a) && isIntOrNull(m.region) && Array.isArray(m.b) && m.b.length <= 2 && m.b.every(isInt);
+    case 'mimic':
+      return isIntOrNull(m.from) && (m.move === null || (isObj(m.move) && m.move.kind !== 'mimic' && m.move.card === m.card && isWellFormedMove(m.move)));
     default:
-      return false;
+      return isOpsKind(m.kind) && Array.isArray(m.ops) && m.ops.length <= 8 && m.ops.every(isOp);
   }
 }
+
+const opKey = (o: Op) => `${o.t}${o.r}.${o.f}${o.t === 'mv' ? `>${o.to}` : ''}`;
 
 /** Canonical string for a well-formed move: equal keys mean the same move. */
 function moveKey(m: Move): string {
@@ -437,6 +508,10 @@ function moveKey(m: Move): string {
     }
     case 'scheme':
       return `scheme|${m.card}|${pk(m.a)}|${n(m.region)}|${[...m.b].sort((x, y) => x - y).join(',')}`;
+    case 'mimic':
+      return `mimic|${m.card}|${n(m.from)}|${m.move ? moveKey(m.move) : '-'}`;
+    default:
+      return `${m.kind}|${m.card}|${m.ops.map(opKey).join(',')}`;
   }
 }
 
@@ -488,14 +563,47 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
   // A card play.
   const card = p.hand[m.card];
   p.hand.splice(m.card, 1);
+  (p.played ??= []).push(card);
   s.seq++;
   p.lastPlayedSeq = s.seq;
   p.actionsTaken++;
-  if (!p.hand.length) p.emptiedSeq = s.seq;
+  if (!hasPlayable(p)) p.emptiedSeq = s.seq;
   s.consecutivePasses = 0;
+  let swap: SwapRecord | null = null;
+  if (m.kind === 'mimic') {
+    const copied = m.from !== null ? topDiscard(s0.players[m.from]) : null;
+    if (!m.move || !copied || m.from === null) {
+      log(`${p.name} ${verb(p.name, 'plays', 'play')} ${cardLabel(s0, card)}, with no effect.`, { kind: 'no_effect', player: s.current, card });
+    } else {
+      log(
+        `${p.name} ${verb(p.name, 'plays', 'play')} ${cardLabel(s0, card)}, copying ${cardLabel(s0, copied)} from ${s.players[m.from].name}.`,
+        { kind: 'mimic', player: s.current, from: m.from, copied },
+      );
+      swap = applyEffect(s, s0, copied, m.move, log);
+    }
+  } else swap = applyEffect(s, s0, card, m, log);
+  s.lastSwap = swap;
+  s.phase = 'summon';
+  // Nothing on the board to summon: skip straight on.
+  const first = summonMoves(s)[0];
+  if (first.kind === 'summon' && first.pick === null) {
+    s.phase = 'act';
+    s.current = (s.current + 1) % s.players.length;
+  }
+  return s;
+}
+
+type Logger = (line: string, ev?: LogEvent) => void;
+
+/** Resolves a card's effect (`card` is the copied card when Mimic plays it). Returns the swap made, if any. */
+function applyEffect(s: GameState, s0: GameState, card: Card, m: CardMove, log: Logger): SwapRecord | null {
+  const p = s.players[s.current];
   const label = cardLabel(s0, card);
   let swap: SwapRecord | null = null;
-
+  if (m.kind !== 'rally' && m.kind !== 'gather' && m.kind !== 'bargain' && m.kind !== 'shift' && m.kind !== 'scheme') {
+    applyOpsMove(s, card, m, label, log);
+    return null;
+  }
   switch (m.kind) {
     case 'rally': {
       const f = card.faction!;
@@ -582,15 +690,40 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
       break;
     }
   }
-  s.lastSwap = swap;
-  s.phase = 'summon';
-  // Nothing on the board to summon: skip straight on.
-  const first = summonMoves(s)[0];
-  if (first.kind === 'summon' && first.pick === null) {
-    s.phase = 'act';
-    s.current = (s.current + 1) % s.players.length;
+  return swap;
+}
+
+function applyOpsMove(s: GameState, card: Card, m: OpsMove, label: string, log: Logger) {
+  const p = s.players[s.current];
+  if (!m.ops.length) {
+    log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}, with no effect.`, { kind: 'no_effect', player: s.current, card });
+    return;
   }
-  return s;
+  applyOps(s, m.ops);
+  log(`${p.name} ${verb(p.name, 'plays', 'play')} ${label}: ${describeOps(s, m.ops)}.`, { kind: 'ops', player: s.current, card, ops: m.ops.map((o) => ({ ...o })) });
+}
+
+/** Groups runs of identical ops: "2 Red into Gold Coast, 1 Blue out of Gold Coast". */
+export function groupOps(ops: Op[]): { op: Op; n: number }[] {
+  const out: { op: Op; n: number }[] = [];
+  for (const o of ops) {
+    const last = out[out.length - 1];
+    if (last && last.op.t === o.t && last.op.r === o.r && last.op.f === o.f && (o.t !== 'mv' || (last.op.t === 'mv' && last.op.to === o.to))) last.n++;
+    else out.push({ op: o, n: 1 });
+  }
+  return out;
+}
+
+function describeOps(s: GameState, ops: Op[]): string {
+  return groupOps(ops)
+    .map(({ op, n }) =>
+      op.t === 'add'
+        ? `${n} ${factionName(s, op.f)} into ${regionName(s, op.r)}`
+        : op.t === 'del'
+          ? `${n} ${factionName(s, op.f)} out of ${regionName(s, op.r)}`
+          : `${n} ${factionName(s, op.f)} from ${regionName(s, op.r)} to ${regionName(s, op.to)}`,
+    )
+    .join(', ');
 }
 
 function moveFollower(s: GameState, from: number, to: number, f: number) {
@@ -650,12 +783,21 @@ function best(ids: number[], score: (i: number) => number): number[] {
 const joinAnd = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0]);
 const nameList = (s: GameState, ids: number[]) => joinAnd(ids.map((i) => s.players[i].name));
 
+/** "Bot 1 reveals the Wildcard as Red." when someone holds it at the end. */
+function wildcardLine(s: GameState, kind: 'invasion' | 'crowning', top: number): string[] {
+  const h = wildcardHolder(s);
+  if (h < 0) return [];
+  const name = s.players[h].name;
+  return [`${name} ${verb(name, 'reveals', 'reveal')} ${TERMS.cards.wildcard} as ${factionName(s, wildcardFaction(s, kind, top))}.`];
+}
+
 export function invasionResult(s: GameState): GameEnd {
-  const sets = s.players.map((p) => Math.min(...p.court));
+  const sets = s.players.map((_, i) => Math.min(...scoringCourt(s, i, 'invasion', 0)));
   const all = s.players.map((_, i) => i);
   const tied = best(all, (i) => sets[i]);
   const explanation = [
     `${TERMS.invasion[0].toUpperCase()}${TERMS.invasion.slice(1)}! ${UNREST_LIMIT} ${TERMS.unrest} markers reached ${s.map.offshore.name}.`,
+    ...wildcardLine(s, 'invasion', 0),
     ...s.players.map((p, i) => `${p.name}: ${sets[i]} complete set${sets[i] === 1 ? '' : 's'}.`),
   ];
   let winners = tied;
@@ -704,19 +846,21 @@ export function crowningResult(s: GameState): GameEnd {
   // With a single faction holding every won region, the other two are tied at 0 and their order is
   // arbitrary: there is no real 2nd-strongest faction, so its tie-break is skipped.
   const hasSecond = count[second] > 0;
+  const court = s.players.map((_, i) => scoringCourt(s, i, 'crowning', top));
   const explanation = [
     crownLine,
-    ...s.players.map((p) =>
+    ...wildcardLine(s, 'crowning', top),
+    ...s.players.map((p, i) =>
       hasSecond
-        ? `${p.name}: ${p.court[top]} ${factionName(s, top)}, ${p.court[second]} ${factionName(s, second)}.`
-        : `${p.name}: ${p.court[top]} ${factionName(s, top)}.`,
+        ? `${p.name}: ${court[i][top]} ${factionName(s, top)}, ${court[i][second]} ${factionName(s, second)}.`
+        : `${p.name}: ${court[i][top]} ${factionName(s, top)}.`,
     ),
   ];
-  // Most of the strongest faction, then most of the second, then whoever played all their cards first.
-  let winners = best(all, (i) => s.players[i].court[top]);
+  // Most of the strongest faction, then most of the second, then the Wildcard's holder, then whoever played all their cards first.
+  let winners = best(all, (i) => court[i][top]);
   if (winners.length > 1) {
     const tiedTop = winners;
-    if (hasSecond) winners = best(tiedTop, (i) => s.players[i].court[second]);
+    if (hasSecond) winners = best(tiedTop, (i) => court[i][second]);
     if (winners.length === 1) {
       const secondSlot = lastWin[second];
       const secondTie =
@@ -728,8 +872,14 @@ export function crowningResult(s: GameState): GameEnd {
       );
     } else {
       const tiedBoth = winners;
-      winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
+      const holder = wildcardHolder(s);
       const tiedOn = hasSecond ? `Tied on ${factionName(s, top)} and ${factionName(s, second)}` : `Tied on ${factionName(s, top)}`;
+      if (tiedBoth.includes(holder)) {
+        winners = [holder];
+        explanation.push(`${tiedOn}; ${s.players[holder].name} ${verb(s.players[holder].name, 'holds', 'hold')} ${TERMS.cards.wildcard}, which wins ties.`);
+        return { kind: 'crowning', winners, ranking, explanation };
+      }
+      winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
       if (winners.length === 1) explanation.push(`${tiedOn}; ${s.players[winners[0]].name} played all ${poss(s.players[winners[0]].name)} cards first.`);
       else explanation.push(`${tiedOn} with no tie-break left: a shared win.`);
     }

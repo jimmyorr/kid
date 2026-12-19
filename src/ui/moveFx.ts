@@ -1,3 +1,4 @@
+import { topDiscard } from '../engine/game';
 import type { CardKind, GameState, Move } from '../engine/types';
 import { t } from '../i18n';
 import { displayName, localizeCard, localizeFaction } from '../i18n/format';
@@ -68,6 +69,16 @@ export function fxSequenceMs(fx: MoveFx): number {
  * card badge, and concise headline) from a committed state transition.
  */
 export function buildMoveFx(before: GameState, after: GameState, move: Move, at = Date.now()): MoveFx {
+  // Mimic animates the copied card's effect, under a "Mimic: <card>" headline.
+  if (move.kind === 'mimic') {
+    const mimic = before.players[before.current]?.hand[move.card];
+    const copied = move.from !== null ? topDiscard(before.players[move.from]) : null;
+    if (move.move && copied && mimic) {
+      const players = before.players.map((p, i) => (i === before.current ? { ...p, hand: p.hand.map((c, k) => (k === move.card ? copied : c)) } : p));
+      const fx = buildMoveFx({ ...before, players }, after, move.move, at);
+      return { ...fx, moveKind: 'mimic', cardKind: 'mimic', headline: `${localizeCard(before, mimic)}: ${localizeCard(before, copied)}` };
+    }
+  }
   const actor = before.current;
   const actorName = displayName(before.players[actor]?.name ?? t('Player'));
   const map = before.map;
@@ -197,6 +208,17 @@ export function buildMoveFx(before: GameState, after: GameState, move: Move, at 
         });
       });
       collectRegionDeltas(before, after, [a.region, region], arcs, deltas);
+    } else if ('ops' in move && move.ops.length) {
+      // Advanced ops cards: supply drops for adds, flying pieces for moves, and -1 pills for removals.
+      const touched: number[] = [];
+      move.ops.forEach((o, i) => {
+        const delayMs = i * STAGGER_PAIR_MS;
+        if (o.t === 'add') arcs.push({ from: -1, fromSupply: true, to: o.r, faction: o.f, count: 1, curveScale: 0.85, delayMs });
+        else if (o.t === 'mv') arcs.push({ from: o.r, to: o.to, faction: o.f, count: 1, curveScale: o.r < o.to ? 1 : -1, delayMs });
+        for (const r of o.t === 'mv' ? [o.r, o.to] : [o.r]) if (!touched.includes(r)) touched.push(r);
+      });
+      detail = touched.length <= 2 ? touched.map(regionName).join(' ↔ ') : t('{n} regions', { n: touched.length });
+      collectRegionDeltas(before, after, touched, arcs, deltas);
     }
   }
 

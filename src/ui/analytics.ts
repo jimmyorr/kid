@@ -99,7 +99,7 @@ export function trackMultiplayer(action: 'create' | 'join' | 'rematch' | 'invite
   });
 }
 
-export function trackSetting(setting: 'language' | 'theme' | 'hints' | 'schematic' | 'sound', value: string | boolean): void {
+export function trackSetting(setting: 'language' | 'theme' | 'hints' | 'schematic' | 'sound' | 'advanced', value: string | boolean): void {
   trackEvent('settings_change', {
     setting,
     setting_value: String(value),

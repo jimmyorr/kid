@@ -3,17 +3,23 @@ import {
   createGame,
   crowningResult,
   factionStandings,
+  hasPlayable,
   invasionResult,
+  isNoEffect,
+  mimicSources,
   movesForCard,
   nextSlot,
   passesToDecide,
   projectedControl,
   regionName,
+  sameMove,
   summonMoves,
+  topDiscard,
   total,
   UNREST_LIMIT,
 } from '../engine/game';
-import type { BotLevel, Card, GameState, MapDef, Move, Pick } from '../engine/types';
+import { ADVANCED_DECK, isOpsKind, isPlayable, isSwapKind } from '../engine/advanced';
+import type { BotLevel, Card, CardMove, GameState, MapDef, Move, OpsMove, Pick } from '../engine/types';
 import { chooseMove } from '../bots/bots';
 import { MAPS } from '../maps';
 import { applyZoom, initZoom, resetZoom } from './zoom';
@@ -61,12 +67,57 @@ interface CatchupStep {
   fx: MoveFx;
 }
 
-type Sel =
+/** `copyFrom`: the card is being played through Mimic, copying that player's top discard. */
+type Sel = (
   | { kind: 'rally'; card: number }
   | { kind: 'gather'; card: number; regions: (number | null)[] }
   | { kind: 'bargain'; card: number; slots: number[] }
   | { kind: 'shift'; card: number; a: Pick | null }
-  | { kind: 'scheme'; card: number; a: Pick | null; region: number | null; b: number[] };
+  | { kind: 'scheme'; card: number; a: Pick | null; region: number | null; b: number[] }
+  | { kind: 'mimic'; card: number }
+  | { kind: 'ops'; card: number; path: Tok[] }
+) & { copyFrom?: number };
+
+/**
+ * One tap while picking an Advanced ops card's move: a region, a follower chip, or a choice of
+ * followers to add (shown as buttons). `role` picks the prompt.
+ */
+type Tok =
+  | { k: 'region'; r: number; role: 'place' | 'dest' }
+  | { k: 'chip'; r: number; f: number; role: 'remove' | 'move' | 'swapA' | 'swapB' }
+  | { k: 'facs'; fs: number[] };
+
+const tokKey = (x: Tok) => (x.k === 'region' ? `r${x.r}` : x.k === 'chip' ? `c${x.r}.${x.f}` : `f${x.fs.join('')}`);
+
+/** The tap sequences that pick an ops move. Runs of followers taken from one region can be tapped in any order. */
+function opsPaths(m: OpsMove): Tok[][] {
+  const swap = isSwapKind(m.kind);
+  const toks: Tok[] = [];
+  const ops = m.ops;
+  for (let i = 0; i < ops.length; i++) {
+    const o = ops[i];
+    if (o.t === 'add') {
+      const fs = [o.f];
+      while (ops[i + 1]?.t === 'add' && ops[i + 1].r === o.r) fs.push(ops[++i].f);
+      toks.push({ k: 'region', r: o.r, role: 'place' }, { k: 'facs', fs });
+    } else if (o.t === 'del') toks.push({ k: 'chip', r: o.r, f: o.f, role: 'remove' });
+    else if (swap) toks.push({ k: 'chip', r: o.r, f: o.f, role: o.r === ops[0].r ? 'swapA' : 'swapB' });
+    else {
+      toks.push({ k: 'chip', r: o.r, f: o.f, role: 'move' });
+      // Both followers of an Exodus go to the same place: ask for the destination once, after the last one.
+      if (ops[i + 1]?.t !== 'mv') toks.push({ k: 'region', r: o.to, role: 'dest' });
+    }
+  }
+  // Two chips in a row from the same region: either order.
+  let paths: Tok[][] = [toks];
+  for (let i = 0; i + 1 < toks.length; i++) {
+    const a = toks[i];
+    const b = toks[i + 1];
+    if (a.k === 'chip' && b.k === 'chip' && a.r === b.r && a.f !== b.f)
+      paths = paths.flatMap((p) => [p, [...p.slice(0, i), p[i + 1], p[i], ...p.slice(i + 2)]]);
+  }
+  return paths;
+}
 
 interface OnlineState {
   conn: RoomConnection;
@@ -89,6 +140,8 @@ interface PendingBot {
 
 interface UI {
   root: HTMLElement;
+  /** The buttons shown while picking an ops card's followers to add, or Mimic's source (indexed by `n`). */
+  pickOptions?: (Tok | { k: 'player'; p: number })[];
   state: GameState | null;
   sel: Sel | null;
   setup: Setup;
@@ -761,7 +814,7 @@ function newGame(ui: UI) {
       bot: b === 'human' ? null : b,
     })),
   ];
-  ui.state = createGame(map, { players });
+  ui.state = createGame(map, { players, advanced: !!ui.setup.advanced });
   ui.autoSchematic = SMALL_PHONE.matches;
   ui.autoPassPausedKey = undefined;
   ui.timeline = [ui.state];
@@ -907,8 +960,19 @@ function stepCatchup(ui: UI, index: number, autoAdvance: boolean) {
   }
 }
 
-function commit(ui: UI, move: Move, opts?: { auto?: boolean }) {
+function commit(ui: UI, move0: Move, opts?: { auto?: boolean }) {
   if (!ui.state) return;
+  let move = move0;
+  // A card picked through Mimic is played as the Mimic move that copies it.
+  const copyFrom = ui.sel?.copyFrom;
+  if (copyFrom !== undefined && move.kind !== 'pass' && move.kind !== 'summon' && move.kind !== 'mimic') {
+    const inner = move as CardMove;
+    const wrapped = movesForCard(ui.state, inner.card).find(
+      (m) => m.kind === 'mimic' && m.from === copyFrom && m.move && sameMove(m.move, inner),
+    );
+    if (!wrapped) return;
+    move = wrapped;
+  }
   ui.autoPassPausedKey = undefined;
   if (ui.mp) {
     const online = ui.mp;
@@ -1081,6 +1145,84 @@ interface Clickables {
   choices?: { label: string; act: string; n: number }[];
 }
 
+/** Moves for the selected card, or for the card Mimic is copying (as that card's own moves). */
+function cands(ui: UI, sel: Sel): Move[] {
+  const s = ui.state!;
+  const all = movesForCard(s, sel.card);
+  if (sel.copyFrom === undefined) return all;
+  return all.flatMap((m) => (m.kind === 'mimic' && m.from === sel.copyFrom && m.move ? [m.move] : []));
+}
+
+/** Ops moves matching the taps so far, each with the tap sequence that reaches it. */
+function opsMatches(ui: UI, sel: Extract<Sel, { kind: 'ops' }>): { move: OpsMove; path: Tok[] }[] {
+  const pre = sel.path.map(tokKey);
+  const out: { move: OpsMove; path: Tok[] }[] = [];
+  for (const m of cands(ui, sel)) {
+    if (!('ops' in m) || !m.ops.length) continue;
+    for (const path of opsPaths(m)) if (pre.every((k, i) => path[i] && tokKey(path[i]) === k)) out.push({ move: m, path });
+  }
+  return out;
+}
+
+/** Takes every tap that has only one option, and plays the move once it's fully picked. */
+function advanceOps(ui: UI, tapped = false) {
+  const sel = ui.sel as Extract<Sel, { kind: 'ops' }>;
+  for (;;) {
+    const ms = opsMatches(ui, sel);
+    if (!ms.length) {
+      sel.path = [];
+      break;
+    }
+    const n = sel.path.length;
+    if (ms.every((x) => x.path.length === n)) return commit(ui, ms[0].move);
+    const next = new Map<string, Tok>();
+    for (const x of ms) if (x.path.length > n) next.set(tokKey(x.path[n]), x.path[n]);
+    if (next.size !== 1 || ms.some((x) => x.path.length === n)) break;
+    const only = [...next.values()][0];
+    sel.path.push(only);
+    // Flash what got picked for you, so a region or follower with no alternative is still visible.
+    if (only.k === 'region') ui.flash.set(`r:${only.r}`, performance.now());
+    else if (only.k === 'chip') ui.flash.set(`c:${only.r}:${only.f}`, performance.now());
+  }
+  if (tapped) playCue('piece', ui.setup.sound !== false);
+  render(ui);
+}
+
+/** Starts picking card `card` as `c` (the hand card, or the card Mimic copies from `copyFrom`). */
+function startSel(ui: UI, card: number, c: Card, copyFrom?: number) {
+  const base = copyFrom === undefined ? {} : { copyFrom };
+  if (isOpsKind(c.kind)) {
+    ui.sel = { kind: 'ops', card, path: [], ...base };
+    advanceOps(ui);
+    return;
+  }
+  switch (c.kind) {
+    case 'rally':
+      ui.sel = { kind: 'rally', card, ...base };
+      break;
+    case 'gather':
+      ui.sel = { kind: 'gather', card, regions: [], ...base };
+      advanceGather(ui);
+      return;
+    case 'bargain':
+      ui.sel = { kind: 'bargain', card, slots: [], ...base };
+      break;
+    case 'shift':
+      ui.sel = { kind: 'shift', card, a: null, ...base };
+      break;
+    case 'scheme':
+      ui.sel = { kind: 'scheme', card, a: null, region: null, b: [], ...base };
+      break;
+    case 'mimic': {
+      const sources = mimicSources(ui.state!);
+      ui.sel = { kind: 'mimic', card };
+      if (sources.length === 1) return startSel(ui, card, sources[0].card, sources[0].from);
+      break;
+    }
+  }
+  render(ui);
+}
+
 const chipKey = (p: Pick) => `${p.region}:${p.faction}`;
 const samePick = (a: Pick | null, b: Pick | null) => !!a && !!b && a.region === b.region && a.faction === b.faction;
 
@@ -1127,7 +1269,7 @@ function clickables(ui: UI): Clickables {
   }
   const sel = ui.sel;
   if (!sel) {
-    c.prompt = s.players[seat].hand.length
+    c.prompt = hasPlayable(s.players[seat])
       ? selfTurn
         ? t('Your turn: play a card or pass.')
         : t("{player}'s turn: play a card or pass.", { player: who })
@@ -1136,17 +1278,18 @@ function clickables(ui: UI): Clickables {
         : t('{player} has no cards left and can only pass.', { player: who });
     return c;
   }
-  const cand = movesForCard(s, sel.card);
+  const cand = cands(ui, sel);
   const only = cand.length === 1 ? cand[0] : null;
-  const noEffect =
-    only &&
-    ((only.kind === 'rally' && only.region === null) ||
-      (only.kind === 'bargain' && !only.slots) ||
-      (only.kind === 'shift' && !only.a) ||
-      (only.kind === 'scheme' && !only.a) ||
-      (only.kind === 'gather' && only.regions.every((r) => r === null)));
+  const noEffect = only && isNoEffect(only);
   if (noEffect) {
     const card = s.players[seat].hand[sel.card];
+    if (sel.copyFrom !== undefined) {
+      // A copied card with no target: play the Mimic itself with no effect showing what it copied.
+      const mm = movesForCard(s, sel.card).find((m) => m.kind === 'mimic' && m.from === sel.copyFrom);
+      c.prompt = t('This card has no legal target right now. You can still play it (and still take a follower).');
+      if (mm) c.confirm = { label: t('Play with no effect'), move: mm };
+      return c;
+    }
     const emptyNote =
       card?.kind === 'rally' && card.faction !== undefined && s.supply[card.faction] === 0
         ? `${t('No {factions} left in supply.', { factions: localizeFaction(s, card.faction) })} `
@@ -1157,7 +1300,73 @@ function clickables(ui: UI): Clickables {
     c.confirm = { label: t('Play with no effect'), move: only };
     return c;
   }
+  if (sel.copyFrom !== undefined) {
+    const from = s.players[sel.copyFrom];
+    const top = topDiscard(from);
+    if (top) c.prompt = `${t('Copying {card} from {player}.', { card: localizeCard(s, top), player: displayName(from.name) })} `;
+  }
+  const pre = c.prompt;
   switch (sel.kind) {
+    case 'mimic': {
+      ui.pickOptions = mimicSources(s).map((x) => ({ k: 'player', p: x.from }));
+      c.choices = mimicSources(s).map((x, i) => ({
+        label: t('{card} from {player}', { card: localizeCard(s, x.card), player: displayName(s.players[x.from].name) }),
+        act: 'pick',
+        n: i,
+      }));
+      c.prompt = t('Pick whose last card to copy.');
+      break;
+    }
+    case 'ops': {
+      const ms = opsMatches(ui, sel);
+      const n = sel.path.length;
+      const next = new Map<string, Tok>();
+      for (const x of ms) if (x.path.length > n) next.set(tokKey(x.path[n]), x.path[n]);
+      const toks = [...next.values()];
+      const first = toks[0];
+      ui.pickOptions = [];
+      for (const x of toks) {
+        if (x.k === 'region') c.regions.add(x.r);
+        else if (x.k === 'chip') c.chips.add(chipKey({ region: x.r, faction: x.f }));
+        else {
+          ui.pickOptions.push(x);
+          const counts = [0, 1, 2].map((f) => x.fs.filter((g) => g === f).length);
+          (c.choices ??= []).push({
+            label: [0, 1, 2]
+              .filter((f) => counts[f])
+              .map((f) => `+${counts[f]} ${localizeFaction(s, f)}`)
+              .join(' '),
+            act: 'pick',
+            n: ui.pickOptions.length - 1,
+          });
+        }
+      }
+      const card = s.players[seat].hand[sel.card];
+      const copied = sel.copyFrom !== undefined ? topDiscard(s.players[sel.copyFrom]) : null;
+      const cf = (copied ?? card)?.faction ?? 0;
+      c.prompt =
+        pre +
+        (!first
+          ? ''
+          : first.k === 'facs'
+            ? t('Pick which followers to add to {region}.', {
+                region: regionName(s, [...sel.path].reverse().find((x): x is Extract<Tok, { k: 'region' }> => x.k === 'region')?.r ?? 0),
+              })
+            : first.k === 'region'
+              ? first.role === 'dest'
+                ? t('Pick a bordering region to move them into.')
+                : t('Pick a highlighted region.')
+              : first.role === 'remove'
+                ? toks.every((x) => x.k === 'chip' && x.f === first.f)
+                  ? t('Pick a {faction} follower to remove.', { faction: localizeFaction(s, first.f) })
+                  : t('Pick a follower to remove.')
+                : first.role === 'move'
+                  ? t('Pick a follower to move.')
+                  : first.role === 'swapA'
+                    ? t('Pick a {faction} follower to swap away.', { faction: localizeFaction(s, cf) })
+                    : t('Pick a follower to swap with.'));
+      break;
+    }
     case 'rally': {
       for (const m of cand) if (m.kind === 'rally' && m.region !== null) c.regions.add(m.region);
       const rf = s.players[seat].hand[sel.card]?.faction;
@@ -1229,6 +1438,7 @@ function clickables(ui: UI): Clickables {
       break;
     }
   }
+  if (pre && !c.prompt.startsWith(pre)) c.prompt = pre + c.prompt;
   return c;
 }
 
@@ -1238,25 +1448,8 @@ function cardStart(ui: UI, card: number) {
   stopCatchup(ui);
   clearActiveFx(ui);
   const c = ui.state!.players[seat].hand[card];
-  switch (c.kind) {
-    case 'rally':
-      ui.sel = { kind: 'rally', card };
-      break;
-    case 'gather':
-      ui.sel = { kind: 'gather', card, regions: [] };
-      advanceGather(ui);
-      return;
-    case 'bargain':
-      ui.sel = { kind: 'bargain', card, slots: [] };
-      break;
-    case 'shift':
-      ui.sel = { kind: 'shift', card, a: null };
-      break;
-    case 'scheme':
-      ui.sel = { kind: 'scheme', card, a: null, region: null, b: [] };
-      break;
-  }
-  render(ui);
+  if (!c || !isPlayable(c)) return;
+  startSel(ui, card, c);
 }
 
 /** Pending +1 placement on (region, faction) during a multi-step Place 3 selection. */
@@ -1271,9 +1464,8 @@ function stagedSupplyUsed(ui: UI, faction: number): number {
 
 /** Skips factions that can't be placed, and commits once all three are decided. */
 function advanceGather(ui: UI, tapped = false) {
-  const s = ui.state!;
   const sel = ui.sel as Extract<Sel, { kind: 'gather' }>;
-  const cand = movesForCard(s, sel.card);
+  const cand = cands(ui, sel);
   while (sel.regions.length < 3) {
     const f = sel.regions.length;
     if (cand.some((m) => m.kind === 'gather' && m.regions[f] !== null)) break;
@@ -1292,6 +1484,15 @@ function onRegion(ui: UI, r: number) {
   if (!sel) return;
   // Swap order: tapping a region on the map picks its box in the order bar.
   if (sel.kind === 'bargain') return onSlot(ui, shownOrder(ui).indexOf(r));
+  if (sel.kind === 'ops') {
+    const tok = opsMatches(ui, sel)
+      .map((x) => x.path[sel.path.length])
+      .find((x) => x?.k === 'region' && x.r === r);
+    if (!tok) return;
+    sel.path.push(tok);
+    ui.flash.set(`r:${r}`, performance.now());
+    return advanceOps(ui, true);
+  }
   if (sel.kind === 'rally') {
     ui.flash.set(`r:${r}`, performance.now());
     commit(ui, { kind: 'rally', card: sel.card, region: r });
@@ -1311,6 +1512,15 @@ function onChip(ui: UI, pick: Pick) {
   if (s.phase === 'summon') return commit(ui, { kind: 'summon', pick });
   const sel = ui.sel;
   if (!sel) return;
+  if (sel.kind === 'ops') {
+    const tok = opsMatches(ui, sel)
+      .map((x) => x.path[sel.path.length])
+      .find((x) => x?.k === 'chip' && x.r === pick.region && x.f === pick.faction);
+    if (!tok) return;
+    sel.path.push(tok);
+    ui.flash.set(`c:${pick.region}:${pick.faction}`, performance.now());
+    return advanceOps(ui, true);
+  }
   if (sel.kind === 'shift') {
     if (!sel.a) {
       sel.a = pick;
@@ -1428,7 +1638,7 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   const v = el.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-count' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound') {
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-count' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound' || act === 'set-advanced') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
     if (act === 'set-count') {
@@ -1445,6 +1655,10 @@ function onClick(ui: UI, e: Event) {
     if (act === 'set-schematic') {
       ui.setup.schematic = v === 'on';
       trackSetting('schematic', ui.setup.schematic);
+    }
+    if (act === 'set-advanced') {
+      ui.setup.advanced = v === 'on';
+      trackSetting('advanced', ui.setup.advanced);
     }
     if (act === 'set-sound') {
       ui.setup.sound = v === 'on';
@@ -1576,7 +1790,7 @@ function onClick(ui: UI, e: Event) {
     const prev = ui.history.pop();
     if (prev) {
       ui.state = prev;
-      ui.autoPassPausedKey = prev.phase === 'act' && !prev.players[prev.current].hand.length ? `${prev.current}:${prev.log.length}` : undefined;
+      ui.autoPassPausedKey = prev.phase === 'act' && !hasPlayable(prev.players[prev.current]) ? `${prev.current}:${prev.log.length}` : undefined;
       const idx = ui.timeline.lastIndexOf(prev);
       if (idx >= 0) ui.timeline.length = idx + 1;
       ui.sel = null;
@@ -1620,6 +1834,19 @@ function onClick(ui: UI, e: Event) {
       const pick = { region: n, faction: Number(el.dataset.f) };
       if (cl.chips.has(chipKey(pick))) onChip(ui, pick);
       else if (cl.regions.has(n)) onRegion(ui, n);
+      break;
+    }
+    case 'pick': {
+      const opt = ui.pickOptions?.[n];
+      const sel = ui.sel;
+      if (!opt || !sel) break;
+      if (opt.k === 'player' && sel.kind === 'mimic') {
+        const top = topDiscard(s.players[opt.p]);
+        if (top) startSel(ui, sel.card, top, opt.p);
+      } else if (opt.k === 'facs' && sel.kind === 'ops') {
+        sel.path.push(opt);
+        advanceOps(ui, true);
+      }
       break;
     }
     case 'slot':
@@ -1899,7 +2126,7 @@ function autoPassKey(ui: UI): string {
   if (!s || s.phase !== 'act' || ui.sel || !canAct(ui)) return '';
   if (ui.replayAt !== null || ui.catchupAt !== null || ui.showSettings || ui.showRules || ui.confirmLeave) return '';
   if (ui.logOpen || ui.hintsOpen || ROTATE_NOTICE.matches || document.hidden) return '';
-  if (s.players[s.current].hand.length) return '';
+  if (hasPlayable(s.players[s.current])) return '';
   const key = `${s.current}:${s.log.length}`;
   if (ui.autoPassPausedKey === key) return '';
   return key;
@@ -2070,6 +2297,7 @@ function renderSetup(ui: UI): string {
         })
         .join('')}
       ${namesDrawer}
+      <div class="opp-row adv-row" title="${esc(t('Each player swaps their 3 Rally cards for 3 secret Advanced cards.'))}"><span class="opp-lbl">${esc(t('Advanced'))}</span>${seg(t('Advanced'), 'set-advanced', 0, [{ id: 'off', label: t('Off') }, { id: 'on', label: t('On') }], st.advanced ? 'on' : 'off', 'seg-compact seg-count')}</div>
     </section>
     <div class="setup-actions">
       <button data-act="start" class="primary setup-cta">${esc(t('Start game'))}</button>
@@ -2231,7 +2459,7 @@ function renderSettings(ui: UI): string {
   </div></div>`;
 }
 
-function rulesHtml(map: MapDef): string {
+function rulesHtml(map: MapDef, advanced = false): string {
   const f = map.factions;
   const factionList = f
     .map((x) => {
@@ -2268,7 +2496,14 @@ function rulesHtml(map: MapDef): string {
     <li><b>${esc(t('Swap 1-for-2'))}</b>: ${esc(t('Swap one follower in a region with two followers in a bordering region.'))} ${esc(t('If that region has only 1 follower, it’s a 1-for-1 swap.'))}</li>
   </ul>
   <p>${esc(t('A card with no effect (no valid target, or an empty supply) can still be played, and you still take a follower into your court.'))}</p>
-  <p>${esc(t("You can't immediately undo another player's swap with an exact reverse swap."))}</p>`;
+  <p>${esc(t("You can't immediately undo another player's swap with an exact reverse swap."))}</p>${advanced ? advancedRulesHtml(map) : ''}`;
+}
+
+function advancedRulesHtml(map: MapDef): string {
+  const view = { map } as GameState;
+  return `
+  <p><b>${esc(t('Advanced.'))}</b> ${esc(t('Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.'))}</p>
+  <ul>${ADVANCED_DECK.map((c) => `<li><b>${esc(localizeCard(view, c))}</b>: ${esc(localizeCardHelp(view, c))}</li>`).join('')}</ul>`;
 }
 
 function cardShort(s: GameState, c: Card): string {
@@ -2324,7 +2559,49 @@ function cardIcon(s: GameState, c: Card, liveSupply = false): string {
           `<circle cx="22.5" cy="5.2" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
           `<circle cx="22.5" cy="12.8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/>`,
       );
+    case 'mimic':
+      return wrap(
+        `<rect x="3" y="3" width="10" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+          `<rect x="15" y="3" width="10" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 1.6"/>`,
+      );
+    case 'exodus':
+      return wrap(
+        `<circle cx="4.5" cy="6" r="2.6" fill="currentColor" opacity="0.85"/><circle cx="4.5" cy="12" r="2.6" fill="currentColor" opacity="0.85"/>` +
+          `<path d="M10 9h13m-3-3 3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+      );
+    case 'wildcard':
+      return wrap(`<path d="M14 2.5l1.9 4.2 4.6.5-3.4 3.1 1 4.5-4.1-2.4-4.1 2.4 1-4.5-3.4-3.1 4.6-.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>`);
+    case 'underdog':
+      return wrap(
+        `<path d="M5 13V5m-3 3 3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>` +
+          `<circle cx="15" cy="9" r="3.4" fill="currentColor" opacity="0.85"/><circle cx="23" cy="9" r="3.4" fill="currentColor" opacity="0.85"/>`,
+      );
   }
+  // Faction cards: the card's faction color, with + and − for what they add and remove.
+  const col = c.faction !== undefined ? (s.map.factions[c.faction]?.color ?? 'currentColor') : 'currentColor';
+  const plus = (x: number) => `<path d="M${x - 2} 9h4M${x} 7v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`;
+  const minus = (x: number) => `<path d="M${x - 2} 9h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`;
+  const arrows = `<path d="M11 6.5h6m-2-2 2 2-2 2M17 11.5h-6m2-2-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const fdot = (cx: number, cy = 9, r = 3.2) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" stroke="#1d1d1d" stroke-width="1"/>`;
+  const ring = (cx: number, cy = 9, r = 3.2) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+  switch (c.kind) {
+    case 'raid':
+      return wrap(plus(3.5) + fdot(10.5) + fdot(17.5) + minus(24.5));
+    case 'recruit':
+    case 'purge':
+      return wrap(minus(3.5) + fdot(10) + plus(17) + ring(23.5));
+    case 'backlash':
+      return wrap(plus(4) + ring(12) + ring(20) + `<path d="M24.5 4.5l-4 9" stroke="${col}" stroke-width="2" stroke-linecap="round"/>`);
+    case 'exchange':
+      return wrap(fdot(4.5, 5.6, 2.8) + fdot(4.5, 12.4, 2.8) + arrows + ring(23.5, 5.6, 2.8) + ring(23.5, 12.4, 2.8));
+    case 'turncoat':
+      return wrap(fdot(5.5) + arrows + ring(22.5));
+    case 'sweep':
+      return wrap(minus(3) + fdot(9) + ring(16) + plus(23.5));
+    case 'bribe':
+      return wrap(fdot(5) + arrows + ring(22.5, 5.2, 3) + ring(22.5, 12.8, 3));
+  }
+  return '';
 }
 
 function factionDot(s: GameState, f: number, n?: number, cls = '', opts: { title?: string; style?: string } = {}): string {
@@ -2658,8 +2935,8 @@ function renderGame(ui: UI): string {
             ? `<div class="cards">
           ${me.hand
             .map((c, i) => {
-              const fd = c.kind === 'rally' ? s.map.factions[c.faction!] : null;
-              const usable = myTurn && s.phase === 'act';
+              const fd = c.faction !== undefined ? s.map.factions[c.faction] : null;
+              const usable = myTurn && s.phase === 'act' && isPlayable(c);
               const emptySupply =
                 (c.kind === 'rally' && s.supply[c.faction!] === 0) ||
                 (c.kind === 'gather' && s.supply.every((n) => n === 0));
@@ -2690,7 +2967,7 @@ function renderModals(ui: UI): string {
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
       <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="rules-head"><h2 id="rules-t">${esc(t('How to play'))}</h2><button data-act="rules-close" class="ghost" aria-label="${esc(t('Close rules'))}">✕</button></div>
-      <div class="rules-body" tabindex="0">${rulesHtml(rulesMap)}</div>
+      <div class="rules-body" tabindex="0">${rulesHtml(rulesMap, !!(s ? s.advanced : ui.setup.advanced))}</div>
     </div></div>`);
   }
   if (ui.confirmLeave && s) {

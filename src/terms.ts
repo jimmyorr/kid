@@ -13,5 +13,18 @@ export const TERMS = {
     bargain: 'Swap order',
     shift: 'Swap 1-for-1',
     scheme: 'Swap 1-for-2',
+    // Advanced variant (names picked by Jimmy, 2026-12-19).
+    mimic: 'Mimic',
+    exodus: 'Exodus',
+    wildcard: 'Wildcard',
+    underdog: 'Underdog',
+    raid: 'Raid',
+    recruit: 'Recruit',
+    backlash: 'Backlash',
+    exchange: 'Exchange',
+    purge: 'Purge',
+    turncoat: 'Turncoat',
+    sweep: 'Sweep',
+    bribe: 'Bribe',
   },
 };

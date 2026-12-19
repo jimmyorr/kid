@@ -1,4 +1,6 @@
-import { applyMove, legalMoves, summonMoves } from '../engine/game';
+import { ADVANCED_DECK, isAdvancedKind } from '../engine/advanced';
+import { applyMove, cloneState, legalMoves, summonMoves } from '../engine/game';
+import { shuffle } from '../engine/rng';
 import type { BotLevel, GameState, Move, Pick } from '../engine/types';
 import { utilities, valueFor } from './eval';
 
@@ -126,7 +128,8 @@ function expandPuct(node: PuctNode, maxBranch: number): PuctEdge[] {
     } else {
       value = valueFor(after, me);
     }
-    const kindKey = m.kind === 'rally' ? `rally-${s.players[me].hand[m.card]?.faction}` : m.kind;
+    const kindKey =
+      m.kind === 'rally' ? `rally-${s.players[me].hand[m.card]?.faction}` : m.kind === 'mimic' ? `mimic-${m.from}-${m.move?.kind}` : m.kind;
     scored.push({ move: m, after, pick, hasSummon, value, kindKey });
   }
   scored.sort((a, b) => b.value - a.value);
@@ -225,7 +228,28 @@ export const BOT_LEVELS: { id: BotLevel; label: string }[] = [
   { id: 'hard', label: 'Hard' },
 ];
 
-export function chooseMove(s: GameState, level: BotLevel): Move {
+/**
+ * In the Advanced variant other players' Advanced cards are secret. Bots must not peek, so they
+ * plan against a guess: each rival's unknown cards are redrawn from the cards this bot hasn't
+ * seen (not in its own hand and not yet played by anyone).
+ */
+export function determinize(s: GameState, rng = Math.random): GameState {
+  if (!s.advanced) return s;
+  const me = s.current;
+  const seen = [...s.players[me].hand, ...s.players.flatMap((p) => p.played ?? [])].filter((c) => isAdvancedKind(c.kind));
+  const pool = ADVANCED_DECK.filter((c) => !seen.some((x) => x.kind === c.kind));
+  shuffle(pool, rng);
+  const out = cloneState(s, false);
+  out.players.forEach((p, i) => {
+    if (i === me) return;
+    p.hand = p.hand.map((c) => (isAdvancedKind(c.kind) ? { ...(pool.pop() ?? c) } : c));
+  });
+  return out;
+}
+
+export function chooseMove(s0: GameState, level: BotLevel): Move {
+  // Moves only reference the bot's own hand, so a move chosen on the guessed state is legal in the real one.
+  const s = determinize(s0);
   switch (level) {
     case 'easy':
       return greedyMove(s, EASY.noise, EASY.hold);
