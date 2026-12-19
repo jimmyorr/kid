@@ -1,4 +1,4 @@
-import { EASY, greedyMove, mctsMove, NORMAL } from '../bots/bots';
+import { determinize, EASY, greedyMove, mctsMove, NORMAL } from '../bots/bots';
 import { applyMove, createGame, findLegalMove } from '../engine/game';
 import type { BotLevel, GameState, Move } from '../engine/types';
 import { MAPS } from '../maps';
@@ -29,6 +29,8 @@ export interface RoomData {
   seq: number;
   startPlayer: number;
   updatedAt: number;
+  /** Play the Advanced variant. Missing in rooms made before it existed. */
+  advanced?: boolean;
 }
 
 const MAX_NAME = 20;
@@ -67,6 +69,7 @@ export function validateCreateBody(body: unknown): string | null {
   if (typeof body !== 'object' || Array.isArray(body)) return 'Invalid request body.';
   const b = body as Record<string, unknown>;
   if (b.mapId !== undefined && !isMapId(b.mapId)) return `Unknown map: ${String(b.mapId).slice(0, 40)}`;
+  if (b.advanced !== undefined && typeof b.advanced !== 'boolean') return 'Invalid advanced setting.';
   if (b.seats !== undefined) return validateSeatConfigs(b.seats);
   return null;
 }
@@ -106,7 +109,7 @@ function makeSeat(cfg: SeatConfig, index: number): StoredSeat {
   };
 }
 
-export function createRoom(code: string, mapId: string = MAPS[0].id, seats?: SeatConfig[]): RoomData {
+export function createRoom(code: string, mapId: string = MAPS[0].id, seats?: SeatConfig[], advanced = false): RoomData {
   const validMap = isMapId(mapId) ? mapId : MAPS[0].id;
   const spec: SeatConfig[] = seats !== undefined && validateSeatConfigs(seats) === null ? seats : [{ kind: 'human' }, { kind: 'human' }];
   return {
@@ -118,6 +121,7 @@ export function createRoom(code: string, mapId: string = MAPS[0].id, seats?: Sea
     seq: 0,
     startPlayer: 0,
     updatedAt: Date.now(),
+    ...(advanced === true ? { advanced: true } : {}),
   };
 }
 
@@ -197,17 +201,19 @@ export function renameSeat(room: RoomData, seat: number | null, name: string): s
 export function updateConfig(
   room: RoomData,
   seat: number | null,
-  patch: { mapId?: string; seats?: SeatConfig[] },
+  patch: { mapId?: string; seats?: SeatConfig[]; advanced?: boolean },
 ): string | null {
   if (seat !== 0) return 'Only the host can change room settings.';
   if (room.state) return 'Cannot change settings after the game starts.';
   // Validate everything before mutating, so a bad patch never half-applies.
   if (patch.mapId !== undefined && !isMapId(patch.mapId)) return `Unknown map: ${String(patch.mapId).slice(0, 40)}`;
+  if (patch.advanced !== undefined && typeof patch.advanced !== 'boolean') return 'Invalid advanced setting.';
   if (patch.seats !== undefined) {
     const err = validateSeatConfigs(patch.seats);
     if (err) return err;
   }
   if (patch.mapId !== undefined) room.mapId = patch.mapId;
+  if (patch.advanced !== undefined) room.advanced = patch.advanced;
   if (patch.seats !== undefined) {
     room.seats = patch.seats.map((cfg, i) => {
       const prev = room.seats[i];
@@ -230,7 +236,7 @@ function startFreshGame(room: RoomData): string | null {
     bot: s.kind === 'bot' ? (isBotLevel(s.level) ? s.level : 'normal') : null,
   }));
   const startPlayer = room.startPlayer % players.length;
-  const state = createGame(map, { players, startPlayer });
+  const state = createGame(map, { players, startPlayer, advanced: !!room.advanced });
   room.state = serializeState(state);
   room.lastMove = null;
   room.seq++;
@@ -276,7 +282,9 @@ export function needsBotMove(room: RoomData): boolean {
 }
 
 /** Computes a bot move with a Cloudflare-Workers-safe MCTS budget for Hard bots. */
-function chooseRoomBotMove(s: GameState, level: BotLevel, hardBudgetMs: number): Move {
+function chooseRoomBotMove(real: GameState, level: BotLevel, hardBudgetMs: number): Move {
+  // Advanced: plan against a guess of rivals' secret cards, never their real hands.
+  const s = determinize(real);
   switch (level) {
     case 'easy':
       return greedyMove(s, EASY.noise, EASY.hold);
@@ -322,5 +330,6 @@ export function toRoomView(room: RoomData, mySeat: number | null): RoomView {
     mySeat,
     canStart: canStartRoom(room),
     updatedAt: room.updatedAt,
+    ...(room.advanced ? { advanced: true } : {}),
   };
 }

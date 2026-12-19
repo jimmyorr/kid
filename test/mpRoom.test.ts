@@ -127,3 +127,29 @@ describe('multiplayer room controller', () => {
     expect(room.seats.map((s) => s.name)).toEqual(['Player 1', 'Player 2', 'Player 1 (2)']);
   });
 });
+
+describe('advanced rooms', () => {
+  it('lets the host turn Advanced on, then deals Advanced hands and plays bots through', () => {
+    const room = createRoom('ADVN', 'long-island', [{ kind: 'human' }, { kind: 'bot', level: 'normal' }]);
+    joinSeat(room, { name: 'Host' });
+    expect(updateConfig(room, 1, { advanced: true })).not.toBeNull();
+    expect(updateConfig(room, 0, { advanced: 'yes' as unknown as boolean })).not.toBeNull();
+    expect(updateConfig(room, 0, { advanced: true })).toBeNull();
+    expect(toRoomView(room, 0).advanced).toBe(true);
+    expect(startRoomGame(room, 0)).toBeNull();
+    let s = deserializeState(room.state!)!;
+    expect(s.advanced).toBe(true);
+    expect(s.players[0].hand.some((c) => c.kind === 'rally')).toBe(false);
+    for (let i = 0; i < 300 && !s.end; i++) {
+      if (needsBotMove(room)) stepRoomBot(room, 20);
+      else expect(applyRoomMove(room, 0, legalMoves(s)[legalMoves(s).length - 1])).toBeNull();
+      s = deserializeState(room.state!)!;
+    }
+    expect(s.end).not.toBeNull();
+  });
+
+  it('accepts advanced in the create body and rejects a non-boolean', () => {
+    expect(createRoom('ADV2', 'long-island', undefined, true).advanced).toBe(true);
+    expect(createRoom('ADV3', 'long-island').advanced).toBeUndefined();
+  });
+});

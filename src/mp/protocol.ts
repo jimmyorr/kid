@@ -47,12 +47,14 @@ export interface RoomView {
   seq: number;
   mySeat: number | null;
   canStart: boolean;
+  /** The Advanced variant is on for this room's games. */
+  advanced?: boolean;
   updatedAt: number;
 }
 
 export type ClientMsg =
   | { type: 'join'; name: string; token?: string; seat?: number }
-  | { type: 'config'; mapId?: string; seats?: SeatConfig[] }
+  | { type: 'config'; mapId?: string; seats?: SeatConfig[]; advanced?: boolean }
   | { type: 'rename'; name: string }
   | { type: 'start' }
   | { type: 'move'; move: Move }

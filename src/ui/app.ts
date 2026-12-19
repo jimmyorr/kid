@@ -562,7 +562,7 @@ async function createAndJoinOnlineRoomAsync(ui: UI) {
     ];
     // Default new online room to at least 2 humans if user only had bots configured.
     if (seats.filter((s) => s.kind === 'human').length < 2) seats[1] = { kind: 'human' };
-    const code = await createOnlineRoom(server, { mapId: ui.setup.mapId, seats });
+    const code = await createOnlineRoom(server, { mapId: ui.setup.mapId, seats, ...(ui.setup.advanced ? { advanced: true } : {}) });
     ui.mpBusy = false;
     connectOnlineRoom(ui, code);
   } catch (err) {
@@ -1618,6 +1618,10 @@ function onClick(ui: UI, e: Event) {
     ui.mp.conn.send({ type: 'rematch' });
     return;
   }
+  if (act === 'mp-advanced' && ui.mp) {
+    ui.mp.conn.send({ type: 'config', advanced: el.dataset.v === 'on' });
+    return;
+  }
   if (act === 'mp-map' && ui.mp) {
     ui.mp.conn.send({ type: 'config', mapId: el.dataset.v ?? '' });
     return;
@@ -2383,6 +2387,13 @@ function renderLobby(ui: UI): string {
           </div>`
             : ''
         }
+        ${
+          isHost
+            ? `<div class="opp-row adv-row" title="${esc(t('Each player swaps their 3 Rally cards for 3 secret Advanced cards.'))}"><span class="opp-lbl">${esc(t('Advanced'))}</span>${seg(t('Advanced'), 'mp-advanced', 0, [{ id: 'off', label: t('Off') }, { id: 'on', label: t('On') }], room.advanced ? 'on' : 'off', 'seg-compact seg-count')}</div>`
+            : room.advanced
+              ? `<div class="opp-row adv-row"><span class="opp-lbl">${esc(t('Advanced'))}</span><span class="muted">${esc(t('On'))}</span></div>`
+              : ''
+        }
       </section>
       <div class="setup-actions lobby-actions">
         ${isHost ? `<button data-act="mp-start" class="primary setup-cta" ${room.canStart ? '' : 'disabled'}>${esc(room.canStart ? t('Start game') : t('Waiting for players…'))}</button>` : `<span class="muted lobby-wait" role="status">${esc(t('Waiting for host to start…'))}</span>`}
@@ -2967,7 +2978,7 @@ function renderModals(ui: UI): string {
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
       <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="rules-head"><h2 id="rules-t">${esc(t('How to play'))}</h2><button data-act="rules-close" class="ghost" aria-label="${esc(t('Close rules'))}">✕</button></div>
-      <div class="rules-body" tabindex="0">${rulesHtml(rulesMap, !!(s ? s.advanced : ui.setup.advanced))}</div>
+      <div class="rules-body" tabindex="0">${rulesHtml(rulesMap, !!(s ? s.advanced : ui.mp?.room ? ui.mp.room.advanced : ui.setup.advanced))}</div>
     </div></div>`);
   }
   if (ui.confirmLeave && s) {

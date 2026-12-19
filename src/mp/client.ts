@@ -84,7 +84,7 @@ export function tokenKey(serverUrl: string, code: string): string {
 
 export async function createOnlineRoom(
   serverUrl: string,
-  opts: { mapId: string; seats?: SeatConfig[] },
+  opts: { mapId: string; seats?: SeatConfig[]; advanced?: boolean },
   timeoutMs = 10_000,
 ): Promise<string> {
   const base = normalizeServerUrl(serverUrl);

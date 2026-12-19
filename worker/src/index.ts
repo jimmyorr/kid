@@ -219,8 +219,8 @@ export class GameRoom {
       const body: unknown = await request.json().catch(() => ({}));
       const err = validateCreateBody(body);
       if (err) return json({ error: err }, 400);
-      const b = (body ?? {}) as { mapId?: string; seats?: SeatConfig[] };
-      const room = createRoom(code, b.mapId, b.seats);
+      const b = (body ?? {}) as { mapId?: string; seats?: SeatConfig[]; advanced?: boolean };
+      const room = createRoom(code, b.mapId, b.seats, b.advanced === true);
       await this.saveRoom(room);
       this.botAt = undefined;
       this.expiresAt = undefined;
@@ -309,6 +309,7 @@ export class GameRoom {
         err = updateConfig(room, seat, {
           mapId: msg.mapId as string | undefined,
           seats: msg.seats as SeatConfig[] | undefined,
+          advanced: msg.advanced as boolean | undefined,
         });
         if (!err) this.reconcileSockets(room);
         break;
