@@ -324,7 +324,7 @@ button.ghost { background: transparent; }
   letter-spacing: 0.14em;
   color: var(--gold);
 }
-.title-short { display: none; }
+.title-short { display: none; white-space: nowrap; }
 .hdr-actions { display: flex; gap: 8px; }
 .hdr-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .hdr-actions .ico { width: 16px; height: 16px; }
@@ -531,7 +531,9 @@ button.ghost { background: transparent; }
 .lead-stripe { position: absolute; inset: 0 auto 0 0; width: 6px; display: flex; flex-direction: column; }
 .lead-stripe i { flex: 1; }
 .player.active { border-color: var(--accent); }
+.phead { display: contents; }
 .pname { font-weight: 600; }
+.pass-count { display: inline-block; min-width: 1.15em; text-align: center; font-variant-numeric: tabular-nums; opacity: 0.85; }
 .dot { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; margin-right: 3px; border-radius: 10px; background: var(--fc); color: var(--fi); border: 1px solid rgba(0, 0, 0, 0.45); font-size: 12px; font-weight: 700; vertical-align: middle; }
 .dot.small { min-width: 16px; height: 16px; font-size: 10px; }
 .log-wrap { display: contents; }
@@ -629,7 +631,11 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 /* Dark map: night water, and region fills dimmed a touch so the pastels don't glare. Labels stay readable on dark pills. */
 [data-theme='dark'] .map { background: var(--water-mid); border-color: var(--line); }
 [data-theme='dark'] .region:not(.clickable) :is(polygon, rect) { stroke: #0b1317; }
-[data-theme='dark'] .unrest-slot:not(.on) text { fill: var(--muted); opacity: 0.65; }
+[data-theme='dark'] .map-decor { filter: brightness(0.84) saturate(0.92); }
+[data-theme='dark'] .offshore-name { fill: #c8d7e0; paint-order: stroke; stroke: rgba(12, 22, 28, 0.85); stroke-width: 3px; stroke-linejoin: round; }
+[data-theme='dark'] .water-label { opacity: 0.82; }
+[data-theme='dark'] .unrest-slot:not(.on) circle { fill: rgba(18, 28, 35, 0.86); stroke: #8aa2b0; }
+[data-theme='dark'] .unrest-slot:not(.on) text { fill: #b8cad4; opacity: 0.85; }
 [data-theme='dark'] .track i:not(.on) { color: var(--muted); opacity: 0.65; }
 [data-theme='dark'] .sea-lane { stroke: #a8c7d4; }
 [data-theme='dark'] .map:not(.choosing) .region:not(.closed):not(.clickable):not(.next) :is(polygon, rect) { filter: brightness(0.88); }
@@ -758,6 +764,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .game header h1 { font-size: 19px; }
   .title-full { display: none; }
   .title-short { display: inline; }
+  .game .hdr-brand { overflow: hidden; }
   .hdr-actions { gap: 4px; }
   .hdr-actions button { padding: 6px 9px; min-height: 36px; }
   /* Order bar: one row that scrolls sideways. */
@@ -891,12 +898,12 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .players { grid-area: players; flex-direction: column; flex-wrap: nowrap; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; gap: 4px; min-height: 0; align-items: stretch; }
   /* Compact portrait player card so all 3 players remain visible even on 375x667. */
   .player { min-width: 0; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: 1px; column-gap: 3px; padding: 2px 5px 3px 10px; font-size: 11.5px; line-height: 1.2; }
-  .player .pname { flex: 1 0 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .player .phead { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 3px; min-width: 0; min-height: 15px; }
+  .player .pname { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .player .court { display: inline-flex; align-items: center; }
   .player .dot { min-width: 17px; height: 17px; font-size: 10.5px; margin-right: 2px; padding: 0 3px; }
   .player .pmeta { flex: 0 1 auto; font-size: 9.5px; white-space: nowrap; }
-  .pass-tag.off { visibility: hidden; } /* keeps its space, so the panel doesn't shift when it appears */
-  .pass-tag { flex: none; font-size: 9.5px; font-weight: 600; line-height: 1; padding: 2px 5px; border-radius: 999px; background: var(--done); color: var(--muted); border: 1px solid var(--line); }
+  .pass-tag { flex: none; font-size: 9px; font-weight: 600; line-height: 1.1; padding: 1.5px 5px; border-radius: 999px; background: var(--done); color: var(--muted); border: 1px solid var(--line); }
   .court-lbl { display: none; }
 
   /* Portrait Hints toggle + full-width expandable Standings sheet */
