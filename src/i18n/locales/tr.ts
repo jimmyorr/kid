@@ -409,6 +409,21 @@ const tr: TranslationTable = {
   'Advanced': 'Gelişmiş',
   'Advanced.': 'Gelişmiş.',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': 'Her oyuncu 3 Topla kartını kenara koyar ve 12 karttan 3 gizli gelişmiş kart alır. Kalanlar görülmeden oyun dışında kalır.',
+  'Tutorial': 'Eğitim',
+  'Tutorial complete': 'Eğitim tamamlandı',
+  'Tutorial · {step}/{total}': 'Eğitim · {step}/{total}',
+  'Exit': 'Çık',
+  'Try interactive tutorial': 'Etkileşimli eğitimi dene',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': 'Beraberlik kontrol yerine huzursuzluk ekler. {limit} huzursuzlukta {offshore} istila eder ve en çok tam set kazanır. Aksi halde 8 bölge sonunda en güçlü grubun saraydaki destekçileri kazanır.',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': '{faction} grubunun 3–2 öne geçmesi için {region} bölgesine 2 {faction} destekçisi yerleştir.',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': 'Bölgeler yukarıdaki sırayla belirlenir. Sırada {f2} grubunun 2–1 önde olduğu #1 ({region}) var. {f1} grubunu öne geçirmek için {card} oyna.',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': 'Kart oynadıktan sonra tahtadan sarayına 1 destekçi al. {region} bölgesinden {faction} al ({r1} bölgesine dokunma ki {faction} üstünlüğünü korusun).',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot} pas geçti. Herkes art arda pas geçince sıradaki bölge belirlenir. {region} bölgesini belirlemek için şimdi pas geç — {faction} 3–2 önde.',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': 'Sırada {f2} grubunun 2–1 önde olduğu #2 ({region}) var. {f2} almasın diye beraberlik için {card} oyna.',
+  'Now tap the other highlighted follower to complete the swap.': 'Takası tamamlamak için şimdi vurgulanan diğer destekçiye dokun.',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': '{r1} bölgesini 2–2 eşitlemek için {r1} içindeki {f1} ile {r2} içindeki {f2} destekçisine dokunup takas et.',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': '{region} bölgesinden sarayına {faction} al. Her gruptan bir tane tutmak tam set oluşturur — huzursuzluk istilayı tetiklerse çok işe yarar.',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot} pas geçti. {region} bölgesini belirlemek için pas geç — {f1} ve {f2} 2–2 eşit olduğundan hiçbir grup kazanmaz.',
 };
 
 export default tr;

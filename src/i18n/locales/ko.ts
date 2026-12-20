@@ -409,6 +409,21 @@ const ko: TranslationTable = {
   'Advanced': '상급',
   'Advanced.': '상급 규칙.',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': '각 플레이어는 집결 카드 3장을 빼고 12장 중 비밀 상급 카드 3장을 받습니다. 나머지는 보지 않은 채 게임에서 제외됩니다.',
+  'Tutorial': '튜토리얼',
+  'Tutorial complete': '튜토리얼 완료',
+  'Tutorial · {step}/{total}': '튜토리얼 · {step}/{total}',
+  'Exit': '나가기',
+  'Try interactive tutorial': '인터랙티브 튜토리얼 해보기',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': '동률이면 지배 대신 불안이 쌓입니다. 불안이 {limit}개가 되면 {offshore}가 침공해 완성 세트가 가장 많은 사람이 이깁니다. 아니면 8개 지역이 모두 결정된 뒤 가장 강한 세력의 궁정 추종자가 많은 사람이 승리합니다.',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': '{region}에 {faction} 추종자 2개를 놓아 {faction}이 3–2로 앞서게 하세요.',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': '지역은 위 순서대로 결정됩니다. 다음은 #1 ({region})이며 {f2}이 2–1로 앞서 있습니다. {card}을(를) 사용해 {f1}을 앞세우세요.',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': '카드를 쓰면 보드에서 추종자 1개를 궁정으로 가져옵니다. {r1}의 우세를 유지하도록 {region}에서 {faction}을 가져오세요.',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot}이(가) 패스했습니다. 모두가 연속으로 패스하면 다음 지역이 결정됩니다. 지금 패스해 {region}을 결정하세요 — {faction}이 3–2로 앞섭니다.',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': '다음은 #2 ({region})이며 {f2}이 2–1로 앞섭니다. {f2}에게 넘겨주는 대신 {card}을(를) 사용해 동률을 만드세요.',
+  'Now tap the other highlighted follower to complete the swap.': '이제 강조된 다른 추종자를 눌러 교환을 완료하세요.',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': '{r1}의 {f1}과 {r2}의 {f2}을 눌러 교환하고 {r1}을 2–2 동률로 만드세요.',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': '{region}에서 {faction}을 궁정으로 가져오세요. 모든 세력을 하나씩 모으면 완성 세트가 되어 침공 시 유리합니다.',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot}이(가) 패스했습니다. 지금 패스해 {region}을 결정하세요 — {f1}과 {f2}이 2–2 동률이라 어느 세력도 이기지 못합니다.',
 };
 
 export default ko;

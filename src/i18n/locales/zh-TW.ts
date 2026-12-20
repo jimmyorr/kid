@@ -409,6 +409,21 @@ const zhTW: TranslationTable = {
   'Advanced': '進階',
   'Advanced.': '進階規則。',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': '每名玩家拿出自己的3張集結牌，並從12張中秘密獲得3張進階牌。其餘的牌不看，移出遊戲。',
+  'Tutorial': '教學',
+  'Tutorial complete': '教學完成',
+  'Tutorial · {step}/{total}': '教學 · {step}/{total}',
+  'Exit': '離開',
+  'Try interactive tutorial': '體驗互動教學',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': '平手不會產生控制，而是增加動盪。累積 {limit} 個動盪時，{offshore}入侵，完整組合最多者勝；否則全部 8 個地區決出後，最強陣營宮廷追隨者最多者勝。',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': '向{region}放入 2 枚{faction}追隨者，使{faction}以 3–2 領先。',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': '各地區按上方順序依序結算。下一個是 #1（{region}），目前{f2}以 2–1 領先。打出{card}讓{f1}反超。',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': '每次出牌後，都要從版圖拿 1 枚追隨者進入你的宮廷。從{region}拿 1 枚{faction}（別動{r1}，以保持{faction}領先）。',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot}已跳過。當所有玩家連續跳過時，下一個地區立即結算。現在跳過以結算{region}（{faction}以 3–2 領先）。',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': '接下來是 #2（{region}），{f2}以 2–1 領先。打出{card}製造平手，別讓{f2}拿下它。',
+  'Now tap the other highlighted follower to complete the swap.': '現在點選另一枚高亮的追隨者完成交換。',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': '點選{r1}中的{f1}與{r2}中的{f2}進行交換，讓{r1}打成 2–2 平手。',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': '從{region}拿 1 枚{faction}到你的宮廷。每陣營各持有一枚即構成一套完整組合，若動盪引發入侵將非常關鍵。',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot}已跳過。現在跳過以結算{region}——{f1}與{f2}以 2–2 打平，雙方都不會獲勝。',
 };
 
 export default zhTW;

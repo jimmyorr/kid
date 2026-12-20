@@ -409,6 +409,21 @@ const uk: TranslationTable = {
   'Advanced': 'Розширена',
   'Advanced.': 'Розширена гра.',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': 'Кожен гравець відкладає свої 3 карти «Зібрати» й отримує 3 таємні розширені карти з 12. Решта лишаються поза грою, ніким не бачені.',
+  'Tutorial': 'Навчання',
+  'Tutorial complete': 'Навчання завершено',
+  'Tutorial · {step}/{total}': 'Навчання · {step}/{total}',
+  'Exit': 'Вийти',
+  'Try interactive tutorial': 'Пройти інтерактивне навчання',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': 'Нічия додає заворушення замість контролю. За {limit} заворушень {offshore} вторгається й перемагає найбільше повних наборів. Інакше після всіх 8 регіонів перемагають прибічники найсильнішої фракції при дворі.',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': 'Поставте 2 прибічників {faction} у {region}, щоб {faction} повела 3–2.',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': 'Регіони визначаються в порядку вгорі. Наступний — #1 ({region}), де {f2} веде 2–1. Зіграйте {card}, щоб вивести {f1} уперед.',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': 'Після розіграшу карти візьміть 1 прибічника з поля до свого двору. Візьміть {faction} із {region} (не чіпаючи {r1}, щоб {faction} зберегла перевагу).',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot} пасував. Коли всі пасують поспіль, визначається наступний регіон. Пасуйте зараз, щоб визначити {region} — {faction} веде 3–2.',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': 'Далі — #2 ({region}), де {f2} веде 2–1. Зіграйте {card}, щоб звести до нічиєї замість віддати регіон {f2}.',
+  'Now tap the other highlighted follower to complete the swap.': 'Тепер торкніться іншого підсвіченого прибічника, щоб завершити обмін.',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': 'Торкніться {f1} у {r1} і {f2} у {r2}, щоб обміняти їх і зрівняти {r1} до 2–2.',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': 'Візьміть {faction} із {region} до свого двору. По одному з кожної фракції утворює повний набір — корисно, якщо заворушення викличуть вторгнення.',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot} пасував. Пасуйте зараз, щоб визначити {region} — за нічиєї 2–2 між {f1} і {f2} жодна фракція не перемагає.',
 };
 
 export default uk;

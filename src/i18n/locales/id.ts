@@ -409,6 +409,21 @@ const id: TranslationTable = {
   'Advanced': 'Lanjutan',
   'Advanced.': 'Lanjutan.',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': 'Setiap pemain menyisihkan 3 kartu Kerahkan dan mendapat 3 kartu lanjutan rahasia dari 12. Sisanya tetap di luar permainan, tanpa dilihat.',
+  'Tutorial': 'Tutorial',
+  'Tutorial complete': 'Tutorial selesai',
+  'Tutorial · {step}/{total}': 'Tutorial · {step}/{total}',
+  'Exit': 'Keluar',
+  'Try interactive tutorial': 'Coba tutorial interaktif',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': 'Hasil seri menambah kerusuhan alih-alih kendali. Pada {limit} kerusuhan, {offshore} menyerbu dan set lengkap terbanyak menang. Jika tidak, setelah 8 wilayah diputuskan, pengikut faksi terkuat di istana yang menang.',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': 'Tempatkan 2 pengikut {faction} ke {region} agar {faction} unggul 3–2.',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': 'Wilayah diputuskan sesuai urutan di atas. #1 ({region}) berikutnya, tempat {f2} unggul 2–1. Mainkan {card} agar {f1} unggul.',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': 'Setelah memainkan kartu, ambil 1 pengikut dari papan ke istanamu. Ambil {faction} dari {region} (biarkan {r1} agar {faction} tetap unggul).',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot} lewat. Saat semua pemain lewat berturut-turut, wilayah berikutnya diputuskan. Lewat sekarang untuk memutuskan {region} — {faction} unggul 3–2.',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': 'Berikutnya #2 ({region}), tempat {f2} unggul 2–1. Mainkan {card} untuk memaksa seri alih-alih membiarkan {f2} mengambilnya.',
+  'Now tap the other highlighted follower to complete the swap.': 'Sekarang ketuk pengikut lain yang disorot untuk menyelesaikan pertukaran.',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': 'Ketuk {f1} di {r1} dan {f2} di {r2} untuk menukarnya sehingga {r1} seri 2–2.',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': 'Ambil {faction} dari {region} ke istanamu. Memiliki satu dari tiap faksi membentuk set lengkap — berguna jika kerusuhan memicu invasi.',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot} lewat. Lewat sekarang untuk memutuskan {region} — karena {f1} dan {f2} seri 2–2, tak ada faksi yang menang.',
 };
 
 export default id;

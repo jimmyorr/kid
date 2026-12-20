@@ -18,6 +18,7 @@ const SOURCE_FILES = [
   'src/ui/daily.ts',
   'src/ui/moveFx.ts',
   'src/ui/replay.ts',
+  'src/ui/tutorial.ts',
 ];
 
 function collectExpectedKeys(): Set<string> {

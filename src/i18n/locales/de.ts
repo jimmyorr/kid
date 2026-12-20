@@ -409,6 +409,21 @@ const de: TranslationTable = {
   'Advanced': 'Fortgeschritten',
   'Advanced.': 'Fortgeschritten.',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': 'Jeder legt seine 3 Sammeln-Karten beiseite und erhält 3 geheime Fortgeschritten-Karten aus 12. Die übrigen bleiben ungesehen aus dem Spiel.',
+  'Tutorial': 'Tutorial',
+  'Tutorial complete': 'Tutorial abgeschlossen',
+  'Tutorial · {step}/{total}': 'Tutorial · {step}/{total}',
+  'Exit': 'Beenden',
+  'Try interactive tutorial': 'Interaktives Tutorial starten',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': 'Ein Gleichstand sorgt für Unruhe statt Kontrolle. Bei {limit} Unruhe fällt {offshore} ein und die meisten vollständigen Sets gewinnen. Sonst gewinnen nach allen 8 Regionen die Gefolgsleute der stärksten Fraktion am Hof.',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': 'Setze 2 {faction}-Gefolgsleute nach {region}, damit {faction} 3–2 führt.',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': 'Regionen werden in der Reihenfolge oben entschieden. #1 ({region}) ist als Nächstes dran, wo {f2} 2–1 führt. Spiele {card}, um {f1} in Führung zu bringen.',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': 'Nach jeder gespielten Karte nimmst du 1 Gefolgsmann vom Brett an deinen Hof. Nimm {faction} aus {region} (lass {r1} in Ruhe, damit {faction} vorn bleibt).',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot} hat gepasst. Wenn alle nacheinander passen, wird die nächste Region entschieden. Passe jetzt für {region} — {faction} führt 3–2.',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': 'Als Nächstes kommt #2 ({region}), wo {f2} 2–1 führt. Spiele {card}, um ein Unentschieden zu erzwingen, statt {f2} die Region zu überlassen.',
+  'Now tap the other highlighted follower to complete the swap.': 'Tippe nun den anderen markierten Gefolgsmann an, um den Tausch abzuschließen.',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': 'Tippe {f1} in {r1} und {f2} in {r2} an, um sie zu tauschen — so steht es in {r1} 2–2.',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': 'Nimm {faction} aus {region} an deinen Hof. Je ein Gefolgsmann jeder Fraktion bildet ein vollständiges Set — wichtig, falls Unruhe eine Invasion auslöst.',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot} hat gepasst. Passe jetzt für {region} — bei 2–2 zwischen {f1} und {f2} gewinnt keine Fraktion.',
 };
 
 export default de;

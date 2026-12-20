@@ -28,6 +28,20 @@ import { courtLeads, type Lead } from './leads';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { mapDefs, pickBoardExtras, renderCoastBathymetry, renderCompassRose } from './cartography';
 import { OPPONENT_KINDS, parseRoomLink, parseSetupUrl, sanitizeSetup, stripSetupUrl, THEMES, type OpponentKind, type Setup, type Theme } from './setupUrl';
+import {
+  createTutorialState,
+  TUTORIAL_TOTAL_STEPS,
+  tutorialAdvance,
+  tutorialAllowsCard,
+  tutorialAllowsPass,
+  tutorialBotMove,
+  tutorialFilterTargets,
+  tutorialFocus,
+  tutorialPrompt,
+  tutorialStepNumber,
+  type TutorialFocus,
+  type TutorialState,
+} from './tutorial';
 import { cueForTransition, playCue } from './sound';
 import { createOnlineRoom, defaultServerUrl, isBrowserOnline, normalizeServerUrl, RoomConnection, type ConnectionStatus } from '../mp/client';
 import { deserializeState, normalizeRoomCode, type RoomView, type SeatConfig } from '../mp/protocol';
@@ -204,6 +218,8 @@ interface UI {
   logOpen?: boolean;
   /** Phones: the full "Where things stand" standings drawer is expanded. */
   hintsOpen?: boolean;
+  /** Active guided tutorial state, or null during normal play. */
+  tutorial: TutorialState | null;
   /** Setup screen: the inline player/opponent name inputs are expanded. */
   namesOpen?: boolean;
 }
@@ -224,8 +240,10 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 function save(ui: UI) {
   try {
-    if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id, dailyDate: ui.dailyDate }));
-    else localStorage.removeItem(SAVE_KEY);
+    if (!ui.tutorial) {
+      if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id, dailyDate: ui.dailyDate }));
+      else localStorage.removeItem(SAVE_KEY);
+    }
     localStorage.setItem(SETUP_KEY, JSON.stringify(ui.setup));
   } catch {
     /* storage unavailable */
@@ -428,6 +446,7 @@ const MP_ERRORS: Record<string, () => string> = {
 };
 
 function connectOnlineRoom(ui: UI, code: string) {
+  ui.tutorial = null;
   const server = effectiveServerUrl(ui);
   if (!server) {
     ui.mpError = t('Multiplayer server is unavailable.');
@@ -705,6 +724,7 @@ export function startApp(root: HTMLElement) {
     catchupAt: null,
     logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
     autoSchematic: SMALL_PHONE.matches,
+    tutorial: null,
   };
   ui.worker = createBotWorker(ui);
   // If iOS Safari/PWA suspends a Web Worker while backgrounded or in PiP, recover cleanly on return. The suspended
@@ -803,6 +823,7 @@ export function startApp(root: HTMLElement) {
 
 function newGame(ui: UI) {
   closeOnline(ui);
+  ui.tutorial = null;
   const map = MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const anyOtherHuman = ui.setup.bots.some((b) => b === 'human');
   const players = [
@@ -844,6 +865,7 @@ function newGame(ui: UI) {
 
 function startDaily(ui: UI) {
   closeOnline(ui);
+  ui.tutorial = null;
   const spec = dailySpec(todayKey());
   const players = [
     { name: ui.setup.name.trim() || 'You', bot: null },
@@ -876,6 +898,79 @@ function startDaily(ui: UI) {
   save(ui);
   render(ui);
   maybeBot(ui);
+}
+
+function startTutorial(ui: UI) {
+  if (ui.mp) return;
+  const resume =
+    ui.state && !ui.state.end && !ui.tutorial
+      ? {
+          state: ui.state,
+          history: ui.history.slice(),
+          timeline: ui.timeline.slice(),
+          dailyDate: ui.dailyDate,
+          logSeen: ui.logSeen,
+        }
+      : ui.tutorial?.resume;
+  const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
+  ui.showRules = false;
+  ui.confirmLeave = false;
+  ui.state = createTutorialState(map);
+  ui.autoSchematic = SMALL_PHONE.matches;
+  ui.autoPassPausedKey = undefined;
+  ui.timeline = [ui.state];
+  ui.replayAt = null;
+  ui.dailyDate = null;
+  ui.dailyCopied = false;
+  ui.sel = null;
+  ui.history = [];
+  ui.flash.clear();
+  resetCatchup(ui);
+  ui.logSeen = 0;
+  ui.logOpen = false;
+  ui.hintsOpen = false;
+  ui.tutorial = { step: 'rally', ...(resume ? { resume } : {}) };
+  cancelBot(ui);
+  resetZoom(ui.root);
+  render(ui);
+}
+
+function exitTutorial(ui: UI, mode: 'exit' | 'continue' | 'menu') {
+  const tut = ui.tutorial;
+  if (!tut) return;
+  cancelBot(ui);
+  resetCatchup(ui);
+  ui.sel = null;
+  ui.flash.clear();
+  ui.logOpen = false;
+  ui.hintsOpen = false;
+  if (mode === 'continue') {
+    ui.tutorial = null;
+    save(ui);
+    render(ui);
+    maybeBot(ui);
+    return;
+  }
+  if (mode === 'exit' && tut.resume) {
+    const r = tut.resume;
+    ui.tutorial = null;
+    ui.state = r.state;
+    ui.history = r.history;
+    ui.timeline = r.timeline;
+    ui.dailyDate = r.dailyDate;
+    ui.logSeen = r.logSeen;
+    ui.replayAt = null;
+    render(ui);
+    maybeBot(ui);
+    return;
+  }
+  ui.tutorial = null;
+  ui.state = null;
+  ui.history = [];
+  ui.timeline = [];
+  ui.replayAt = null;
+  ui.dailyDate = null;
+  render(ui);
 }
 
 function clearActiveFx(ui: UI) {
@@ -1014,6 +1109,7 @@ function commit(ui: UI, move0: Move, opts?: { auto?: boolean }) {
   const byHuman = before.players[before.current].bot === null;
   if (byHuman && move.kind !== 'summon' && !opts?.auto) ui.history.push(before);
   ui.state = applyMove(before, move);
+  if (ui.tutorial) ui.tutorial.step = tutorialAdvance(ui.tutorial, before, move);
   ui.timeline.push(ui.state);
   ui.replayAt = null;
   if (!before.end && ui.state.end) {
@@ -1097,6 +1193,24 @@ function maybeBot(ui: UI, afterHuman = false) {
   if (!s || s.end || ui.mp || ui.thinking) return;
   const level = s.players[s.current].bot;
   if (!level) return;
+  if (ui.tutorial) {
+    const tutMove = tutorialBotMove(ui.tutorial, s);
+    if (!tutMove) return;
+    clearBotTimers(ui);
+    ui.thinking = true;
+    const id = ++ui.requestId;
+    const pending: PendingBot = { id, state: s, level, startedAt: Date.now() };
+    ui.pendingBot = pending;
+    render(ui);
+    const seqMs = ui.activeFx ? fxSequenceMs(ui.activeFx) : 0;
+    const delay = Math.max(BOT_ACT_AFTER_HUMAN_MS, seqMs > 0 ? seqMs + 280 : 0);
+    ui.botTimer = window.setTimeout(() => {
+      ui.botTimer = undefined;
+      if (!isBotRequestLive(ui, pending)) return;
+      commitBotMove(ui, pending, tutMove);
+    }, delay);
+    return;
+  }
   clearBotTimers(ui);
   ui.thinking = true;
   const id = ++ui.requestId;
@@ -1241,6 +1355,10 @@ function clickables(ui: UI): Clickables {
   const s = ui.state!;
   const c: Clickables = { regions: new Set(), chips: new Set(), slots: new Set(), prompt: '' };
   if (s.end) return c;
+  if (ui.tutorial) {
+    const tTargets = tutorialFilterTargets(ui.tutorial, s, ui.sel);
+    return { ...tTargets, prompt: tutorialPrompt(ui.tutorial, s, ui.sel) };
+  }
   const seat = viewerSeat(ui);
   if (!canAct(ui) || seat === null) {
     const cur = s.players[s.current];
@@ -1725,6 +1843,26 @@ function onClick(ui: UI, e: Event) {
     (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
   }
+  if (act === 'tutorial') {
+    startTutorial(ui);
+    return;
+  }
+  if (act === 'tut-exit') {
+    exitTutorial(ui, 'exit');
+    return;
+  }
+  if (act === 'tut-continue') {
+    exitTutorial(ui, 'continue');
+    return;
+  }
+  if (act === 'tut-menu') {
+    exitTutorial(ui, 'menu');
+    return;
+  }
+  if (act === 'menu' && ui.tutorial) {
+    exitTutorial(ui, 'exit');
+    return;
+  }
   if (act === 'menu' && s && !s.end) {
     ui.confirmLeave = true;
     render(ui);
@@ -1792,7 +1930,7 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'undo') {
-    if (ui.mp) return;
+    if (ui.mp || ui.tutorial) return;
     const prev = ui.history.pop();
     if (prev) {
       ui.state = prev;
@@ -1815,6 +1953,7 @@ function onClick(ui: UI, e: Event) {
   switch (act) {
     case 'card':
       if (s.phase === 'act') {
+        if (ui.tutorial && !tutorialAllowsCard(ui.tutorial, s, n)) break;
         ui.hintsOpen = false;
         cardStart(ui, n);
       }
@@ -1826,6 +1965,7 @@ function onClick(ui: UI, e: Event) {
       break;
     case 'pass':
       if (s.phase === 'act') {
+        if (ui.tutorial && !tutorialAllowsPass(ui.tutorial, s)) break;
         ui.hintsOpen = false;
         commit(ui, { kind: 'pass' });
       }
@@ -2129,7 +2269,7 @@ const AUTO_PASS_MS = 3000;
 /** When it's your turn and you have no cards left, passing is the only move: the key names that moment, else ''. */
 function autoPassKey(ui: UI): string {
   const s = ui.state;
-  if (!s || s.phase !== 'act' || ui.sel || !canAct(ui)) return '';
+  if (!s || ui.tutorial || s.phase !== 'act' || ui.sel || !canAct(ui)) return '';
   if (ui.replayAt !== null || ui.catchupAt !== null || ui.showSettings || ui.showRules || ui.confirmLeave) return '';
   if (ui.logOpen || ui.hintsOpen || ROTATE_NOTICE.matches || document.hidden) return '';
   if (hasPlayable(s.players[s.current])) return '';
@@ -2307,6 +2447,7 @@ function renderSetup(ui: UI): string {
     </section>
     <div class="setup-actions">
       <button data-act="start" class="primary setup-cta">${esc(t('Start game'))}</button>
+      <button data-act="tutorial" class="ghost setup-rules">${esc(t('Tutorial'))}</button>
       <button data-act="rules" class="ghost setup-rules">${esc(t('Rules'))}</button>
     </div>
     <section class="setup-card mp-box">
@@ -2733,11 +2874,11 @@ function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null, stacked 
 }
 
 /** Portrait board overlay HUD: bottom Supply pill (side-by-side) or Unrest+Supply bar + optional Hints pill (stacked). */
-function renderBoardHud(ui: UI, viewUi: UI, s: GameState, fx: MoveFx | null, stacked: boolean, showHints: boolean): string {
+function renderBoardHud(ui: UI, viewUi: UI, s: GameState, fx: MoveFx | null, stacked: boolean, showHints: boolean, tutFocus?: TutorialFocus | null): string {
   const supply = renderBoardSupplyPill(ui, s, fx, stacked);
   if (!stacked) return supply;
   const hints = showHints ? `<div class="board-hints">${renderPortraitHintsToggle(ui, s)}</div>` : '';
-  return `${hints}<div class="board-hud">${renderTrack(viewUi)}${supply}</div>`;
+  return `${hints}<div class="board-hud">${renderTrack(viewUi, tutFocus)}${supply}</div>`;
 }
 
 /** Compact portrait Hints strip at the top of `.players` (or top-right of `.board` when stacked) that expands the full-width Standings sheet cleanly over the board. */
@@ -2763,6 +2904,7 @@ function renderPlayersInner(
   leads: Lead[][],
   showInlineHints: boolean,
   liveEnd: boolean,
+  tutFocus?: TutorialFocus | null,
 ): string {
   const hintsBtn = showInlineHints && ui.setup.hints && !liveEnd ? renderPortraitHintsToggle(ui, s) : '';
   // Upright phones: tag each player who has passed since the last card was played, as they'd say at the table.
@@ -2784,7 +2926,8 @@ function renderPlayersInner(
       const cardTxt = nCards === 1 ? t('1 card') : t('{n} cards', { n: nCards });
       const setTxt = nSets === 1 ? t('1 set') : t('{n} sets', { n: nSets });
       const passTag = PORTRAIT.matches && passedNow.has(i) ? `<span class="pass-tag">${esc(t('Passed'))}</span>` : '';
-      return `<div class="player ${active ? 'active' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
+      const courtFocus = Boolean(tutFocus?.court && i === 0);
+      return `<div class="player ${active ? 'active' : ''}${courtFocus ? ' tut-focus' : ''}" ${leadTitle(s, leads[i])}>${leadStripe(s, leads[i])}
         <div class="phead"><div class="pname">${connDot}${esc(displayName(p.name))}${ui.mp && seat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : ''}${spin}</div>${passTag}</div>
         <div class="court"><span class="court-lbl">${esc(t('court'))}:</span> ${[0, 1, 2]
           .map((f) => {
@@ -2867,9 +3010,14 @@ function renderGame(ui: UI): string {
   const stacked = isStackedPortrait(s.map);
   const mpBadge = ui.mp
     ? `<button data-act="mp-copy" class="ghost mp-pill" title="${esc(t('Copy room invite link'))}"><span class="mp-dot ${ui.mp.status}"></span>${esc(ui.mp.copied ? t('Copied!') : ui.mp.conn.code)}</button>`
-    : ui.dailyDate
-      ? `<span class="daily-badge" title="${esc(t('Daily Challenge {date}', { date: ui.dailyDate }))}">${esc(t('Daily'))}</span>`
-      : '';
+    : ui.tutorial
+      ? `<span class="daily-badge tut-badge">${esc(t('Tutorial'))}</span>`
+      : ui.dailyDate
+        ? `<span class="daily-badge" title="${esc(t('Daily Challenge {date}', { date: ui.dailyDate }))}">${esc(t('Daily'))}</span>`
+        : '';
+  const tut = ui.tutorial;
+  const tutDone = tut?.step === 'done';
+  const tutFocus = tut && !scrubbing && !playingCatchup ? tutorialFocus(tut, s, Boolean(ui.sel)) : null;
   const fullTitle = mapTitle(s.map);
   const tp = titleParts(s.map);
   const mapDisplay = tp.name;
@@ -2885,14 +3033,21 @@ function renderGame(ui: UI): string {
   // phones the map fills the board, so the banner would cover region names: there it only shows while replaying
   // opponent moves, and a pass shows as a tag on the player's panel instead (renderPlayersInner).
   const banner = live.end || (portrait && !playingCatchup) ? '' : renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
-  const boardHud = portrait ? renderBoardHud(ui, viewUi, s, fx, stacked, Boolean(ui.setup.hints) && !live.end) : '';
+  const boardHud = portrait ? renderBoardHud(ui, viewUi, s, fx, stacked, Boolean(ui.setup.hints) && !live.end, tutFocus) : '';
   const promptText = playingCatchup
     ? t('Replaying opponent moves ({n}/{total})', { n: ui.catchupAt! + 1, total: ui.catchup.length })
     : cl.prompt;
   const promptHtml =
-    !playingCatchup && (ui.sel?.kind === 'gather' || ui.sel?.kind === 'rally')
+    !playingCatchup && (tut || ui.sel?.kind === 'gather' || ui.sel?.kind === 'rally')
       ? formatPlacementPrompt(s, promptText)
       : esc(promptText);
+  const tutBar = tut
+    ? `<div class="tut-bar"><span class="tut-step">${esc(
+        tutDone
+          ? t('Tutorial complete')
+          : t('Tutorial · {step}/{total}', { step: tutorialStepNumber(tut.step), total: TUTORIAL_TOTAL_STEPS }),
+      )}</span><button type="button" data-act="tut-exit" class="ghost tut-exit">${esc(t('Exit'))}</button></div>`
+    : '';
   const portraitHintsSheet =
     portrait && ui.setup.hints && ui.hintsOpen && !live.end
       ? `<div class="hints-sheet">${renderStandings(ui)}<button type="button" class="ghost hints-close" data-act="hints-toggle" aria-label="${esc(t('Close hints'))}">▴</button></div>`
@@ -2909,18 +3064,18 @@ function renderGame(ui: UI): string {
         ${mpBadge}
       </div>
       <div class="hdr-actions">
-        ${ui.mp ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="${esc(t('Take back your last action'))}" aria-label="${esc(t('Undo'))}">${ICONS.undo}<span class="lbl">${esc(t('Undo'))}</span></button>`}
+        ${ui.mp || tut ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="${esc(t('Take back your last action'))}" aria-label="${esc(t('Undo'))}">${ICONS.undo}<span class="lbl">${esc(t('Undo'))}</span></button>`}
         <button data-act="rules" class="ghost" title="${esc(t('How to play'))}" aria-label="${esc(t('Help'))}">${ICONS.help}<span class="lbl">${esc(t('Help'))}</span></button>
-        <button data-act="menu" class="ghost" title="${esc(ui.mp ? t('Leave room') : t('New game'))}" aria-label="${esc(ui.mp ? t('Leave room') : t('New game'))}">${ICONS.newGame}<span class="lbl">${esc(ui.mp ? t('Leave') : t('New game'))}</span></button>
+        <button data-act="menu" class="ghost" title="${esc(ui.mp ? t('Leave room') : tut ? t('Exit') : t('New game'))}" aria-label="${esc(ui.mp ? t('Leave room') : tut ? t('Exit') : t('New game'))}">${ICONS.newGame}<span class="lbl">${esc(ui.mp ? t('Leave') : tut ? t('Exit') : t('New game'))}</span></button>
         ${settingsButton()}
       </div>
     </header>
-    ${renderOrder(viewUi, cl)}
-    ${stacked ? '' : renderTrack(viewUi)}
+    ${renderOrder(viewUi, cl, tutFocus)}
+    ${stacked ? '' : renderTrack(viewUi, tutFocus)}
     <section class="board">${renderMap(viewUi, cl)}${banner}${boardHud}</section>
     <section class="status">
       <div class="players">
-        ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, portrait && !stacked, !!live.end)}
+        ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, portrait && !stacked, !!live.end, tutFocus)}
       </div>
       ${WIDE.matches ? '' : renderLog(viewUi)}
       ${portraitHintsSheet}
@@ -2929,14 +3084,17 @@ function renderGame(ui: UI): string {
       ${
         live.end
           ? renderEnd(ui)
-          : `<div class="prompt ${myTurn ? 'mine' : ''}">
-        <div class="prompt-text" aria-live="polite">${playingCatchup || cl.confirm ? '' : renderPromptSteps(ui, s)}<span>${promptHtml}</span></div>
+          : `<div class="prompt ${myTurn || tutDone ? 'mine' : ''}${tut ? ' tut-prompt' : ''}">
+        ${tutBar}
+        <div class="prompt-text" aria-live="polite">${playingCatchup || cl.confirm || tutDone ? '' : renderPromptSteps(ui, s)}<span>${promptHtml}</span></div>
         ${ui.mp?.error ? `<div class="mp-err">${esc(ui.mp.error)}</div>` : ''}
         <div class="row${cl.choices?.length ? ' seal-row' : ''}">
           ${
             playingCatchup
               ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Next move'))}">▶</button><button data-act="catchup-stop" class="primary">${esc(t('Done'))}</button>`
-              : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary"${ch.html ? ` aria-label="${esc(ch.label)}"` : ''}>${ch.html ?? esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel ? `<button data-act="pass" class="primary">${esc(t('Pass'))}${autoPassKey(ui) ? ` <span class="pass-count">${autoPassLeft(ui)}</span>` : ''}</button>` : ''}`
+              : tutDone
+                ? `<button data-act="tut-continue" class="primary">${esc(t('Keep playing'))}</button><button data-act="tut-menu" class="ghost">${esc(t('New game'))}</button>`
+                : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary"${ch.html ? ` aria-label="${esc(ch.label)}"` : ''}>${ch.html ?? esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${!tut && myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel && (!tut || tutorialAllowsPass(tut, s)) ? `<button data-act="pass" class="primary${tutFocus?.pass ? ' tut-focus' : ''}">${esc(t('Pass'))}${autoPassKey(ui) ? ` <span class="pass-count">${autoPassLeft(ui)}</span>` : ''}</button>` : ''}`
           }
         </div>
       </div>
@@ -2949,12 +3107,15 @@ function renderGame(ui: UI): string {
           ${me.hand
             .map((c, i) => {
               const fd = c.faction !== undefined ? s.map.factions[c.faction] : null;
-              const usable = myTurn && s.phase === 'act' && isPlayable(c);
+              const usable = myTurn && s.phase === 'act' && isPlayable(c) && (!tut || tutorialAllowsCard(tut, s, i));
+              const cardFocus = Boolean(
+                tutFocus?.cardKind && c.kind === tutFocus.cardKind && (c.kind !== 'rally' || c.faction === 0),
+              );
               const emptySupply =
                 (c.kind === 'rally' && s.supply[c.faction!] === 0) ||
                 (c.kind === 'gather' && s.supply.every((n) => n === 0));
               // aria-disabled rather than disabled, so a long press can still show the card's text on an opponent's turn.
-              return `<button class="card ${selCard === i ? 'selected' : ''} ${emptySupply ? 'supply-empty' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
+              return `<button class="card ${selCard === i ? 'selected' : ''} ${emptySupply ? 'supply-empty' : ''}${cardFocus ? ' tut-focus' : ''}" data-act="card" data-n="${i}" ${usable ? '' : 'aria-disabled="true"'} title="${esc(cardHelp(s, c))}" data-help="${esc(cardHelp(s, c))}" ${fd ? `style="--fc:${fd.color}"` : ''}>
                 <span class="card-head"><span class="card-name">${esc(localizeCard(s, c)).replace(/-/g, '\u2011')}</span>${cardIcon(s, c, true)}</span><span class="card-help">${esc(cardShort(s, c))}</span></button>`;
             })
             .join('') ||
@@ -2977,10 +3138,13 @@ function renderModals(ui: UI): string {
   if (ui.showRules) {
     const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : undefined;
     const rulesMap = s?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
+    const tutBtn = !ui.mp && !ui.tutorial
+      ? `<div class="rules-tut"><button type="button" data-act="tutorial" class="primary">${esc(t('Try interactive tutorial'))}</button></div>`
+      : '';
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-t">
       <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="rules-head"><h2 id="rules-t">${esc(t('How to play'))}</h2><button data-act="rules-close" class="ghost" aria-label="${esc(t('Close rules'))}">✕</button></div>
-      <div class="rules-body" tabindex="0">${rulesHtml(rulesMap, !!(s ? s.advanced : ui.mp?.room ? ui.mp.room.advanced : ui.setup.advanced))}</div>
+      <div class="rules-body" tabindex="0">${tutBtn}${rulesHtml(rulesMap, !!(s ? s.advanced : ui.mp?.room ? ui.mp.room.advanced : ui.setup.advanced))}</div>
     </div></div>`);
   }
   if (ui.confirmLeave && s) {
@@ -2998,14 +3162,14 @@ function renderModals(ui: UI): string {
 }
 
 /** The unrest track shown on phones, where the board leaves the offshore label off. Uses a short fixed label so it never truncates. */
-function renderTrack(ui: UI): string {
+function renderTrack(ui: UI, tutFocus?: TutorialFocus | null): string {
   const s = ui.state!;
   const label = t('Unrest');
   const slots = Array.from({ length: UNREST_LIMIT }, (_, i) => {
     const fa = flashAttrs(ui, `u:${i}`);
     return `<i class="${i < s.unrest ? 'on' : ''} ${fa.cls}" ${fa.style ? `style="${fa.style}"` : ''}>✕</i>`;
   }).join('');
-  return `<div class="track" title="${esc(t('{offshore} invades at {limit} unrest', { offshore: localizeOffshore(s.map), limit: UNREST_LIMIT }))}" aria-label="${esc(t('Unrest {n} of {limit}', { n: s.unrest, limit: UNREST_LIMIT }))}"><span class="track-name">${esc(label)}</span><span class="track-slots">${slots}</span></div>`;
+  return `<div class="track${tutFocus?.track ? ' tut-focus' : ''}" title="${esc(t('{offshore} invades at {limit} unrest', { offshore: localizeOffshore(s.map), limit: UNREST_LIMIT }))}" aria-label="${esc(t('Unrest {n} of {limit}', { n: s.unrest, limit: UNREST_LIMIT }))}"><span class="track-name">${esc(label)}</span><span class="track-slots">${slots}</span></div>`;
 }
 
 /** The game log. On portrait phones it shows only the latest moves until tapped. */
@@ -3042,7 +3206,7 @@ function leadTitle(s: GameState, leads: Lead[]): string {
   return `title="${esc(t('Wins if {factions} ends on top', { factions: parts.join(t(' or ')) }))}"`;
 }
 
-function renderOrder(ui: UI, cl: Clickables): string {
+function renderOrder(ui: UI, cl: Clickables, tutFocus?: TutorialFocus | null): string {
   const s = ui.state!;
   const next = s.end ? -1 : nextSlot(s);
   const sel = ui.sel?.kind === 'bargain' ? ui.sel.slots : [];
@@ -3080,7 +3244,7 @@ function renderOrder(ui: UI, cl: Clickables): string {
       const fxSlot =
         ui.activeFx &&
         (ui.activeFx.swappedSlots?.includes(i) || ui.activeFx.sealedSlot === i);
-      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', lit ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fxSlot ? 'flash' : fa.cls].join(' ');
+      const cls = ['slot', o.resolved ? 'done' : '', i === next ? 'next' : '', lit ? 'clickable' : '', sel.includes(i) ? 'picked' : '', previewing && sel.includes(i) ? 'preview' : '', fxSlot ? 'flash' : fa.cls, tutFocus?.slot === i ? 'tut-focus' : ''].join(' ');
       const sealed = o.sealed && !o.resolved;
       const label = `#${i + 1} ${r.name}${sealed ? `, ${t('sealed')}` : ''}${statusText}${i === next ? `, ${t('next')}` : ''}`;
       return `<button class="${cls}" ${!fxSlot && fa.style ? `style="${fa.style}"` : ''} data-act="slot" data-n="${i}" title="${esc(r.name)}" aria-label="${esc(label)}" ${clickable ? '' : 'aria-disabled="true"'}>

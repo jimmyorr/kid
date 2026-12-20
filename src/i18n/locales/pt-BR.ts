@@ -409,6 +409,21 @@ const ptBR: TranslationTable = {
   'Advanced': 'Avançado',
   'Advanced.': 'Avançado.',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': 'Cada jogador separa suas 3 cartas de Reunir e recebe 3 cartas avançadas secretas de 12. As demais ficam fora do jogo, sem serem vistas.',
+  'Tutorial': 'Tutorial',
+  'Tutorial complete': 'Tutorial concluído',
+  'Tutorial · {step}/{total}': 'Tutorial · {step}/{total}',
+  'Exit': 'Sair',
+  'Try interactive tutorial': 'Experimentar tutorial interativo',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': 'Um empate adiciona agitação em vez de controle. Com {limit} agitações, {offshore} invade e vencem mais conjuntos completos. Caso contrário, após as 8 regiões, vencem os seguidores da facção mais forte na corte.',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': 'Coloque 2 seguidores {faction} em {region} para {faction} liderar por 3–2.',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': 'As regiões são decididas na ordem acima. #1 ({region}) é a próxima, onde {f2} lidera 2–1. Jogue {card} para colocar {f1} na frente.',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': 'Após jogar uma carta, pegue 1 seguidor do tabuleiro para a sua corte. Pegue {faction} de {region} (deixando {r1} intacta para {faction} manter a vantagem).',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot} passou. Quando todos passam seguidamente, a próxima região é decidida. Passe agora para decidir {region} — {faction} lidera 3–2.',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': 'A próxima é #2 ({region}), onde {f2} lidera 2–1. Jogue {card} para forçar um empate em vez de deixá-la para {f2}.',
+  'Now tap the other highlighted follower to complete the swap.': 'Agora toque no outro seguidor destacado para concluir a troca.',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': 'Toque em {f1} em {r1} e em {f2} em {r2} para trocá-los, empatando {r1} em 2–2.',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': 'Pegue {faction} de {region} para a sua corte. Ter um de cada facção forma um conjunto completo — útil se a agitação provocar uma invasão.',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot} passou. Passe agora para decidir {region} — com {f1} e {f2} empatados em 2–2, nenhuma facção vence.',
 };
 
 export default ptBR;

@@ -409,6 +409,21 @@ const pl: TranslationTable = {
   'Advanced': 'Zaawansowany',
   'Advanced.': 'Zaawansowany.',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': 'Każdy gracz odkłada swoje 3 karty Zwołaj i dostaje 3 tajne karty zaawansowane z 12. Reszta zostaje poza grą, nieodkryta.',
+  'Tutorial': 'Samouczek',
+  'Tutorial complete': 'Samouczek ukończony',
+  'Tutorial · {step}/{total}': 'Samouczek · {step}/{total}',
+  'Exit': 'Wyjdź',
+  'Try interactive tutorial': 'Wypróbuj interaktywny samouczek',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': 'Remis dodaje niepokój zamiast kontroli. Przy {limit} niepokojach {offshore} najeżdża i wygrywa najwięcej pełnych zestawów. W przeciwnym razie, po 8 regionach wygrywają stronnicy najsilniejszej frakcji na dworze.',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': 'Umieść 2 stronników frakcji {faction} w regionie {region}, aby {faction} prowadziła 3–2.',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': 'Regiony rozstrzyga się w kolejności powyżej. Następny jest #1 ({region}), gdzie {f2} prowadzi 2–1. Zagraj {card}, aby {f1} wyszła na prowadzenie.',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': 'Po zagraniu karty zabierz 1 stronnika z planszy na swój dwór. Weź {faction} z regionu {region} (zostawiając {r1}, by {faction} utrzymała przewagę).',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot} spasował. Gdy wszyscy gracze spasują po kolei, rozstrzyga się kolejny region. Spasuj teraz, aby rozstrzygnąć {region} — {faction} prowadzi 3–2.',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': 'Następny jest #2 ({region}), gdzie {f2} prowadzi 2–1. Zagraj {card}, aby wymusić remis zamiast oddawać go frakcji {f2}.',
+  'Now tap the other highlighted follower to complete the swap.': 'Teraz stuknij drugiego podświetlonego stronnika, aby zakończyć zamianę.',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': 'Stuknij {f1} w {r1} i {f2} w {r2}, aby ich zamienić i wyrównać {r1} na 2–2.',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': 'Weź {faction} z {region} na swój dwór. Po jednym stronniku z każdej frakcji tworzy pełny zestaw — cenny, gdy niepokój wywoła inwazję.',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot} spasował. Spasuj teraz, aby rozstrzygnąć {region} — przy remisie 2–2 między {f1} i {f2} żadna frakcja nie wygrywa.',
 };
 
 export default pl;

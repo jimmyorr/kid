@@ -409,6 +409,21 @@ const ja: TranslationTable = {
   'Advanced': '上級',
   'Advanced.': '上級ルール。',
   'Each player sets aside their 3 Rally cards and is dealt 3 secret Advanced cards from 12. The rest stay out of the game, unseen.': '各プレイヤーは集結カード3枚を取り除き、12枚から秘密の上級カードを3枚受け取ります。残りは見ないままゲームから除きます。',
+  'Tutorial': 'チュートリアル',
+  'Tutorial complete': 'チュートリアル完了',
+  'Tutorial · {step}/{total}': 'チュートリアル · {step}/{total}',
+  'Exit': '終了',
+  'Try interactive tutorial': '対話チュートリアルを試す',
+  'A tie adds unrest instead of control. At {limit} unrest, {offshore} invades and most complete sets wins. Otherwise, after all 8 regions, the strongest faction’s court followers win.': '同数だと支配ではなく不穏が増えます。不穏が{limit}つ溜まると{offshore}が侵略し、3勢力セット最多が勝利。それ以外は全8地域決着後、最強勢力の支持者最多が勝利します。',
+  'Place 2 {faction} followers into {region} so {faction} leads 3–2.': '{region}に{faction}の支持者を2つ置いて、{faction}を3–2でリードさせましょう。',
+  'Regions are decided in the order above. #1 ({region}) is next, where {f2} leads 2–1. Play {card} to put {f1} ahead.': '地域は上の順に決着します。次は#1（{region}）で、{f2}が2–1でリード中。{card}を使って{f1}を逆転させましょう。',
+  'After playing a card, take 1 follower from the board into your court. Take {faction} from {region} (leaving {r1} alone so {faction} keeps its lead).': 'カードを使ったら、盤上から支持者1つを自分の宮廷に取ります。{r1}のリードを保つため、{region}から{faction}を取りましょう。',
+  '{bot} passed. When every player passes in a row, the next region is decided. Pass now to decide {region} — {faction} leads 3–2.': '{bot}がパスしました。全員が連続パスすると次の地域が決着します。パスして{region}を決めましょう（{faction}が3–2でリード中）。',
+  'Next up is #2 ({region}), where {f2} leads 2–1. Play {card} to force a tie instead of letting {f2} take it.': '次は#2（{region}）で、{f2}が2–1でリード中。{f2}に取らせないよう、{card}で同数に持ち込みましょう。',
+  'Now tap the other highlighted follower to complete the swap.': 'もう一方の強調された支持者をタップして交換を完了します。',
+  'Tap {f1} in {r1} and {f2} in {r2} to swap them, tying {r1} at 2–2.': '{r1}の{f1}と{r2}の{f2}をタップして交換し、{r1}を2–2の同数にしましょう。',
+  'Take {faction} from {region} into your court. Holding one of each faction gives you a complete set — handy if unrest triggers an invasion.': '{region}から{faction}を宮廷に取りましょう。全勢力を1つずつ揃えると完全セットになり、侵略エンドで有利になります。',
+  '{bot} passed. Pass now to decide {region} — with {f1} and {f2} tied 2–2, neither faction wins.': '{bot}がパスしました。パスして{region}を決めましょう。{f1}と{f2}が2–2の同数なのでどちらも勝ちません。',
 };
 
 export default ja;
