@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ADVANCED_DECK, opsMoves, wildcardHolder } from '../src/engine/advanced';
-import { applyMove, cloneState, createGame, crowningResult, findLegalMove, isNoEffect, legalMoves, total } from '../src/engine/game';
+import { applyMove, cloneState, createGame, crowningResult, findLegalMove, invasionResult, isNoEffect, legalMoves, total } from '../src/engine/game';
 import { makeRng } from '../src/engine/rng';
 import type { Card, Counts, GameState, Move } from '../src/engine/types';
 import { formatEndExplanation, formatLogEvent } from '../src/i18n/format';
@@ -148,7 +148,7 @@ describe('advanced cards', () => {
     expect(s.players[0].played!.map((c) => c.kind)).toEqual(['mimic']);
   });
 
-  it('Wildcard counts toward the strongest faction and wins a full tie', () => {
+  it('Wildcard counts toward the strongest faction and wins a full tie at crowning, but does not count in an invasion', () => {
     const s = blank([{ kind: 'wildcard' }]);
     s.players[1].hand = [];
     s.showdowns = [{ region: 0, winner: 0 }];
@@ -158,5 +158,36 @@ describe('advanced cards', () => {
     const end = crowningResult(cloneState(s));
     expect(end.winners).toEqual([0]);
     expect(end.explanation.join(' ')).toMatch(/Wildcard/);
+
+    // In an invasion, Wildcard does not add a follower to complete a set or appear in the explanation.
+    const inv = blank([{ kind: 'wildcard' }]);
+    inv.players[0].court = [2, 2, 1];
+    inv.players[1].court = [2, 2, 2];
+    const invEnd = invasionResult(cloneState(inv));
+    inv.end = invEnd;
+    expect(invEnd.winners).toEqual([1]);
+    expect(invEnd.explanation.join(' ')).not.toMatch(/Wildcard/);
+    expect(formatEndExplanation(inv).join(' ')).not.toMatch(/Wildcard/);
+  });
+
+  it('Sweep requires removing two followers when any eligible region can do so', () => {
+    const s = blank([{ kind: 'sweep', faction: 2 }]);
+    // Yellow's home is open; find two regions bordering it.
+    const home = idx(longIsland.factions[2].home);
+    const [rPartial, rFull] = s.adj[home];
+    // rPartial has only 1 Yellow; rFull has 1 Yellow + 1 Red.
+    s.regions[rPartial].followers = [0, 0, 1];
+    s.regions[rFull].followers = [1, 0, 1];
+    s.supply[0] -= 1;
+    s.supply[2] -= 2;
+    const moves = opsMoves(s, 0, s.players[0].hand[0]);
+    expect(moves.length).toBeGreaterThan(0);
+    expect(moves.every((m) => m.ops[0].r === rFull && m.ops.filter((o) => o.t === 'del').length === 2)).toBe(true);
+
+    // When only rPartial remains with Yellow, falling back to 1 removal is allowed.
+    s.regions[rFull].followers = [0, 0, 0];
+    const fallback = opsMoves(s, 0, s.players[0].hand[0]);
+    expect(fallback.length).toBeGreaterThan(0);
+    expect(fallback.every((m) => m.ops[0].r === rPartial && m.ops.filter((o) => o.t === 'del').length === 1)).toBe(true);
   });
 });

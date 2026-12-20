@@ -342,34 +342,38 @@ function movesForSpec(s: GameState, card: number, c: Card): CardMove[] {
       break;
     }
     case 'scheme': {
-      for (let ra = 0; ra < R; ra++) {
-        if (!isOpen(s, ra)) continue;
-        for (const rb of s.adj[ra]) {
-          if (!isOpen(s, rb)) continue;
-          const fb = s.regions[rb].followers;
-          const n = total(fb);
-          if (!n) continue;
-          const pairs: number[][] = [];
-          if (n >= 2) {
-            for (let x = 0; x < 3; x++)
-              for (let y = x; y < 3; y++) {
-                if (x === y ? fb[x] >= 2 : fb[x] >= 1 && fb[y] >= 1) pairs.push([x, y]);
+      // Full 1-for-2 swap if any bordering open pair allows it; only fall back to 1-for-1 otherwise.
+      for (const nb of [2, 1]) {
+        for (let ra = 0; ra < R; ra++) {
+          if (!isOpen(s, ra)) continue;
+          for (const rb of s.adj[ra]) {
+            if (!isOpen(s, rb)) continue;
+            const fb = s.regions[rb].followers;
+            const n = total(fb);
+            if (nb === 2 ? n < 2 : n !== 1) continue;
+            const pairs: number[][] = [];
+            if (nb === 2) {
+              for (let x = 0; x < 3; x++)
+                for (let y = x; y < 3; y++) {
+                  if (x === y ? fb[x] >= 2 : fb[x] >= 1 && fb[y] >= 1) pairs.push([x, y]);
+                }
+            } else {
+              for (let x = 0; x < 3; x++) if (fb[x]) pairs.push([x]);
+            }
+            for (let fa = 0; fa < 3; fa++) {
+              if (!s.regions[ra].followers[fa]) continue;
+              for (const b of pairs) {
+                // 1-for-1 of the same faction changes nothing. (1-for-2 of the same faction is a real
+                // +1/-1 shift between the regions, so it stays legal.)
+                if (b.length === 1 && b[0] === fa) continue;
+                const rec = { player: s.current, aRegion: ra, aOut: [fa], bRegion: rb, bOut: b };
+                if (undoesLastSwap(s, rec)) continue;
+                out.push({ kind: 'scheme', card, a: { region: ra, faction: fa }, region: rb, b });
               }
-          } else {
-            for (let x = 0; x < 3; x++) if (fb[x]) pairs.push([x]);
-          }
-          for (let fa = 0; fa < 3; fa++) {
-            if (!s.regions[ra].followers[fa]) continue;
-            for (const b of pairs) {
-              // 1-for-1 of the same faction changes nothing. (1-for-2 of the same faction is a real
-              // +1/-1 shift between the regions, so it stays legal.)
-              if (b.length === 1 && b[0] === fa) continue;
-              const rec = { player: s.current, aRegion: ra, aOut: [fa], bRegion: rb, bOut: b };
-              if (undoesLastSwap(s, rec)) continue;
-              out.push({ kind: 'scheme', card, a: { region: ra, faction: fa }, region: rb, b });
             }
           }
         }
+        if (out.length) break;
       }
       if (!out.length) out.push({ kind: 'scheme', card, a: null, region: null, b: [] });
       break;
@@ -783,12 +787,13 @@ function best(ids: number[], score: (i: number) => number): number[] {
 const joinAnd = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0]);
 const nameList = (s: GameState, ids: number[]) => joinAnd(ids.map((i) => s.players[i].name));
 
-/** "Bot 1 reveals the Wildcard as Red." when someone holds it at the end. */
+/** "Bot 1 reveals the Wildcard as Red." when someone holds it at a crowning. */
 function wildcardLine(s: GameState, kind: 'invasion' | 'crowning', top: number): string[] {
   const h = wildcardHolder(s);
-  if (h < 0) return [];
+  const f = wildcardFaction(s, kind, top);
+  if (h < 0 || f < 0) return [];
   const name = s.players[h].name;
-  return [`${name} ${verb(name, 'reveals', 'reveal')} ${TERMS.cards.wildcard} as ${factionName(s, wildcardFaction(s, kind, top))}.`];
+  return [`${name} ${verb(name, 'reveals', 'reveal')} ${TERMS.cards.wildcard} as ${factionName(s, f)}.`];
 }
 
 export function invasionResult(s: GameState): GameEnd {
@@ -797,7 +802,6 @@ export function invasionResult(s: GameState): GameEnd {
   const tied = best(all, (i) => sets[i]);
   const explanation = [
     `${TERMS.invasion[0].toUpperCase()}${TERMS.invasion.slice(1)}! ${UNREST_LIMIT} ${TERMS.unrest} markers reached ${s.map.offshore.name}.`,
-    ...wildcardLine(s, 'invasion', 0),
     ...s.players.map((p, i) => `${p.name}: ${sets[i]} complete set${sets[i] === 1 ? '' : 's'}.`),
   ];
   let winners = tied;
@@ -856,7 +860,7 @@ export function crowningResult(s: GameState): GameEnd {
         : `${p.name}: ${court[i][top]} ${factionName(s, top)}.`,
     ),
   ];
-  // Most of the strongest faction, then most of the second, then the Wildcard's holder, then whoever played all their cards first.
+  // Most of the strongest faction, then most of the second, then the Wildcard's holder, then whoever stopped playing cards first.
   let winners = best(all, (i) => court[i][top]);
   if (winners.length > 1) {
     const tiedTop = winners;
@@ -879,8 +883,8 @@ export function crowningResult(s: GameState): GameEnd {
         explanation.push(`${tiedOn}; ${s.players[holder].name} ${verb(s.players[holder].name, 'holds', 'hold')} ${TERMS.cards.wildcard}, which wins ties.`);
         return { kind: 'crowning', winners, ranking, explanation };
       }
-      winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
-      if (winners.length === 1) explanation.push(`${tiedOn}; ${s.players[winners[0]].name} played all ${poss(s.players[winners[0]].name)} cards first.`);
+      winners = best(tiedBoth, (i) => -s.players[i].lastPlayedSeq);
+      if (winners.length === 1) explanation.push(`${tiedOn}; ${s.players[winners[0]].name} stopped playing cards first.`);
       else explanation.push(`${tiedOn} with no tie-break left: a shared win.`);
     }
   }

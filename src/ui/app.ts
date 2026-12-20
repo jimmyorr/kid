@@ -2496,7 +2496,7 @@ function rulesHtml(map: MapDef, advanced = false): string {
   <ul>
     <li><b>${esc(t('Deciding a region:'))}</b> ${esc(t('a tie for the most followers, or an empty region, adds unrest instead of control.'))}</li>
     <li><b>${esc(t('Strongest faction:'))}</b> ${esc(t('if two factions control the same number of regions, the one that won a region most recently is stronger.'))}</li>
-    <li><b>${esc(t('Winner, last region decided:'))}</b> ${esc(t('most of the strongest faction. If tied, most of the second-strongest faction. If still tied, whoever played all their cards first. If still tied, the tied players share the win.'))}</li>
+    <li><b>${esc(t('Winner, last region decided:'))}</b> ${esc(t('most of the strongest faction. If tied, most of the second-strongest faction. If still tied, whoever stopped playing cards first. If still tied, the tied players share the win.'))}</li>
     <li><b>${esc(t('Winner, invasion:'))}</b> ${esc(t('most complete sets. If tied, whoever played a card most recently. If still tied, the tied players share the win.'))}</li>
   </ul>
   <p>${esc(t("The colored stripe on a player's panel marks each faction they hold the most of in their court (dashed: tied with someone)."))}</p>
@@ -2506,7 +2506,7 @@ function rulesHtml(map: MapDef, advanced = false): string {
     <li><b>${esc(t('Place 3'))}</b>: ${esc(t('Put one follower of each faction from the supply into any open regions.'))}</li>
     <li><b>${esc(t('Swap order'))}</b>: ${esc(t('Swap two upcoming regions in the order, and seal one of them so it can’t be swapped again.'))}</li>
     <li><b>${esc(t('Swap 1-for-1'))}</b>: ${esc(t('Swap one follower in a region with one follower in another region.'))}</li>
-    <li><b>${esc(t('Swap 1-for-2'))}</b>: ${esc(t('Swap one follower in a region with two followers in a bordering region.'))} ${esc(t('If that region has only 1 follower, it’s a 1-for-1 swap.'))}</li>
+    <li><b>${esc(t('Swap 1-for-2'))}</b>: ${esc(t('Swap one follower in a region with two followers in a bordering region.'))} ${esc(t('If no bordering regions allow a 1-for-2 swap, swap 1-for-1 instead.'))}</li>
   </ul>
   <p>${esc(t('A card with no effect (no valid target, or an empty supply) can still be played, and you still take a follower into your court.'))}</p>
   <p>${esc(t("You can't immediately undo another player's swap with an exact reverse swap."))}</p>${advanced ? advancedRulesHtml(map) : ''}`;

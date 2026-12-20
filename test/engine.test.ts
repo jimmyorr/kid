@@ -197,7 +197,7 @@ describe('rules', () => {
     );
   });
 
-  it('crowning tie-breaks: second faction, then first to play all cards, then a shared win', () => {
+  it('crowning tie-breaks: second faction, then stopped playing cards first, then a shared win', () => {
     const s = createGame(longIsland, { ...three, seed: 4 });
     s.showdowns = [
       { region: 0, winner: 0 },
@@ -211,15 +211,18 @@ describe('rules', () => {
     expect(end.winners).toEqual([1]);
     expect(end.explanation.at(-1)).toMatch(/has the most Blue/);
 
+    // Even if neither player emptied their hand, whoever stopped playing cards first wins.
     s.players[1].court = [3, 1, 0];
     s.players[0].emptiedSeq = 40;
-    s.players[1].emptiedSeq = 30;
+    s.players[1].emptiedSeq = Infinity;
+    s.players[0].lastPlayedSeq = 40;
+    s.players[1].lastPlayedSeq = 30;
     end = crowningResult(s);
     expect(end.winners).toEqual([1]);
-    expect(end.explanation.at(-1)).toMatch(/played all their cards first/);
+    expect(end.explanation.at(-1)).toMatch(/stopped playing cards first/);
 
-    s.players[0].emptiedSeq = Infinity;
-    s.players[1].emptiedSeq = Infinity;
+    s.players[0].lastPlayedSeq = -1;
+    s.players[1].lastPlayedSeq = -1;
     end = crowningResult(s);
     expect(end.winners).toEqual([0, 1]);
     expect(end.explanation.at(-1)).toMatch(/shared win/);
@@ -329,12 +332,36 @@ describe('swap 1-for-2 (scheme)', () => {
 
   it('still skips the 1-for-1 same-faction no-op', () => {
     const s = createGame(longIsland, { ...two, seed: 6, startPlayer: 0 });
+    for (const r of s.regions) r.followers = [0, 0, 0];
     const ra = idx('rockaway');
     const rb = s.adj[ra][0];
     s.regions[ra].followers = [1, 0, 0];
     s.regions[rb].followers = [1, 0, 0];
     const card = s.players[0].hand.findIndex((c) => c.kind === 'scheme');
     expect(isLegal(s, { kind: 'scheme', card, a: { region: ra, faction: 0 }, region: rb, b: [0] })).toBe(false);
+  });
+
+  it('requires a full 1-for-2 swap whenever any bordering pair allows it, falling back to 1-for-1 only otherwise', () => {
+    const s = createGame(longIsland, { ...two, seed: 6, startPlayer: 0 });
+    for (const r of s.regions) r.followers = [0, 0, 0];
+    const a1 = idx('gravesend');
+    const b1 = idx('rockaway'); // borders gravesend
+    const a2 = idx('gold-coast');
+    const b2 = idx('pine-barrens'); // borders gold-coast
+    // Pair 1 can only do 1-for-1; pair 2 can do full 1-for-2.
+    s.regions[a1].followers = [1, 0, 0];
+    s.regions[b1].followers = [0, 1, 0];
+    s.regions[a2].followers = [1, 0, 0];
+    s.regions[b2].followers = [0, 0, 2];
+    const card = s.players[0].hand.findIndex((c) => c.kind === 'scheme');
+    const schemes = legalMoves(s).filter((m) => m.kind === 'scheme');
+    expect(schemes.length).toBeGreaterThan(0);
+    expect(schemes.every((m) => m.kind === 'scheme' && m.b.length === 2)).toBe(true);
+    expect(isLegal(s, { kind: 'scheme', card, a: { region: a1, faction: 0 }, region: b1, b: [1] })).toBe(false);
+
+    // Remove the 2-follower region so only 1-for-1 pairs remain: now 1-for-1 becomes legal.
+    s.regions[b2].followers = [0, 0, 0];
+    expect(isLegal(s, { kind: 'scheme', card, a: { region: a1, faction: 0 }, region: b1, b: [1] })).toBe(true);
   });
 });
 
@@ -413,24 +440,24 @@ describe('crowning with no real 2nd-strongest faction', () => {
     return s;
   };
 
-  it('skips the 2nd-faction tie-break and goes to first-to-empty', () => {
+  it('skips the 2nd-faction tie-break and goes to stopped-playing-first', () => {
     const s = setup();
-    s.players[0].emptiedSeq = Infinity;
-    s.players[1].emptiedSeq = 30;
+    s.players[0].lastPlayedSeq = 40;
+    s.players[1].lastPlayedSeq = 30;
     const end = crowningResult(s);
     s.end = end;
     expect(end.winners).toEqual([1]);
     expect(end.explanation[0]).toBe('Crowning! Every region is decided. Red is the strongest faction.');
     expect(end.explanation[1]).toBe('You: 3 Red.');
-    expect(end.explanation.at(-1)).toBe('Tied on Red; B1 played all their cards first.');
+    expect(end.explanation.at(-1)).toBe('Tied on Red; B1 stopped playing cards first.');
     const formatted = formatEndExplanation(s);
     expect(formatted.length).toBe(end.explanation.length);
     expect(formatted[0]).toBe('Crowning! Every region is decided. Red is the strongest faction.');
     expect(formatted[1]).toBe('You: 3 Red.');
-    expect(formatted.at(-1)).toBe('Tied on Red; B1 played all cards first.');
+    expect(formatted.at(-1)).toBe('Tied on Red; B1 stopped playing cards first.');
   });
 
-  it('falls through to a shared win when nobody emptied their hand', () => {
+  it('falls through to a shared win when no tied player played a card', () => {
     const s = setup();
     const end = crowningResult(s);
     s.end = end;

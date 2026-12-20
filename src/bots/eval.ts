@@ -120,7 +120,7 @@ export function utilities(s: GameState): number[] {
   const w = proj.invasion ? 0.72 + 0.28 * done : Math.min(0.62, 0.2 * proj.unrest);
 
   const score = s.players.map((p, i) => {
-    // The Wildcard counts as one follower of whichever faction helps most at the end.
+    // The Wildcard counts as one follower of the strongest faction at a crowning (not in an invasion).
     const wild = p.hand.some((c) => c.kind === 'wildcard');
     const crown =
       strength[0] * p.court[0] +
@@ -128,14 +128,7 @@ export function utilities(s: GameState): number[] {
       strength[2] * p.court[2] +
       0.08 * p.court[ranked[1]] +
       (wild ? Math.max(strength[0], strength[1], strength[2]) : 0);
-    let c0 = p.court[0],
-      c1 = p.court[1],
-      c2 = p.court[2];
-    if (wild) {
-      if (c0 <= c1 && c0 <= c2) c0++;
-      else if (c1 <= c2) c1++;
-      else c2++;
-    }
+    const [c0, c1, c2] = p.court;
     const minC = Math.min(c0, c1, c2);
     const maxC = Math.max(c0, c1, c2);
     const midC = c0 + c1 + c2 - minC - maxC;

@@ -99,7 +99,7 @@ export function localizeCardShort(s: GameState, c: Card): string {
     case 'exodus':
       return t('Move 2 followers into a bordering region.');
     case 'wildcard':
-      return t('Never played. Counts as 1 follower at the end.');
+      return t('Never played. Counts as 1 follower at a crowning.');
     case 'underdog':
       return t('Add 2 of the faction with the most left in supply.');
     case 'raid':
@@ -142,7 +142,7 @@ export function localizeCardHelp(s: GameState, c: Card): string {
     case 'exodus':
       return t('Move 2 followers from one region into one bordering region. If no region can give 2, move 1.');
     case 'wildcard':
-      return t('Can’t be played. At the end it counts as one follower of whichever faction helps you most, and at a crowning it wins any tie left after the second-strongest faction.');
+      return t('Can’t be played. At a crowning it counts as one follower of the strongest faction and wins any tie left after the second-strongest faction (does not count in an invasion).');
     case 'underdog':
       return t('Put 2 followers of the faction with the most followers left in the supply into any open region. If factions are tied, pick one.');
     case 'raid':
@@ -175,8 +175,9 @@ export function formatEndExplanation(s: GameState): string[] {
   const all = s.players.map((_, i) => i);
   const wildLine = (kind: 'invasion' | 'crowning', top: number): string[] => {
     const h = wildcardHolder(s);
-    if (h < 0) return [];
-    const a = { player: displayName(s.players[h].name), card: t('Wildcard'), faction: localizeFaction(s, wildcardFaction(s, kind, top)) };
+    const f = wildcardFaction(s, kind, top);
+    if (h < 0 || f < 0) return [];
+    const a = { player: displayName(s.players[h].name), card: t('Wildcard'), faction: localizeFaction(s, f) };
     return [isYou(s, h) ? t('You reveal {card} as {faction}.', a) : t('{player} reveals {card} as {faction}.', a)];
   };
   if (end.kind === 'invasion') {
@@ -187,7 +188,6 @@ export function formatEndExplanation(s: GameState): string[] {
         limit: UNREST_LIMIT,
         offshore: localizeOffshore(s.map),
       }),
-      ...wildLine('invasion', 0),
       ...s.players.map((p, i) =>
         sets[i] === 1
           ? t('{player}: 1 complete set.', { player: displayName(p.name) })
@@ -289,18 +289,18 @@ export function formatEndExplanation(s: GameState): string[] {
         );
         return lines;
       }
-      winners = best(tiedBoth, (i) => -s.players[i].emptiedSeq);
+      winners = best(tiedBoth, (i) => -s.players[i].lastPlayedSeq);
       if (winners.length === 1) {
         const a = { f1: topName, f2: secondName, winner: displayName(s.players[winners[0]].name) };
         const you = isYou(s, winners[0]);
         lines.push(
           hasSecond
             ? you
-              ? t('Tied on {f1} and {f2}; you played all cards first.', a)
-              : t('Tied on {f1} and {f2}; {winner} played all cards first.', a)
+              ? t('Tied on {f1} and {f2}; you stopped playing cards first.', a)
+              : t('Tied on {f1} and {f2}; {winner} stopped playing cards first.', a)
             : you
-              ? t('Tied on {f1}; you played all cards first.', a)
-              : t('Tied on {f1}; {winner} played all cards first.', a),
+              ? t('Tied on {f1}; you stopped playing cards first.', a)
+              : t('Tied on {f1}; {winner} stopped playing cards first.', a),
         );
       } else {
         lines.push(

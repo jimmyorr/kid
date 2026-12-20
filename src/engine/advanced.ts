@@ -3,8 +3,8 @@
 //
 // Most of them ("ops cards") resolve as a short list of follower ops (add from supply, remove
 // to supply, move between regions), so the engine, log, animation and UI handle them
-// generically. Mimic copies another player's top discard. Wildcard is never played: it counts
-// as one follower of the holder's best faction when the game is scored.
+// generically. Mimic copies another player's top discard. Wildcard is never played: at a
+// crowning it counts as one follower of the strongest faction (and wins remaining ties).
 
 import { isOpen, rallyTargets, total } from './game';
 import type { Card, Counts, GameState, Op, OpsCardKind, OpsMove } from './types';
@@ -198,7 +198,8 @@ function opsLists(s: GameState, kind: OpsCardKind, F: number): Op[][] {
     // Next to the faction's land: remove 1 of it, remove 1 more follower, then add any 1.
     case 'sweep': {
       const eligible = rallyTargets(s, F);
-      const withF = eligible.filter((r) => fol(r)[F] > 0);
+      const full = eligible.filter((r) => fol(r)[F] > 0 && total(fol(r)) >= 2);
+      const withF = full.length ? full : eligible.filter((r) => fol(r)[F] > 0);
       const withAny = eligible.filter((r) => total(fol(r)) > 0);
       const finish = (r: number, removed: Op[]) => {
         const after = [...fol(r)];
@@ -247,22 +248,17 @@ export function wildcardHolder(s: GameState): number {
 
 /**
  * A player's court for scoring, with the Wildcard (if they hold it) counted as one follower of
- * the faction that helps them most: the strongest faction at a crowning, or the faction they
- * have fewest of at an invasion.
+ * the strongest faction at a crowning. Per designer ruling, Wildcard (Plot) does not count in an invasion.
  */
 export function scoringCourt(s: GameState, player: number, kind: 'invasion' | 'crowning', top: number): Counts {
   const court = [...s.players[player].court] as Counts;
-  if (wildcardHolder(s) !== player) return court;
-  if (kind === 'crowning') court[top]++;
-  else court[court.indexOf(Math.min(...court))]++;
+  if (kind !== 'crowning' || wildcardHolder(s) !== player) return court;
+  court[top]++;
   return court;
 }
 
-/** The faction the Wildcard is revealed as (see `scoringCourt`). */
+/** The faction the Wildcard is revealed as, or -1 if unused (not held or during an invasion). */
 export function wildcardFaction(s: GameState, kind: 'invasion' | 'crowning', top: number): number {
-  const h = wildcardHolder(s);
-  if (h < 0) return -1;
-  if (kind === 'crowning') return top;
-  const court = s.players[h].court;
-  return court.indexOf(Math.min(...court));
+  if (kind !== 'crowning' || wildcardHolder(s) < 0) return -1;
+  return top;
 }
