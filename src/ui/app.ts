@@ -788,6 +788,42 @@ export function startApp(root: HTMLElement) {
   root.addEventListener('change', (e) => onChange(ui, e));
   // On document, not root: Escape and the dialogs' Tab focus trap must work even when focus sits outside the app.
   document.addEventListener('keydown', (e) => onKey(ui, e));
+  let settleTimers: number[] = [];
+  let settleRaf = 0;
+  const syncViewportLayout = (forceRender: boolean) => {
+    if (ui.state && PORTRAIT.matches && !ui.state.end && !scrollLocked && (window.scrollX || window.scrollY)) {
+      window.scrollTo(0, 0);
+    }
+    const orientationChanged =
+      PORTRAIT.matches !== lastRenderedPortrait ||
+      ROTATE_NOTICE.matches !== lastRenderedRotateBlocked ||
+      WIDE.matches !== lastRenderedWide;
+    if (orientationChanged) {
+      ui.autoSchematic = SMALL_PHONE.matches;
+      if (!PORTRAIT.matches) {
+        ui.logOpen = false;
+        ui.hintsOpen = false;
+      }
+    }
+    if (forceRender || orientationChanged || fitBoard(ui.root)) {
+      render(ui);
+    } else {
+      fitHeaderTitle(ui.root);
+    }
+  };
+  const scheduleOrientationSettle = () => {
+    if (settleRaf) cancelAnimationFrame(settleRaf);
+    for (const id of settleTimers) clearTimeout(id);
+    settleTimers = [];
+    // iOS Safari / standalone PWAs fire orientation & matchMedia events mid-animation, before
+    // 100dvh and env(safe-area-inset-*) settle; re-sync once the transition finishes.
+    settleRaf = requestAnimationFrame(() => {
+      settleRaf = 0;
+      syncViewportLayout(true);
+    });
+    settleTimers.push(window.setTimeout(() => syncViewportLayout(true), 150));
+    settleTimers.push(window.setTimeout(() => syncViewportLayout(false), 350));
+  };
   SMALL_PHONE.addEventListener('change', () => {
     if (ui.setup.schematic === undefined && !ui.state) {
       ui.autoSchematic = SMALL_PHONE.matches;
@@ -795,19 +831,18 @@ export function startApp(root: HTMLElement) {
     }
   });
   PORTRAIT.addEventListener('change', () => {
-    ui.autoSchematic = SMALL_PHONE.matches;
-    if (!PORTRAIT.matches) {
-      ui.logOpen = false;
-      ui.hintsOpen = false;
-    }
-    render(ui);
+    syncViewportLayout(true);
+    scheduleOrientationSettle();
   });
-  ROTATE_NOTICE.addEventListener('change', () => render(ui));
-  WIDE.addEventListener('change', () => render(ui));
-  window.addEventListener('resize', () => {
-    if (fitBoard(ui.root)) render(ui);
-    else fitHeaderTitle(ui.root);
+  ROTATE_NOTICE.addEventListener('change', () => {
+    syncViewportLayout(true);
+    scheduleOrientationSettle();
   });
+  WIDE.addEventListener('change', () => syncViewportLayout(true));
+  window.addEventListener('orientationchange', scheduleOrientationSettle);
+  screen.orientation?.addEventListener?.('change', scheduleOrientationSettle);
+  window.addEventListener('resize', () => syncViewportLayout(false));
+  window.visualViewport?.addEventListener('resize', () => syncViewportLayout(false));
   initLongPress(root);
   if (roomLink) {
     connectOnlineRoom(ui, roomLink.room);
@@ -2210,6 +2245,10 @@ function syncModalScrollLock(open: boolean) {
   }
 }
 
+let lastRenderedPortrait = false;
+let lastRenderedRotateBlocked = false;
+let lastRenderedWide = false;
+
 function render(ui: UI, refit = true) {
   const now = performance.now();
   for (const [k, ts] of ui.flash) if (now - ts > FLASH_MS) ui.flash.delete(k);
@@ -2222,8 +2261,11 @@ function render(ui: UI, refit = true) {
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
   const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-body')?.scrollTop ?? 0;
-  const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
+  lastRenderedPortrait = PORTRAIT.matches;
   const rotateBlocked = ROTATE_NOTICE.matches;
+  lastRenderedRotateBlocked = rotateBlocked;
+  lastRenderedWide = WIDE.matches;
+  const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
   ui.root.innerHTML = body + renderModals(ui) + renderRotateNotice();
   if (modalOpen || rotateBlocked) {
     for (const child of Array.from(ui.root.children)) {
@@ -3257,14 +3299,26 @@ function renderOrder(ui: UI, cl: Clickables, tutFocus?: TutorialFocus | null): s
 const CHIP_R = 11;
 const CHIP_GAP = 24;
 
+function liveMediaQuery(query: string) {
+  const list = matchMedia(query);
+  return {
+    // WebKit can leave a cached MediaQueryList.matches stale after rotating landscape -> portrait;
+    // querying matchMedia(query).matches freshly always reflects the live viewport.
+    get matches() {
+      return matchMedia(query).matches;
+    },
+    addEventListener: list.addEventListener.bind(list),
+  };
+}
+
 /** Wide screens: the log fills the bottom of the right column instead of sharing a strip under the board. */
-const WIDE = matchMedia('(min-width: 901px) and (min-height: 501px)');
+const WIDE = liveMediaQuery('(min-width: 901px) and (min-height: 501px)');
 /** Phones held upright: the portrait layout, where maps with a `portraitTurn` turn a quarter turn so a long map runs top to bottom. */
-const PORTRAIT = matchMedia('(max-width: 700px) and (orientation: portrait)');
+const PORTRAIT = liveMediaQuery('(max-width: 700px) and (orientation: portrait)');
 /** Phones too small for the real map to stay legible: very narrow, or short (an SE-sized phone in Safari). */
-const SMALL_PHONE = matchMedia('(orientation: portrait) and (max-width: 340px), (orientation: portrait) and (max-width: 700px) and (max-height: 620px)');
+const SMALL_PHONE = liveMediaQuery('(orientation: portrait) and (max-width: 340px), (orientation: portrait) and (max-width: 700px) and (max-height: 620px)');
 /** Sideways phones: mirrors CSS .rotate-notice media query so JS can pause auto-pass and mark the app inert. */
-const ROTATE_NOTICE = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
+const ROTATE_NOTICE = liveMediaQuery('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
 
 /** Schematic board in effect: the player's own choice once they've made one, else on for small phones only. */
 function schematicOn(ui: UI): boolean {
@@ -3558,14 +3612,16 @@ function fitBoard(root: HTMLElement): boolean {
   const stacked = game.classList.contains('p-stack');
   if (stacked) {
     game.style.removeProperty('--bw');
-    lastBoardWidth = board.clientWidth;
+    lastBoardWidth = 0;
   } else {
-    const minSide = game.clientWidth >= 385 ? 142 : 134;
-    const maxBw = Math.max(118, Math.min(game.clientWidth * (schem ? 0.58 : 0.63), game.clientWidth - minSide - 24));
     const boardH = board.clientHeight - (parseFloat(getComputedStyle(board).paddingTop) || 0);
-    const bw = Math.round(Math.min(boardH * (w / h), maxBw));
-    game.style.setProperty('--bw', `${bw}px`);
-    lastBoardWidth = bw;
+    if (game.clientWidth > 0 && boardH > 0) {
+      const minSide = game.clientWidth >= 385 ? 142 : 134;
+      const maxBw = Math.max(118, Math.min(game.clientWidth * (schem ? 0.58 : 0.63), game.clientWidth - minSide - 24));
+      const bw = Math.round(Math.min(boardH * (w / h), maxBw));
+      game.style.setProperty('--bw', `${bw}px`);
+      lastBoardWidth = bw;
+    }
   }
   if (schem) return false;
   const scale = Math.min(svg.clientWidth / w, svg.clientHeight / h);

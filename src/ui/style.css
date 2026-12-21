@@ -47,6 +47,8 @@
   --ping: #1e2a32;
   --ping-shadow: rgba(30, 42, 50, 0.6);
   color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -336,7 +338,7 @@ button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-vi
 .side { grid-column: 2; grid-row: 2 / 5; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
 @media (max-width: 900px) and (min-height: 501px) {
   .game { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; height: 100dvh; overflow: hidden; gap: 8px; }
-  .side { grid-column: 1; grid-row: auto; overflow: visible; gap: 8px; }
+  .side { grid-column: 1; grid-row: auto; min-height: auto; overflow: visible; gap: 8px; }
   .status { flex-direction: column; gap: 6px; }
   .players { width: 100%; }
   .player { flex: 1 1 0; min-width: 0; }
@@ -808,7 +810,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .rules-body { padding: 0 16px 16px; }
   .leave-body { padding: 16px; }
   .end.rules-modal { max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 12px)); }
-  .map.rot { height: auto; max-height: none; }
   .map.rot .chip text { font-size: 15px; }
 }
 /* Phones turned sideways: keep two columns, smaller, with hand cards always visible above standings. */
@@ -818,7 +819,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
     height: 100dvh; overflow: hidden; gap: 6px;
     padding: 6px max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
   }
-  .side { grid-column: 2; grid-row: 2 / 5; overflow-y: auto; scrollbar-width: thin; gap: 6px; padding: 0; position: static; background: none; box-shadow: none; }
+  .side { grid-column: 2; grid-row: 2 / 5; min-height: 0; overflow-y: auto; scrollbar-width: thin; gap: 6px; padding: 0; position: static; background: none; box-shadow: none; }
   .side .prompt { order: 1; padding: 6px 8px; gap: 5px; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .side .hand { order: 2; }
   .side .standings { order: 3; display: grid; grid-template-columns: 1fr; padding: 6px 8px; gap: 3px; font-size: 11.5px; }
@@ -875,7 +876,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
     padding: calc(50px + env(safe-area-inset-top)) 8px calc(6px + env(safe-area-inset-bottom));
     gap: 5px 8px;
     grid-template-columns: var(--bw, 50%) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto max-content;
     grid-template-areas: 'board order' 'board track' 'board players' 'log log' 'tray tray';
   }
   .game header {
@@ -912,6 +913,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   /* Portrait fits on one screen without page scrolling, so let the map own touch gestures for pinching. */
   .map { touch-action: none; }
   .map.rot { width: 100%; height: 100%; max-height: none; }
+  /* Take the SVG out of grid track sizing during gameplay so WebKit never inflates the board past 1fr after rotation. */
+  .game:not(:has(.result)) .map.rot { position: absolute; inset: 0; }
 
   .status { display: contents; }
   .players { grid-area: players; flex-direction: column; flex-wrap: nowrap; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; gap: 4px; min-height: 0; align-items: stretch; }
@@ -948,7 +951,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   /* Full-width stacked portrait layout for square & medium maps (Cowneck, Britain, Jersey). */
   .game.p-stack {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto max-content;
     grid-template-areas: 'order' 'board' 'players' 'log' 'tray';
     gap: 5px;
   }
@@ -981,7 +984,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
     background: color-mix(in srgb, var(--panel) 90%, transparent);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
   }
-  .game.p-stack .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; overflow: visible; }
+  .game.p-stack .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; min-height: auto; overflow: visible; }
   .game.p-stack .player { padding: 3px 6px 3px 10px; row-gap: 2px; column-gap: 4px; }
   .game.p-stack .player .dot { min-width: 16px; height: 16px; font-size: 10px; }
   .game.p-stack .player .pmeta { font-size: 9.5px; }
@@ -1005,7 +1008,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .log.open::before { content: '▴'; position: sticky; top: 0; float: right; margin-right: -15px; color: var(--muted); font-size: 11px; line-height: 16px; }
 
   /* Tray: what to do, Pass, and your cards, in one box. */
-  .side { grid-area: tray; position: static; z-index: auto; overflow: visible; gap: 6px; padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
+  .side { grid-area: tray; position: static; z-index: auto; min-height: auto; overflow: visible; gap: 6px; padding: 7px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: none; }
   .side:has(.prompt.mine) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .side:has(.result) { padding: 0; border: 0; box-shadow: none; background: none; }
   .game:has(.result) .log-wrap { height: 28px; }
@@ -1040,8 +1043,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .game.p-stack { gap: 4px; }
   .game.p-stack .order .slot { min-height: 28px; padding: 1px 4px; }
   .game.p-stack .slot .rname { font-size: 10px; }
-  .game:has(.result) { height: 100dvh; overflow-y: auto; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 4px 8px; }
-  .game.p-stack:has(.result) { grid-template-rows: auto minmax(150px, 1fr) 0px auto auto; gap: 4px; }
+  .game:has(.result) { height: 100dvh; overflow-y: auto; grid-template-rows: auto auto minmax(0, 1fr) auto max-content; gap: 4px 8px; }
+  .game.p-stack:has(.result) { grid-template-rows: auto minmax(150px, 1fr) 0px auto max-content; gap: 4px; }
   .game:has(.result) .board { min-height: 214px; }
   .game.p-stack:has(.result) .board { min-height: 150px; }
   .game:has(.result) .players { display: none; }
