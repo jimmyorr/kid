@@ -1,65 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { legalMoves } from '../src/engine/game';
 import { deserializeState, type ServerMsg } from '../src/mp/protocol';
-import worker, { GameRoom, IDLE_TTL_MS, type DOState, type DOStorage } from '../worker/src/index';
+import { createRoom, IDLE_TTL_MS, joinSeat, startRoomGame, stepRoomBot } from '../src/mp/room';
+import * as workerModule from '../worker/src/index';
+import { FakeSocket, FakeState } from './fakeRuntime';
+
+const { default: worker, GameRoom } = workerModule;
+type GameRoom = workerModule.GameRoom;
 
 // ---------------------------------------------------------------- fakes
-
-class FakeStorage implements DOStorage {
-  data = new Map<string, unknown>();
-  alarm: number | null = null;
-  async get<T>(key: string) {
-    return structuredClone(this.data.get(key)) as T | undefined;
-  }
-  async put<T>(key: string, value: T) {
-    this.data.set(key, structuredClone(value));
-  }
-  async delete(key: string) {
-    return this.data.delete(key);
-  }
-  async deleteAll() {
-    this.data.clear();
-  }
-  async setAlarm(t: number | Date) {
-    this.alarm = typeof t === 'number' ? t : t.getTime();
-  }
-  async deleteAlarm() {
-    this.alarm = null;
-  }
-}
-
-class FakeSocket {
-  sent: ServerMsg[] = [];
-  closed: { code?: number; reason?: string } | null = null;
-  private att: unknown = null;
-  send(s: string) {
-    if (this.closed) throw new Error('closed');
-    this.sent.push(JSON.parse(s));
-  }
-  close(code?: number, reason?: string) {
-    this.closed = { code, reason };
-  }
-  serializeAttachment(v: unknown) {
-    this.att = structuredClone(v);
-  }
-  deserializeAttachment() {
-    return structuredClone(this.att);
-  }
-  last() {
-    return this.sent[this.sent.length - 1];
-  }
-}
-
-class FakeState implements DOState {
-  storage = new FakeStorage();
-  sockets: FakeSocket[] = [];
-  acceptWebSocket(ws: WebSocket) {
-    this.sockets.push(ws as unknown as FakeSocket);
-  }
-  getWebSockets() {
-    return this.sockets.filter((s) => !s.closed) as unknown as WebSocket[];
-  }
-}
 
 /** Node's Response rejects status 101; allow it so the upgrade path can run. */
 class TestResponse extends Response {
@@ -284,5 +233,41 @@ describe('worker entry', () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Unknown map: atlantis' });
     expect(stubFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('worker runtime limits', () => {
+  it('exports only what the Workers runtime accepts, so `wrangler dev` starts', () => {
+    for (const [name, value] of Object.entries(workerModule)) expect(typeof value, name).toBe(name === 'default' ? 'object' : 'function');
+  });
+
+  it('a Hard bot turn ends quickly even though the clock is frozen, as it is on Cloudflare', () => {
+    const room = createRoom('ABCD', 'manhattan', [{ kind: 'human' }, { kind: 'bot', level: 'hard' }, { kind: 'bot', level: 'hard' }]);
+    joinSeat(room, { name: 'A' });
+    room.startPlayer = 1;
+    expect(startRoomGame(room, 0)).toBeNull();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const t0 = process.cpuUsage();
+    expect(stepRoomBot(room)).not.toBeNull();
+    const used = process.cpuUsage(t0);
+    // Cloudflare allows 30 s; a full search is several times that.
+    expect((used.user + used.system) / 1e6).toBeLessThan(10);
+  }, 30_000);
+
+  it('a bot turn that was cut short is still scheduled when the alarm retries', async () => {
+    const { state, room } = setup();
+    await init(room, { seats: [{ kind: 'human' }, { kind: 'bot', level: 'easy' }] });
+    const ws = await connect(state, room);
+    await msg(room, ws, { type: 'join', name: 'A' });
+    await msg(room, ws, { type: 'start' });
+    await msg(room, ws, { type: 'move', move: { kind: 'pass' } });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5000 });
+    // The object is reset mid-turn: nothing written after the turn began survives.
+    const cut = vi.spyOn(state.storage, 'put').mockRejectedValue(new Error('reset'));
+    await expect(room.alarm()).rejects.toThrow('reset');
+    cut.mockRestore();
+    const seqBefore = (state.storage.data.get('room') as { seq: number }).seq;
+    await new GameRoom(state).alarm();
+    expect((state.storage.data.get('room') as { seq: number }).seq).toBe(seqBefore + 1);
   });
 });

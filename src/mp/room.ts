@@ -1,5 +1,5 @@
 import { determinize, EASY, greedyMove, mctsMove, NORMAL } from '../bots/bots';
-import { applyMove, createGame, findLegalMove } from '../engine/game';
+import { applyMove, createGame, findLegalMove, summonMoves } from '../engine/game';
 import type { BotLevel, GameState, Move } from '../engine/types';
 import { MAPS } from '../maps';
 import {
@@ -32,6 +32,15 @@ export interface RoomData {
   /** Play the Advanced variant. Missing in rooms made before it existed. */
   advanced?: boolean;
 }
+
+/** Rooms with no messages or moves for this long are deleted (their code becomes reusable). */
+export const IDLE_TTL_MS = 48 * 60 * 60 * 1000;
+/**
+ * Search size for online Hard bots. The clock doesn't advance during a turn on Cloudflare, so this, not a time
+ * budget, is what keeps a turn far below the 30-second CPU limit.
+ */
+export const ROOM_HARD_ITERS = 80;
+const ROOM_HARD_BUDGET_MS = 1000;
 
 const MAX_NAME = 20;
 const asName = (raw: unknown) => (typeof raw === 'string' ? raw.trim().slice(0, MAX_NAME) : '');
@@ -281,15 +290,15 @@ export function needsBotMove(room: RoomData): boolean {
   return !!p && p.bot !== null;
 }
 
-/** Computes a bot move with a Cloudflare-Workers-safe MCTS budget for Hard bots. */
-function chooseRoomBotMove(real: GameState, level: BotLevel, hardBudgetMs: number): Move {
+/** Computes a bot move, with a Cloudflare-safe search size for Hard bots. */
+function chooseRoomBotMove(real: GameState, level: BotLevel): Move {
   // Advanced: plan against a guess of rivals' secret cards, never their real hands.
   const s = determinize(real);
   switch (level) {
     case 'easy':
       return greedyMove(s, EASY.noise, EASY.hold);
     case 'hard':
-      return mctsMove(s, hardBudgetMs);
+      return mctsMove(s, ROOM_HARD_BUDGET_MS, ROOM_HARD_ITERS);
     case 'normal':
     default:
       // Unknown levels (e.g. legacy or corrupted storage) play as Normal.
@@ -297,13 +306,20 @@ function chooseRoomBotMove(real: GameState, level: BotLevel, hardBudgetMs: numbe
   }
 }
 
-export function stepRoomBot(room: RoomData, hardBudgetMs = 250): Move | null {
+export function stepRoomBot(room: RoomData): Move | null {
   if (!room.state || room.state.end) return null;
   const state = deserializeState(room.state);
   if (!state || state.end) return null;
   const level = state.players[state.current]?.bot;
   if (!level) return null;
-  const move = chooseRoomBotMove(state, level, hardBudgetMs);
+  let move: Move;
+  try {
+    move = chooseRoomBotMove(state, level);
+  } catch (e) {
+    // A bot that can't decide must never leave the room stuck on its turn.
+    console.error('bot search failed', e);
+    move = state.phase === 'summon' ? summonMoves(state)[0] : { kind: 'pass' };
+  }
   const next = applyMove(state, move);
   room.state = serializeState(next);
   room.lastMove = move;

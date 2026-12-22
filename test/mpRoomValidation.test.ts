@@ -78,7 +78,7 @@ describe('multiplayer room input hardening', () => {
     room.startPlayer = 1;
     expect(startRoomGame(room, 0)).toBeNull();
     (room.state!.players[1] as { bot: string }).bot = 'godlike';
-    expect(stepRoomBot(room, 10)).not.toBeNull();
+    expect(stepRoomBot(room)).not.toBeNull();
   });
 
   it('validates room-creation bodies', () => {

@@ -55,7 +55,7 @@ describe('bot AI and evaluator', () => {
           ? greedyMove(s, EASY.noise, EASY.hold, rng)
           : bot === 'normal'
             ? greedyMove(s, NORMAL.noise, 0, rng)
-            : mctsMove(s, 15, rng);
+            : mctsMove(s, 15);
       expect(isLegal(s, move)).toBe(true);
       s = applyMove(s, move, { quiet: true });
       steps++;

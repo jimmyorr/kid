@@ -9,6 +9,7 @@ import {
 import {
   applyRoomMove,
   createRoom,
+  IDLE_TTL_MS,
   joinSeat,
   leaveSeat,
   needsBotMove,
@@ -82,8 +83,6 @@ const json = (body: unknown, status = 200) =>
   });
 
 const BOT_DELAY_MS = 650;
-/** Rooms with no messages or moves for this long are deleted (their code becomes reusable). */
-export const IDLE_TTL_MS = 48 * 60 * 60 * 1000;
 /** Don't rewrite the expiry on every message: only when it would move by more than this. */
 const EXPIRY_SLACK_MS = 60 * 1000;
 const ROOM_KEY = 'room';
@@ -380,11 +379,10 @@ export class GameRoom {
       return;
     }
     if (this.botAt !== undefined && now >= this.botAt - 25) {
-      this.botAt = undefined;
-      await this.ctx.storage.delete(BOT_AT_KEY);
+      // botAt stays stored until the move lands, so if this turn is cut short the retried alarm plays it.
       let moved: Move | null = null;
       try {
-        moved = stepRoomBot(room, 250);
+        moved = stepRoomBot(room);
       } catch (e) {
         console.error('bot move failed', e);
       }
@@ -395,6 +393,8 @@ export class GameRoom {
         await this.scheduleBot(room);
         return;
       }
+      this.botAt = undefined;
+      await this.ctx.storage.delete(BOT_AT_KEY);
     }
     await this.reschedule();
   }

@@ -158,14 +158,18 @@ function expandPuct(node: PuctNode, maxBranch: number): PuctEdge[] {
   }));
 }
 
-export function mctsMove(root: GameState, budgetMs: number, _rng = Math.random): Move {
+/**
+ * Tree search for the Hard bot. Stops at `budgetMs` or `maxIters` simulated turns, whichever comes first.
+ * Deployed Cloudflare Workers freeze the clock while code runs, so there only `maxIters` can stop the search.
+ */
+export function mctsMove(root: GameState, budgetMs: number, maxIters = MAX_ITERS): Move {
   const start = Date.now();
   const tree = newPuctNode(root);
   tree.edges = expandPuct(tree, ROOT_BRANCH);
   if (tree.edges.length <= 1) return tree.edges[0]?.move ?? { kind: 'pass' };
 
   let iterations = 0;
-  while ((Date.now() - start < budgetMs && iterations < MAX_ITERS) || iterations < 8) {
+  while ((Date.now() - start < budgetMs && iterations < maxIters) || iterations < 8) {
     iterations++;
     const path: PuctNode[] = [tree];
     let node = tree;

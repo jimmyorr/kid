@@ -83,7 +83,7 @@ describe('multiplayer room controller', () => {
     let guard = 0;
     while (room.state && !room.state.end && guard++ < 200) {
       if (needsBotMove(room)) {
-        const bm = stepRoomBot(room, 20);
+        const bm = stepRoomBot(room);
         expect(bm).not.toBeNull();
       } else {
         const st = deserializeState(room.state)!;
@@ -141,7 +141,7 @@ describe('advanced rooms', () => {
     expect(s.advanced).toBe(true);
     expect(s.players[0].hand.some((c) => c.kind === 'rally')).toBe(false);
     for (let i = 0; i < 300 && !s.end; i++) {
-      if (needsBotMove(room)) stepRoomBot(room, 20);
+      if (needsBotMove(room)) stepRoomBot(room);
       else expect(applyRoomMove(room, 0, legalMoves(s)[legalMoves(s).length - 1])).toBeNull();
       s = deserializeState(room.state!)!;
     }
