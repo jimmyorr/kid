@@ -46,9 +46,9 @@ jobs:
       # The worker bundles shared code from ../src, so the root dev dependencies (TypeScript, Vitest) are what it needs.
       - run: npm ci
         if: steps.creds.outputs.present == 'true'
-      - name: Test engine and multiplayer room
+      - name: Test
         if: steps.creds.outputs.present == 'true'
-        run: npx vitest run test/engine.test.ts test/mpRoom.test.ts test/mpWorker.test.ts
+        run: npm test
       - name: Typecheck worker
         if: steps.creds.outputs.present == 'true'
         run: npx tsc -p worker/tsconfig.json --noEmit

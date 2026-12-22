@@ -213,8 +213,6 @@ describe('rules', () => {
 
     // Even if neither player emptied their hand, whoever stopped playing cards first wins.
     s.players[1].court = [3, 1, 0];
-    s.players[0].emptiedSeq = 40;
-    s.players[1].emptiedSeq = Infinity;
     s.players[0].lastPlayedSeq = 40;
     s.players[1].lastPlayedSeq = 30;
     end = crowningResult(s);
@@ -259,7 +257,7 @@ describe('random full games', () => {
         expect(s.regions.every((r) => r.followers.every((x) => x >= 0))).toBe(true);
         expect(++steps).toBeLessThan(500);
       }
-      for (const p of s.players) expect(p.actionsTaken).toBeLessThanOrEqual(8);
+      for (const p of s.players) expect(p.played!.length).toBeLessThanOrEqual(8);
     }
   });
 });

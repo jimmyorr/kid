@@ -238,13 +238,21 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 // ---------------------------------------------------------------- persistence
 
-function save(ui: UI) {
+/** Saves preferences only. The saved game is separate, so changing a setting anywhere can never touch it. */
+function saveSetup(ui: UI) {
   try {
-    if (!ui.tutorial) {
-      if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id, dailyDate: ui.dailyDate }));
-      else localStorage.removeItem(SAVE_KEY);
-    }
     localStorage.setItem(SETUP_KEY, JSON.stringify(ui.setup));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Saves the local game, or clears it when there is none. Online rooms and the tutorial never replace it. */
+function saveGame(ui: UI) {
+  if (ui.mp || ui.tutorial) return;
+  try {
+    if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id, dailyDate: ui.dailyDate }));
+    else localStorage.removeItem(SAVE_KEY);
   } catch {
     /* storage unavailable */
   }
@@ -286,8 +294,6 @@ function restoreSave(raw: unknown): { state: GameState; dailyDate: string | null
   if (!Array.isArray(r.order) || !Array.isArray(r.log) || typeof r.current !== 'number' || !r.players[r.current]) return null;
   for (const p of r.players) {
     if (!p || typeof p !== 'object' || !Array.isArray(p.hand) || !Array.isArray(p.court)) return null;
-    // JSON turns Infinity into null, and saves from before emptiedSeq existed have none at all.
-    if (typeof p.emptiedSeq !== 'number') p.emptiedSeq = Infinity;
   }
   if (r.end) {
     // Saves from before shared wins carry a single `winner`.
@@ -374,9 +380,20 @@ function closeOnline(ui: UI) {
 }
 
 function leaveOnlineRoom(ui: UI) {
+  // Leaving the lobby frees the seat for someone else. The host's seat, and seats in a started game, can be rejoined.
+  const room = ui.mp?.room;
+  if (ui.mp && room && !room.state && room.mySeat) ui.mp.conn.leaveSeat();
   closeOnline(ui);
-  ui.state = null;
-  ui.timeline = [];
+  // Go back to the unfinished local game this room interrupted, if there is one.
+  const saved = load();
+  const resumed = saved.state && !saved.state.end ? saved.state : null;
+  ui.state = resumed;
+  ui.dailyDate = resumed ? saved.dailyDate : null;
+  ui.history = [];
+  ui.timeline = resumed ? [resumed] : [];
+  ui.logSeen = resumed?.log.length ?? 0;
+  ui.flash.clear();
+  resetCatchup(ui);
   ui.replayAt = null;
   ui.sel = null;
   ui.confirmLeave = false;
@@ -388,6 +405,7 @@ function leaveOnlineRoom(ui: UI) {
   cancelBot(ui);
   setRoomQueryUrl(null);
   render(ui);
+  maybeBot(ui);
 }
 
 /** Treats empty or the generic solo default "You" as unset so multiplayer seats become Player 1/2/3 instead of You vs You. */
@@ -557,11 +575,7 @@ function connectOnlineRoom(ui: UI, code: string) {
   render(ui);
 }
 
-function createAndJoinOnlineRoom(ui: UI) {
-  return createAndJoinOnlineRoomAsync(ui);
-}
-
-async function createAndJoinOnlineRoomAsync(ui: UI) {
+async function createAndJoinOnlineRoom(ui: UI) {
   const server = effectiveServerUrl(ui);
   if (!server) {
     ui.mpError = t('Multiplayer server is unavailable.');
@@ -765,6 +779,7 @@ export function startApp(root: HTMLElement) {
     const next = parseSetupUrl(location.hash);
     if (!next) return;
     closeOnline(ui);
+    ui.tutorial = null;
     ui.setup = { ...ui.setup, ...next };
     ui.state = null;
     ui.timeline = [];
@@ -892,7 +907,8 @@ function newGame(ui: UI) {
   } catch {
     /* history API unavailable */
   }
-  save(ui);
+  saveSetup(ui);
+  saveGame(ui);
   trackGameStart(ui.state, 'local');
   render(ui);
   maybeBot(ui);
@@ -930,7 +946,8 @@ function startDaily(ui: UI) {
   } catch {
     /* history API unavailable */
   }
-  save(ui);
+  saveGame(ui);
+  trackGameStart(ui.state, 'local');
   render(ui);
   maybeBot(ui);
 }
@@ -981,7 +998,7 @@ function exitTutorial(ui: UI, mode: 'exit' | 'continue' | 'menu') {
   ui.hintsOpen = false;
   if (mode === 'continue') {
     ui.tutorial = null;
-    save(ui);
+    saveGame(ui);
     render(ui);
     maybeBot(ui);
     return;
@@ -1162,7 +1179,7 @@ function commit(ui: UI, move0: Move, opts?: { auto?: boolean }) {
     recordOpponentMove(ui, before, ui.state, move, nextIsHuman);
   }
   ui.sel = null;
-  save(ui);
+  saveGame(ui);
   render(ui);
   maybeBot(ui, byHuman);
 }
@@ -1327,6 +1344,8 @@ function advanceOps(ui: UI, tapped = false) {
     const next = new Map<string, Tok>();
     for (const x of ms) if (x.path.length > n) next.set(tokKey(x.path[n]), x.path[n]);
     if (next.size !== 1 || ms.some((x) => x.path.length === n)) break;
+    // Choosing the card alone never plays it: leave the last pick to the player even when it's the only one.
+    if (!tapped && ms.every((x) => x.path.length === n + 1)) break;
     const only = [...next.values()][0];
     sel.path.push(only);
     // Flash what got picked for you, so a region or follower with no alternative is still visible.
@@ -1621,6 +1640,8 @@ function stagedSupplyUsed(ui: UI, faction: number): number {
 function advanceGather(ui: UI, tapped = false) {
   const sel = ui.sel as Extract<Sel, { kind: 'gather' }>;
   const cand = cands(ui, sel);
+  // Nothing to place: wait for the "Play with no effect" button, like every other card.
+  if (cand.every(isNoEffect)) return render(ui);
   while (sel.regions.length < 3) {
     const f = sel.regions.length;
     if (cand.some((m) => m.kind === 'gather' && m.regions[f] !== null)) break;
@@ -1829,7 +1850,7 @@ function onClick(ui: UI, e: Event) {
       trackSetting('theme', ui.setup.theme);
       applyTheme(ui.setup.theme);
     }
-    save(ui);
+    saveSetup(ui);
     render(ui);
     // Keep keyboard focus on the control that was just used.
     (ui.root.querySelector(`[data-act="${act}"][data-n="${n}"][data-v="${CSS.escape(v)}"]`) as HTMLElement | null)?.focus();
@@ -1927,7 +1948,7 @@ function onClick(ui: UI, e: Event) {
     ui.state = null;
     resetCatchup(ui);
     cancelBot(ui);
-    save(ui);
+    saveGame(ui);
     return render(ui);
   }
   if (act === 'toggle-names') {
@@ -1977,7 +1998,7 @@ function onClick(ui: UI, e: Event) {
       resetCatchup(ui);
       ui.logSeen = prev.log.length;
       cancelBot(ui);
-      save(ui);
+      saveGame(ui);
       render(ui);
     }
     return;
@@ -2155,7 +2176,7 @@ function onChange(ui: UI, e: Event) {
     if (!patchReplayView(ui)) render(ui);
     return;
   }
-  save(ui);
+  saveSetup(ui);
 }
 
 /** Updates board, order, players, log, and win graph in place during replay scrubbing so `<input type="range">` keeps drag capture and focus. */
@@ -2844,7 +2865,9 @@ function renderStandings(ui: UI): string {
   const me = (ids: number[]) => (mySeat !== null && ids.includes(mySeat) ? 'me' : '');
   let crowning = `<span class="muted">${esc(t('No faction holds a region yet.'))}</span>`;
   if (anyHeld) {
-    const cr = crowningResult(s);
+    // A rival's Wildcard is secret until the crowning, so the forecast can't count it.
+    const visible = { ...s, players: s.players.map((p, i) => (i === mySeat ? p : { ...p, hand: p.hand.filter(isPlayable) })) };
+    const cr = crowningResult(visible);
     const [top, second] = st.ranking;
     const topSlot = st.lastWin[top];
     const tiedTop = st.count[top] === st.count[second] && topSlot >= 0;
@@ -3135,7 +3158,9 @@ function renderGame(ui: UI): string {
             playingCatchup
               ? `<button data-act="catchup-step" data-n="-1" class="ghost" ${ui.catchupAt! <= 0 ? 'disabled' : ''} aria-label="${esc(t('Previous move'))}">◀</button><button data-act="catchup-step" data-n="1" class="ghost" ${ui.catchupAt! >= ui.catchup.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Next move'))}">▶</button><button data-act="catchup-stop" class="primary">${esc(t('Done'))}</button>`
               : tutDone
-                ? `<button data-act="tut-continue" class="primary">${esc(t('Keep playing'))}</button><button data-act="tut-menu" class="ghost">${esc(t('New game'))}</button>`
+                ? tut?.resume
+                  ? `<button data-act="tut-exit" class="primary">${esc(t('Keep playing'))}</button>`
+                  : `<button data-act="tut-continue" class="primary">${esc(t('Keep playing'))}</button><button data-act="tut-menu" class="ghost">${esc(t('New game'))}</button>`
                 : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary"${ch.html ? ` aria-label="${esc(ch.label)}"` : ''}>${ch.html ?? esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${!tut && myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel && (!tut || tutorialAllowsPass(tut, s)) ? `<button data-act="pass" class="primary${tutFocus?.pass ? ' tut-focus' : ''}">${esc(t('Pass'))}${autoPassKey(ui) ? ` <span class="pass-count">${autoPassLeft(ui)}</span>` : ''}</button>` : ''}`
           }
         </div>

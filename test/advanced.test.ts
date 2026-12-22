@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ADVANCED_DECK, opsMoves, wildcardHolder } from '../src/engine/advanced';
-import { applyMove, cloneState, createGame, crowningResult, findLegalMove, invasionResult, isNoEffect, legalMoves, total } from '../src/engine/game';
+import { applyMove, cloneState, createGame, crowningResult, findLegalMove, invasionResult, isNoEffect, legalMoves, total , hasPlayable } from '../src/engine/game';
 import { makeRng } from '../src/engine/rng';
 import type { Card, Counts, GameState, Move } from '../src/engine/types';
 import { formatEndExplanation, formatLogEvent } from '../src/i18n/format';
@@ -82,7 +82,7 @@ describe('advanced cards', () => {
     const s = blank([{ kind: 'wildcard' }, { kind: 'gather' }]);
     expect(legalMoves(s).filter((m) => m.kind !== 'pass').every((m) => m.kind === 'gather')).toBe(true);
     const after = applyMove(s, legalMoves(s).find((m) => m.kind === 'gather')!);
-    expect(after.players[0].emptiedSeq).toBe(after.seq);
+    expect(hasPlayable(after.players[0])).toBe(false);
   });
 
   it('Raid adds 2 then removes 1 in the same region', () => {

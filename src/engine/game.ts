@@ -137,9 +137,7 @@ export function createGame(map: MapDef, opts: GameOptions): GameState {
       bot: p.bot,
       hand: opts.advanced ? advancedHand(deck.slice(pi * ADVANCED_HAND_SIZE, (pi + 1) * ADVANCED_HAND_SIZE)) : startingHand(),
       court,
-      actionsTaken: 0,
       lastPlayedSeq: -1,
-      emptiedSeq: Infinity,
       played: [],
     };
   });
@@ -570,8 +568,6 @@ export function applyMove(s0: GameState, m: Move, opt: ApplyOptions = {}): GameS
   (p.played ??= []).push(card);
   s.seq++;
   p.lastPlayedSeq = s.seq;
-  p.actionsTaken++;
-  if (!hasPlayable(p)) p.emptiedSeq = s.seq;
   s.consecutivePasses = 0;
   let swap: SwapRecord | null = null;
   if (m.kind === 'mimic') {

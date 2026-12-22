@@ -32,11 +32,8 @@ export interface SeatView {
   level?: BotLevel;
 }
 
-/** JSON-safe representation of GameState (replaces MapDef with map ID and Infinity with null). */
-export type SerializedGameState = Omit<GameState, 'map' | 'players'> & {
-  map: string;
-  players: (Omit<GameState['players'][number], 'emptiedSeq'> & { emptiedSeq: number | null })[];
-};
+/** JSON-safe representation of GameState: the map is sent as its id. */
+export type SerializedGameState = Omit<GameState, 'map'> & { map: string };
 
 export interface RoomView {
   code: string;
@@ -76,25 +73,11 @@ export const WS_CLOSE_ROOM_NOT_FOUND = 4404;
 export const ROOM_NOT_FOUND_MESSAGE = 'Room not found.';
 
 export function serializeState(s: GameState): SerializedGameState {
-  return {
-    ...s,
-    map: s.map.id,
-    players: s.players.map((p) => ({
-      ...p,
-      emptiedSeq: Number.isFinite(p.emptiedSeq) ? p.emptiedSeq : null,
-    })),
-  };
+  return { ...s, map: s.map.id };
 }
 
 export function deserializeState(raw: SerializedGameState): GameState | null {
   const map = MAPS.find((m) => m.id === raw.map);
   if (!map) return null;
-  return {
-    ...raw,
-    map,
-    players: raw.players.map((p) => ({
-      ...p,
-      emptiedSeq: p.emptiedSeq === null ? Infinity : p.emptiedSeq,
-    })),
-  };
+  return { ...raw, map };
 }

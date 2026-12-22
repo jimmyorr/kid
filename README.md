@@ -10,7 +10,8 @@ pluggable data — led by Cowneck (Port Washington), alongside Long Island (trac
 ```sh
 npm install
 npm run dev      # http://localhost:5173
-npm test         # rules engine tests
+npm test         # unit tests
+npm run e2e      # browser tests (first time: npx playwright install chromium)
 npm run build    # static site in dist/ (works from any path, e.g. GitHub Pages)
 ```
 

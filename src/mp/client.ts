@@ -418,6 +418,15 @@ export class RoomConnection {
     this.send({ type: 'rename', name });
   }
 
+  /** Gives up this browser's seat (possible only in the lobby) and disconnects. */
+  leaveSeat() {
+    if (this.send({ type: 'leave' })) {
+      this.token = undefined;
+      saveRoomToken(this.code, null, this.serverUrl);
+    }
+    this.close();
+  }
+
   close() {
     this.closed = true;
     this.clearTimers();

@@ -104,11 +104,8 @@ export interface PlayerState {
   bot: null | BotLevel;
   hand: Card[];
   court: Counts;
-  actionsTaken: number;
   /** Global action sequence number of this player's most recent card play, -1 if none. */
   lastPlayedSeq: number;
-  /** Sequence number at which the hand ran out of playable cards, or Infinity. */
-  emptiedSeq: number;
   /** Cards played so far, oldest first (the last one is the top of the discard pile). Missing in older saves. */
   played?: Card[];
 }
