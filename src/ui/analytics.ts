@@ -24,8 +24,9 @@ export function initAnalytics(): void {
   analyticsInitialized = true;
   window.dataLayer = window.dataLayer || [];
   if (typeof window.gtag !== 'function') {
-    window.gtag = function gtag(...args: unknown[]) {
-      window.dataLayer!.push(args);
+    // Google's script only reads commands pushed as the `arguments` object and ignores plain arrays.
+    window.gtag = function gtag() {
+      window.dataLayer!.push(arguments);
     };
   }
   window.gtag('js', new Date());
