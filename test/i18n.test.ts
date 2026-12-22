@@ -10,15 +10,12 @@ import { wrapName } from '../src/ui/schematic';
 import { OPPONENT_KINDS, THEMES } from '../src/ui/setupUrl';
 
 const ROOT = path.resolve(__dirname, '..');
+// Every file that can show text, so a new view can't be missed.
 const SOURCE_FILES = [
   'src/main.ts',
   'src/i18n/index.ts',
   'src/i18n/format.ts',
-  'src/ui/app.ts',
-  'src/ui/daily.ts',
-  'src/ui/moveFx.ts',
-  'src/ui/replay.ts',
-  'src/ui/tutorial.ts',
+  ...fs.readdirSync(path.join(ROOT, 'src/ui')).filter((f) => f.endsWith('.ts')).map((f) => `src/ui/${f}`),
 ];
 
 function collectExpectedKeys(): Set<string> {

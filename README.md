@@ -32,7 +32,8 @@ Levels are `easy`, `normal`, `hard`, plus `random` and `passive` for testing.
 | `src/maps/` | Map data. Each map lists its regions (name, SVG shape), borders, a home region for each faction, and the off-board space where unrest piles up. |
 | `src/terms.ts` | All player-facing vocabulary (card names, piece names, title) in one place. |
 | `src/bots/` | Bots. Easy and Normal are one-step greedy players over a board evaluation. Hard is a Monte Carlo tree search. Bots run in a Web Worker. |
-| `src/ui/` | Plain TypeScript and SVG front end. No framework. |
+| `src/ui/` | Plain TypeScript and SVG front end. No framework. `app.ts` handles input and game flow, `state.ts` defines the UI state, `selection.ts` decides what can be tapped, and the `*View.ts`, `panels.ts` and `dialogs.ts` files draw it. |
+| `e2e/` | Browser tests (Playwright), including online rooms run against the real room code in memory. |
 
 ### Adding a map
 
@@ -44,7 +45,7 @@ The factions (Red, Blue and Yellow) are the same on every map and live in
 Region colors come from a palette in `src/maps/palettes.ts`: Vintage (the default), plus
 Pastel, Bold (lightened) and Accessible, all from
 [jimmyorr/counters](https://github.com/jimmyorr/counters). The in-app picker is hidden for
-now (`SHOW_PALETTE_SETTING` in `src/ui/app.ts`), so everyone sees Vintage. Each home always takes the
+now (`SHOW_PALETTE_SETTING` in `src/ui/dialogs.ts`), so everyone sees Vintage. Each home always takes the
 palette's color in its faction's family, and a map's `otherRegions` lists its other
 five regions in the order they take the remaining colors (roughly green, purple,
 warm, then two more), so pick that order to keep look-alike colors apart.

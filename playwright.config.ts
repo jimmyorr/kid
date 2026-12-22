@@ -8,5 +8,5 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: { baseURL: 'http://127.0.0.1:5179', viewport: { width: 1280, height: 900 }, locale: 'en-US' },
-  webServer: { command: 'npx vite --port 5179 --strictPort --host 127.0.0.1', url: 'http://127.0.0.1:5179', reuseExistingServer: false },
+  webServer: { command: 'npx vite --port 5179 --strictPort --host 127.0.0.1 --bypass-lock', url: 'http://127.0.0.1:5179', reuseExistingServer: false },
 });
