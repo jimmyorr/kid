@@ -61,7 +61,7 @@ export function titleParts(map: MapDef): { before: string; name: string; after: 
 }
 
 /** Royal Atlas masthead used on the Setup and Lobby screens, keeping the map silhouette clear of the Settings button. */
-function renderMasthead(map: MapDef): string {
+function renderMasthead(map: MapDef, silhouette = true): string {
   const tp = titleParts(map);
   const eyebrow = (text: string) => (text ? `<span class="atlas-eyebrow" aria-hidden="true">${esc(text)}</span>` : '');
   return `<div class="atlas-hero">
@@ -74,7 +74,7 @@ function renderMasthead(map: MapDef): string {
           ${eyebrow(tp.after)}
         </div>
       </div>
-      <div class="atlas-sil" aria-hidden="true">${mapSilhouetteSvg(map)}</div>
+      ${silhouette ? `<div class="atlas-sil" aria-hidden="true">${mapSilhouetteSvg(map)}</div>` : ''}
       ${settingsButton()}
     </div>
     <div class="atlas-ornament" aria-hidden="true"><span></span><i>◆</i><span></span></div>
@@ -95,87 +95,80 @@ function mapPicker(act: string, selectedId: string): string {
   );
 }
 
-/** The game itself: the map, with the Advanced switch on its heading line. A null action shows that part read-only. */
-function gameField(map: MapDef, advanced: boolean, mapAct: string | null, advancedAct: string | null): string {
+/** The lobby's map, with Advanced on its heading line. Only the host can change them. */
+function lobbyGame(map: MapDef, advanced: boolean, isHost: boolean): string {
   const onOff = [
     { id: 'off', label: t('Off') },
     { id: 'on', label: t('On') },
   ];
-  const adv = advancedAct
-    ? seg(t('Advanced'), advancedAct, 0, onOff, advanced ? 'on' : 'off', 'seg-compact seg-count')
+  const adv = isHost
+    ? seg(t('Advanced'), 'mp-advanced', 0, onOff, advanced ? 'on' : 'off', 'seg-compact seg-count')
     : `<span class="muted">${esc(t('On'))}</span>`;
   return `<div class="field">
       <div class="field-head">
         <span class="section-lbl">${esc(t('Map'))}</span>
-        ${advancedAct || advanced ? `<div class="adv-row" title="${esc(t('Each player swaps their 3 Rally cards for 3 secret Advanced cards.'))}"><span class="opp-lbl">${esc(t('Advanced'))}</span>${adv}</div>` : ''}
+        ${isHost || advanced ? `<div class="adv-row" title="${esc(advancedHint())}"><span class="opp-lbl">${esc(t('Advanced'))}</span>${adv}</div>` : ''}
       </div>
-      ${mapAct ? mapPicker(mapAct, map.id) : `<span class="lobby-map">${esc(localizeMapName(map))}</span>`}
+      ${isHost ? mapPicker('mp-map', map.id) : `<span class="lobby-map">${esc(localizeMapName(map))}</span>`}
     </div>`;
 }
 
+const advancedHint = () => t('Each player swaps their 3 Rally cards for 3 secret Advanced cards.');
+
 /** Longest room code normalizeRoomCode (src/mp/protocol.ts) accepts. */
 const ROOM_CODE_MAX = 12;
+
+/** A name you can tap and type over. It looks like a label until it has focus. */
+const nameInput = (attrs: string, value: string, fallback: string, label: string) =>
+  `<input ${attrs} class="name-edit" value="${esc(value)}" placeholder="${esc(fallback)}" aria-label="${esc(label)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">`;
 
 export function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
   const oppOpts = localizedOpponents();
-  const online = isBrowserOnline();
   const countOpts = [
     { id: '1', label: t('2P') },
     { id: '2', label: t('3P') },
   ];
-  const namesDrawer = ui.namesOpen
-    ? `<div class="names-drawer" style="--cols:${st.bots.length + 1}">
-        <input name="name" value="${esc(customPlayerName(st.name))}" placeholder="${esc(t('You'))}" aria-label="${esc(t('Your name'))}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
-        ${st.bots
-          .map((b, i) => {
-            const fallback = b === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: i + 1 });
-            return `<input name="bot-name" data-n="${i}" value="${esc(st.botNames?.[i] ?? '')}" placeholder="${esc(fallback)}" aria-label="${esc(t('Opponent {n} name', { n: i + 1 }))}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">`;
-          })
-          .join('')}
-      </div>`
-    : '';
   return `
-  <main class="setup">
-    ${renderMasthead(map)}
-    <p class="lede">${esc(t('Three factions. Eight regions. Shifting loyalties.'))}</p>
-    ${gameField(map, !!st.advanced, 'set-map', 'set-advanced')}
-    <section class="setup-card opp-card">
-      <div class="opp-head">
-        <h2 class="section-lbl">${esc(t('Opponents'))}</h2>
-        <div class="opp-head-right">
-          <button type="button" data-act="toggle-names" class="ghost names-btn${ui.namesOpen ? ' on' : ''}" aria-expanded="${!!ui.namesOpen}">✎ ${esc(t('Names'))}</button>
-          ${seg(t('Players'), 'set-count', 0, countOpts, String(st.bots.length), 'seg-compact seg-count')}
-        </div>
-      </div>
+  <main class="setup solo">
+    ${renderMasthead(map, false)}
+    ${mapPicker('set-map', map.id)}
+    <section class="setup-card">
+      <div class="player-row">${nameInput('name="name"', customPlayerName(st.name), t('You'), t('Your name'))}${seg(t('Players'), 'set-count', 0, countOpts, String(st.bots.length), 'seg-compact seg-count')}</div>
       ${st.bots
         .map((b, i) => {
           const fallback = b === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: i + 1 });
-          const lbl = st.botNames?.[i]?.trim() || fallback;
-          return `<div class="opp-row"><span class="opp-lbl" title="${esc(lbl)}">${esc(lbl)}</span>${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b, 'seg-full seg-opp')}</div>`;
+          return `<div class="player-row">${nameInput(`name="bot-name" data-n="${i}"`, st.botNames?.[i] ?? '', fallback, t('Opponent {n} name', { n: i + 1 }))}${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b, 'seg-full seg-opp')}</div>`;
         })
         .join('')}
-      ${namesDrawer}
+      <button type="button" role="switch" aria-checked="${!!st.advanced}" class="switch" data-act="set-advanced" data-n="0" data-v="${st.advanced ? 'off' : 'on'}" title="${esc(advancedHint())}"><span>${esc(t('Advanced'))}</span><i aria-hidden="true"></i></button>
     </section>
-    <div class="setup-actions">
-      <button data-act="start" class="primary setup-cta">${esc(t('Start game'))}</button>
-      <button data-act="tutorial" class="ghost setup-rules">${esc(t('Tutorial'))}</button>
-      <button data-act="rules" class="ghost setup-rules">${esc(t('Rules'))}</button>
+    <div class="setup-foot">
+      <button data-act="start" class="primary setup-start">${esc(t('Start game'))}</button>
+      <div class="setup-links">
+        <button data-act="online">${esc(t('Play online'))}</button>
+        <button data-act="tutorial">${esc(t('Tutorial'))}</button>
+        <button data-act="rules">${esc(t('Rules'))}</button>
+      </div>
     </div>
-    <section class="setup-card mp-box">
-      <div class="mp-head">
-        <h2 class="section-lbl">${esc(t('Online multiplayer'))}</h2>
-        <span class="mp-note">${esc(t('Uses the choices above'))}</span>
-      </div>
-      <div class="mp-row">
-        <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
-        <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
-      </div>
-      ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
-      ${ui.mpError ? `<div class="mp-err">${esc(ui.mpError)}</div>` : ''}
-    </section>
   </main>`;
+}
+
+/** Play online: start a room with the choices on the setup screen, or join one by its code. */
+export function renderOnlineDialog(ui: UI): string {
+  const online = isBrowserOnline();
+  return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="online-t">
+    <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="rules-head settings-head"><h2 id="online-t">${esc(t('Play online'))}</h2><button data-act="online-close" class="ghost" aria-label="${esc(t('Close'))}">✕</button></div>
+    <div class="settings-body setup-online mp-box">
+      <button data-act="mp-create" class="primary mp-create" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
+      <span class="mp-note">${esc(t('Uses the map and players you picked.'))}</span>
+      <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
+      ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
+      ${ui.mpError ? `<div class="mp-err" role="alert">${esc(ui.mpError)}</div>` : ''}
+    </div>
+  </div></div>`;
 }
 
 export function renderLobby(ui: UI): string {
@@ -213,7 +206,7 @@ export function renderLobby(ui: UI): string {
           ? `<label class="field"><span class="section-lbl">${esc(t('Your name'))}</span><input name="name" value="${esc(customPlayerName(ui.setup.name))}" placeholder="${esc(mySeatName)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
           : `<p class="muted">${esc(t('Room is full — you are spectating.'))}</p>`
       }
-      ${isHost ? gameField(map, !!room.advanced, 'mp-map', 'mp-advanced') : gameField(map, !!room.advanced, null, null)}
+      ${lobbyGame(map, !!room.advanced, isHost)}
       <section class="setup-card">
         <h2 class="section-lbl">${esc(t('Seats'))}</h2>
         ${room.seats

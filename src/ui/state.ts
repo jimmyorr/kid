@@ -119,9 +119,12 @@ export interface UI {
   hintsOpen?: boolean;
   /** Active guided tutorial state, or null during normal play. */
   tutorial: TutorialState | null;
-  /** Setup screen: the inline player/opponent name inputs are expanded. */
-  namesOpen?: boolean;
+  /** Setup screen: the Play online dialog is open. */
+  showOnline?: boolean;
 }
+
+/** The Play online dialog also opens by itself to show why a room couldn't be reached. */
+export const onlineDialogOpen = (ui: UI) => !ui.state && !ui.mp && Boolean(ui.showOnline || ui.mpError);
 
 export interface Clickables {
   regions: Set<number>;

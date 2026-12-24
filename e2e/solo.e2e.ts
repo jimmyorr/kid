@@ -97,14 +97,29 @@ test('the setup screen fits an iPhone 15 and its picks reach the game', async ({
   await page.setViewportSize({ width: 393, height: 852 - 59 - 34 });
   await page.goto('/#manhattan&bots=normal,normal');
   await expect(page.locator('.map-grid svg')).toHaveCount(9);
-  const room = await page.evaluate(() => innerHeight - document.querySelector('.mp-box')!.getBoundingClientRect().bottom);
-  expect(room).toBeGreaterThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
   await act(page, 'set-map', '[data-v="italy"]').locator('svg').click();
-  await act(page, 'set-advanced', '[data-v="on"]').click();
+  const advanced = page.getByRole('switch', { name: 'Advanced' });
+  await advanced.click();
+  await expect(advanced).toBeChecked();
+  await expect(advanced).toBeFocused();
   await act(page, 'set-bot', '[data-n="0"][data-v="human"]').click();
+  await page.getByLabel('Opponent 1 name').fill('Sam');
   await act(page, 'start').click();
-  await expect(page.locator('.board')).toBeVisible();
+  await expect(page.locator('.players')).toContainText('Sam');
   const saved = JSON.stringify(await savedGame(page));
   expect(saved).toContain('"italy"');
   expect(saved).toMatch(/"advanced":true/);
+});
+
+test('Play online opens, takes a room code and closes', async ({ page }) => {
+  await page.goto('/');
+  await act(page, 'online').click();
+  await expect(act(page, 'mp-create')).toBeFocused();
+  await expect(act(page, 'mp-join')).toBeDisabled();
+  await page.locator('input[name="join-code"]').fill('abcd');
+  await expect(act(page, 'mp-join')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(act(page, 'online')).toBeFocused();
 });

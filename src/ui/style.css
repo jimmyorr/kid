@@ -131,7 +131,6 @@ button.ghost { background: transparent; }
 /* ---------- setup */
 .setup { max-width: 560px; margin: 18px auto; padding: 0 18px calc(20px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .setup h1 { font-size: 30px; line-height: 1.06; }
-.setup .lede { color: var(--muted); margin: 0; font-size: 13.5px; line-height: 1.35; }
 .setup label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .crown-crest { flex: none; display: block; }
 .atlas-hero {
@@ -205,8 +204,7 @@ button.ghost { background: transparent; }
 .faction-hairline i:nth-child(3) { background: var(--f-blue); }
 @media (max-width: 480px) {
   .setup { margin: 10px auto; padding: 0 14px calc(16px + env(safe-area-inset-bottom)); gap: 10px; }
-  .setup .lede { font-size: 12.5px; }
-  .atlas-hero-main { gap: 8px; padding: 10px 12px 7px; }
+    .atlas-hero-main { gap: 8px; padding: 10px 12px 7px; }
   .atlas-brand { gap: 8px; }
   .atlas-titles h1 { font-size: 21px; }
   .atlas-sil { width: 64px; height: 34px; }
@@ -223,28 +221,45 @@ button.ghost { background: transparent; }
 .icon-btn:hover { color: var(--ink); }
 .setup-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 .section-lbl { font-family: inherit; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0; }
-.opp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.opp-head-right { display: flex; align-items: center; gap: 6px; flex: none; }
-.names-btn { min-height: 44px; padding: 3px 12px; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.names-btn.on { background: var(--sel); border-color: var(--accent); color: var(--ink); font-weight: 600; }
-.opp-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .opp-lbl { min-width: 0; font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.names-drawer { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .adv-row { display: flex; align-items: center; gap: 10px; }
-.names-drawer input { min-height: 44px; padding: 5px 8px; min-width: 0; width: 100%; }
 .setup-actions { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
 @media (max-width: 380px) {
   .setup-actions { grid-template-columns: 1fr 1fr; }
   .setup-actions .setup-cta { grid-column: 1 / -1; }
 }
+.player-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
+.player-row .seg-compact { justify-self: end; }
+/* Dotted line under the name: tap to rename. Drawn as a background because placeholders can't be underlined everywhere. */
+.setup .name-edit { min-height: 44px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px) 0 34px / 62px 1px no-repeat; text-overflow: ellipsis; }
+.setup .name-edit::placeholder { color: var(--ink); opacity: 1; }
+.setup .name-edit:focus { box-shadow: 0 2px 0 var(--accent); background: none; }
+.setup .name-edit:focus::placeholder { color: var(--muted); }
+.switch { display: flex; align-items: center; justify-content: space-between; min-height: 44px; width: 100%; padding: 0; border: 0; background: transparent; font-size: 16px; text-align: left; }
+.switch i { position: relative; width: 46px; height: 28px; border-radius: 14px; background: color-mix(in srgb, var(--muted) 45%, var(--panel)); transition: background 0.15s; }
+.switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.switch[aria-checked='true'] i { background: var(--accent); }
+.switch[aria-checked='true'] i::after { transform: translateX(18px); }
+/* One loud thing on this screen: Start game. Picks are a soft fill, without boxes or dividers. */
+.solo { gap: 14px; }
+.solo .setup-card { gap: 4px; padding: 6px 12px; }
+.solo .seg:not(.map-grid) { border: 0; }
+.solo .seg:not(.map-grid) button { min-height: 44px; border: 0; border-radius: 9px; font-weight: 500; }
+.solo .seg button.on { box-shadow: none; }
+.setup-foot { display: grid; gap: 4px; background: var(--paper); }
+.setup-start { min-height: 56px; font-size: 18px; border-radius: 12px; }
+.setup-links { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.setup-links button { min-height: 44px; padding: 4px; border: 0; background: transparent; color: var(--muted); font-size: 14px; }
+.setup-links button:hover { color: var(--ink); }
+.setup-online .mp-note { margin-top: -6px; text-align: center; }
+.setup-online .mp-join { flex: none; }
+.setup-online input { font: inherit; font-size: 16px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); }
 .setup-cta { min-height: 44px; font-size: 15px; font-weight: 600; }
 .setup-rules { min-height: 44px; padding: 8px 15px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .lobby-actions button { min-height: 44px; padding: 8px 18px; }
 .lobby-actions .primary { font-size: 15px; }
 .field { display: grid; gap: 5px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.mp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mp-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
 .mp-note { color: var(--muted); font-size: 12px; }
 .mp-create, .mp-join input, .mp-join button { min-height: 44px; }
 .mp-create { white-space: nowrap; padding: 6px 11px; font-size: 13px; }
@@ -308,7 +323,7 @@ button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-vi
   .seg.map-grid button { min-height: 44px; }
   .map-grid .atlas-sil-svg { display: none; }
 }
-.seg.map-grid button + button { border-left: 1px solid var(--line); }
+.seg.map-grid button:not(.on) { border-color: transparent; background: transparent; }
 .seg.map-grid button.on { background: var(--sel); border-color: var(--accent); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
 .seg.map-grid button:focus-visible { outline-offset: 2px; }
 .pal-list { display: grid; width: 100%; flex: none; }
@@ -885,6 +900,24 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   }
   .setup { margin-top: 0; padding-top: calc(18px + env(safe-area-inset-top)); }
   .game { padding-top: calc(12px + env(safe-area-inset-top)); }
+}
+
+/* Phones: Start game stays at the bottom of the screen, under the thumb. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .setup.solo { margin-block: 0; padding-top: calc(14px + env(safe-area-inset-top)); padding-bottom: 0; min-height: 100dvh; grid-template-rows: auto auto auto 1fr; }
+  .setup-foot { position: sticky; bottom: 0; z-index: 2; align-self: end; padding: 8px 0 calc(6px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 480px) and (min-height: 740px) {
+  .solo .seg.map-grid button { min-height: 72px; gap: 5px; }
+  .solo .map-grid .atlas-sil-svg { height: 40px; }
+}
+/* Narrow phones: a bot's levels go under its name, so long words fit. */
+@media (max-width: 370px) {
+  .player-row:has(.seg-opp) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (max-width: 430px) {
+  .player-row:has(.seg-opp):is(:lang(uk), :lang(pl)) { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
 /* ---------- phones held upright: everything on one screen */
