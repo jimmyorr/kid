@@ -38,6 +38,7 @@ import { parseRoomLink, parseSetupUrl, stripSetupUrl, type OpponentKind, type Se
 import { customPlayerName, renderLobby, renderSetup } from './setupView';
 import { cueForTransition, playCue } from './sound';
 import type { Clickables, OnlineState, PendingBot, Sel, Tok, UI } from './state';
+import { onlineDialogOpen } from './state';
 import { load, saveGame, saveSetup } from './storage';
 import { AUTO_PASS_MS, autoPassKey, autoPassLeft, canAct, viewerSeat } from './turn';
 import { createTutorialState, tutorialAdvance, tutorialAllowsCard, tutorialAllowsPass, tutorialBotMove } from './tutorial';
@@ -144,6 +145,7 @@ function connectOnlineRoom(ui: UI, code: string) {
   }
   closeOnline(ui);
   ui.mpError = null;
+  ui.showOnline = false;
   ui.state = null;
   ui.timeline = [];
   ui.replayAt = null;
@@ -1199,7 +1201,9 @@ function onClick(ui: UI, e: Event) {
     saveSetup(ui);
     render(ui);
     // Keep keyboard focus on the control that was just used.
-    (ui.root.querySelector(`[data-act="${act}"][data-n="${n}"][data-v="${CSS.escape(v)}"]`) as HTMLElement | null)?.focus();
+    // A switch flips its data-v, so it is found by name alone.
+    const used = ui.root.querySelector(`[data-act="${act}"][data-n="${n}"][data-v="${CSS.escape(v)}"]`) ?? ui.root.querySelector(`[data-act="${act}"][role="switch"]`);
+    (used as HTMLElement | null)?.focus();
     return;
   }
   if (act === 'settings') {
@@ -1278,6 +1282,7 @@ function onClick(ui: UI, e: Event) {
     (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus();
     return;
   }
+  if (act === 'online-close' || (act === 'backdrop' && e.target === el && onlineDialogOpen(ui))) return closeOnlineDialog(ui);
   if (act === 'leave-no' || act === 'rules-close' || (act === 'backdrop' && e.target === el)) {
     const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
     ui.confirmLeave = false;
@@ -1297,9 +1302,11 @@ function onClick(ui: UI, e: Event) {
     saveGame(ui);
     return render(ui);
   }
-  if (act === 'toggle-names') {
-    ui.namesOpen = !ui.namesOpen;
-    return render(ui);
+  if (act === 'online') {
+    ui.showOnline = true;
+    render(ui);
+    (ui.root.querySelector('[data-act="mp-create"]') as HTMLElement | null)?.focus();
+    return;
   }
   if (act === 'log' && PORTRAIT.matches) {
     ui.logOpen = !ui.logOpen;
@@ -1404,8 +1411,15 @@ function onClick(ui: UI, e: Event) {
   }
 }
 
+function closeOnlineDialog(ui: UI) {
+  ui.showOnline = false;
+  ui.mpError = null;
+  render(ui);
+  (ui.root.querySelector('[data-act="online"]') as HTMLElement | null)?.focus();
+}
+
 function onKey(ui: UI, e: KeyboardEvent) {
-  if (e.key === 'Tab' && (ui.showSettings || ui.showRules || ui.confirmLeave)) {
+  if (e.key === 'Tab' && (ui.showSettings || ui.showRules || ui.confirmLeave || onlineDialogOpen(ui))) {
     const dialog = ui.root.querySelector<HTMLElement>('.overlay [role="dialog"], .overlay [role="alertdialog"]');
     if (dialog) {
       const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]')];
@@ -1444,6 +1458,7 @@ function onKey(ui: UI, e: KeyboardEvent) {
     (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
   }
+  if (e.key === 'Escape' && onlineDialogOpen(ui)) return closeOnlineDialog(ui);
   if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen || ui.hintsOpen)) {
     const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
     ui.confirmLeave = false;
@@ -1511,6 +1526,7 @@ function onChange(ui: UI, e: Event) {
   if (el.name === 'join-code') {
     ui.joinCode = el.value.toUpperCase();
     ui.mpError = null;
+    ui.showOnline = true; // The dialog may have been open only for that error.
     // Typing a new code clears the last error right away (without a re-render, which would steal the caret).
     ui.root.querySelector('.mp-box .mp-err')?.remove();
     const btn = ui.root.querySelector<HTMLButtonElement>('button[data-act="mp-join"]');
@@ -1622,7 +1638,7 @@ function render(ui: UI, refit = true) {
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = mapTitle(activeMap);
-  const modalOpen = Boolean(ui.showSettings || ui.showRules || ui.confirmLeave);
+  const modalOpen = Boolean(ui.showSettings || ui.showRules || ui.confirmLeave || onlineDialogOpen(ui));
   syncModalScrollLock(modalOpen);
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;
