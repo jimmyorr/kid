@@ -92,3 +92,19 @@ test('phone layout shows the board and cards without errors', async ({ page }) =
   }
   expect(errors).toEqual([]);
 });
+
+test('the setup screen fits an iPhone 15 and its picks reach the game', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 - 59 - 34 });
+  await page.goto('/#manhattan&bots=normal,normal');
+  await expect(page.locator('.map-grid svg')).toHaveCount(9);
+  const room = await page.evaluate(() => innerHeight - document.querySelector('.mp-box')!.getBoundingClientRect().bottom);
+  expect(room).toBeGreaterThanOrEqual(0);
+  await act(page, 'set-map', '[data-v="italy"]').locator('svg').click();
+  await act(page, 'set-advanced', '[data-v="on"]').click();
+  await act(page, 'set-bot', '[data-n="0"][data-v="human"]').click();
+  await act(page, 'start').click();
+  await expect(page.locator('.board')).toBeVisible();
+  const saved = JSON.stringify(await savedGame(page));
+  expect(saved).toContain('"italy"');
+  expect(saved).toMatch(/"advanced":true/);
+});

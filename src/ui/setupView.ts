@@ -16,8 +16,12 @@ export function customPlayerName(raw: string | undefined): string {
   return !trimmed || trimmed.toLowerCase() === 'you' ? '' : trimmed;
 }
 
-/** Lightweight cartographic silhouette of the selected map, tightly cropped to its landmass bounds. */
+const silhouettes = new Map<string, string>();
+
+/** Lightweight cartographic silhouette of a map, tightly cropped to its landmass bounds. Built once per map. */
 function mapSilhouetteSvg(map: MapDef): string {
+  const cached = silhouettes.get(map.id);
+  if (cached) return cached;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const polys = map.regions
     .map((r) =>
@@ -39,7 +43,9 @@ function mapSilhouetteSvg(map: MapDef): string {
   const vb = Number.isFinite(x0)
     ? `${(x0 - pad).toFixed(1)} ${(y0 - pad).toFixed(1)} ${(x1 - x0 + 2 * pad).toFixed(1)} ${(y1 - y0 + 2 * pad).toFixed(1)}`
     : map.viewBox;
-  return `<svg class="atlas-sil-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g>${polys}</g></svg>`;
+  const svg = `<svg class="atlas-sil-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g>${polys}</g></svg>`;
+  silhouettes.set(map.id, svg);
+  return svg;
 }
 
 /**
@@ -83,10 +89,28 @@ function mapPicker(act: string, selectedId: string): string {
     t('Map'),
     act,
     0,
-    MAPS.map((m) => ({ id: m.id, label: localizeMapName(m) })),
+    MAPS.map((m) => ({ id: m.id, label: localizeMapName(m), art: mapSilhouetteSvg(m) })),
     selectedId,
     MAPS.length > 3 ? 'map-grid' : '',
   );
+}
+
+/** The game itself: the map, with the Advanced switch on its heading line. A null action shows that part read-only. */
+function gameField(map: MapDef, advanced: boolean, mapAct: string | null, advancedAct: string | null): string {
+  const onOff = [
+    { id: 'off', label: t('Off') },
+    { id: 'on', label: t('On') },
+  ];
+  const adv = advancedAct
+    ? seg(t('Advanced'), advancedAct, 0, onOff, advanced ? 'on' : 'off', 'seg-compact seg-count')
+    : `<span class="muted">${esc(t('On'))}</span>`;
+  return `<div class="field">
+      <div class="field-head">
+        <span class="section-lbl">${esc(t('Map'))}</span>
+        ${advancedAct || advanced ? `<div class="adv-row" title="${esc(t('Each player swaps their 3 Rally cards for 3 secret Advanced cards.'))}"><span class="opp-lbl">${esc(t('Advanced'))}</span>${adv}</div>` : ''}
+      </div>
+      ${mapAct ? mapPicker(mapAct, map.id) : `<span class="lobby-map">${esc(localizeMapName(map))}</span>`}
+    </div>`;
 }
 
 /** Longest room code normalizeRoomCode (src/mp/protocol.ts) accepts. */
@@ -116,7 +140,7 @@ export function renderSetup(ui: UI): string {
   <main class="setup">
     ${renderMasthead(map)}
     <p class="lede">${esc(t('Three factions. Eight regions. Shifting loyalties.'))}</p>
-    <div class="field"><span class="section-lbl">${esc(t('Map'))}</span>${mapPicker('set-map', map.id)}</div>
+    ${gameField(map, !!st.advanced, 'set-map', 'set-advanced')}
     <section class="setup-card opp-card">
       <div class="opp-head">
         <h2 class="section-lbl">${esc(t('Opponents'))}</h2>
@@ -133,7 +157,6 @@ export function renderSetup(ui: UI): string {
         })
         .join('')}
       ${namesDrawer}
-      <div class="opp-row adv-row" title="${esc(t('Each player swaps their 3 Rally cards for 3 secret Advanced cards.'))}"><span class="opp-lbl">${esc(t('Advanced'))}</span>${seg(t('Advanced'), 'set-advanced', 0, [{ id: 'off', label: t('Off') }, { id: 'on', label: t('On') }], st.advanced ? 'on' : 'off', 'seg-compact seg-count')}</div>
     </section>
     <div class="setup-actions">
       <button data-act="start" class="primary setup-cta">${esc(t('Start game'))}</button>
@@ -141,7 +164,10 @@ export function renderSetup(ui: UI): string {
       <button data-act="rules" class="ghost setup-rules">${esc(t('Rules'))}</button>
     </div>
     <section class="setup-card mp-box">
-      <h2 class="section-lbl">${esc(t('Online multiplayer'))}</h2>
+      <div class="mp-head">
+        <h2 class="section-lbl">${esc(t('Online multiplayer'))}</h2>
+        <span class="mp-note">${esc(t('Uses the choices above'))}</span>
+      </div>
       <div class="mp-row">
         <button data-act="mp-create" class="ghost mp-create" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
         <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
@@ -187,11 +213,7 @@ export function renderLobby(ui: UI): string {
           ? `<label class="field"><span class="section-lbl">${esc(t('Your name'))}</span><input name="name" value="${esc(customPlayerName(ui.setup.name))}" placeholder="${esc(mySeatName)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>`
           : `<p class="muted">${esc(t('Room is full — you are spectating.'))}</p>`
       }
-      ${
-        isHost
-          ? `<div class="field"><span class="section-lbl">${esc(t('Map'))}</span>${mapPicker('mp-map', map.id)}</div>`
-          : `<div class="field"><span class="section-lbl">${esc(t('Map'))}</span><span class="lobby-map">${esc(localizeMapName(map))}</span></div>`
-      }
+      ${isHost ? gameField(map, !!room.advanced, 'mp-map', 'mp-advanced') : gameField(map, !!room.advanced, null, null)}
       <section class="setup-card">
         <h2 class="section-lbl">${esc(t('Seats'))}</h2>
         ${room.seats
@@ -219,13 +241,6 @@ export function renderLobby(ui: UI): string {
             ${room.seats.length > 2 ? `<button data-act="mp-remove-seat" class="ghost">${esc(t('− Remove 3rd seat'))}</button>` : ''}
           </div>`
             : ''
-        }
-        ${
-          isHost
-            ? `<div class="opp-row adv-row" title="${esc(t('Each player swaps their 3 Rally cards for 3 secret Advanced cards.'))}"><span class="opp-lbl">${esc(t('Advanced'))}</span>${seg(t('Advanced'), 'mp-advanced', 0, [{ id: 'off', label: t('Off') }, { id: 'on', label: t('On') }], room.advanced ? 'on' : 'off', 'seg-compact seg-count')}</div>`
-            : room.advanced
-              ? `<div class="opp-row adv-row"><span class="opp-lbl">${esc(t('Advanced'))}</span><span class="muted">${esc(t('On'))}</span></div>`
-              : ''
         }
       </section>
       <div class="setup-actions lobby-actions">

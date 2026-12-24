@@ -99,6 +99,7 @@ const de: TranslationTable = {
   'Opponent {n} type': 'Typ von Gegner {n}',
   'Start game': 'Spiel starten',
   'Online multiplayer': 'Online-Mehrspieler',
+  'Uses the choices above': 'Nutzt die Auswahl oben',
   'Creating room…': 'Erstelle Raum…',
   'Create room': 'Raum erstellen',
   'Room code': 'Raumcode',

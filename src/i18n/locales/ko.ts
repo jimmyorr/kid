@@ -99,6 +99,7 @@ const ko: TranslationTable = {
   'Opponent {n} type': '상대 {n} 유형',
   'Start game': '게임 시작',
   'Online multiplayer': '온라인 멀티플레이',
+  'Uses the choices above': '위 설정을 사용',
   'Creating room…': '방 생성 중…',
   'Create room': '방 만들기',
   'Room code': '방 코드',

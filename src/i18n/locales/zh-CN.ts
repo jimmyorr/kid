@@ -99,6 +99,7 @@ const zhCN: TranslationTable = {
   'Opponent {n} type': '对手 {n} 类型',
   'Start game': '开始游戏',
   'Online multiplayer': '在线联机',
+  'Uses the choices above': '使用上方的设置',
   'Creating room…': '正在创建房间…',
   'Create room': '创建房间',
   'Room code': '房间码',

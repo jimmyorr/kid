@@ -99,6 +99,7 @@ const ja: TranslationTable = {
   'Opponent {n} type': '相手 {n} の種類',
   'Start game': 'ゲーム開始',
   'Online multiplayer': 'オンライン対戦',
+  'Uses the choices above': '上の設定を使用',
   'Creating room…': 'ルーム作成中…',
   'Create room': 'ルーム作成',
   'Room code': 'ルームコード',
