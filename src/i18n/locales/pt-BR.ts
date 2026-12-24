@@ -99,6 +99,7 @@ const ptBR: TranslationTable = {
   'Opponent {n} type': 'Tipo do oponente {n}',
   'Start game': 'Iniciar partida',
   'Online multiplayer': 'Multijogador online',
+  'Uses the choices above': 'Usa as escolhas acima',
   'Creating room…': 'Criando sala…',
   'Create room': 'Criar sala',
   'Room code': 'Código da sala',

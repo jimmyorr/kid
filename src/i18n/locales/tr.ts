@@ -99,6 +99,7 @@ const tr: TranslationTable = {
   'Opponent {n} type': 'Rakip {n} türü',
   'Start game': 'Oyunu başlat',
   'Online multiplayer': 'Çevrimiçi çok oyunculu',
+  'Uses the choices above': 'Yukarıdaki seçimleri kullanır',
   'Creating room…': 'Oda oluşturuluyor…',
   'Create room': 'Oda oluştur',
   'Room code': 'Oda kodu',

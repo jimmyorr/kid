@@ -99,6 +99,7 @@ const uk: TranslationTable = {
   'Opponent {n} type': 'Тип суперника {n}',
   'Start game': 'Почати гру',
   'Online multiplayer': 'Онлайн-гра',
+  'Uses the choices above': 'Використовує вибір вище',
   'Creating room…': 'Створення кімнати…',
   'Create room': 'Створити кімнату',
   'Room code': 'Код кімнати',

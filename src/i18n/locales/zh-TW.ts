@@ -99,6 +99,7 @@ const zhTW: TranslationTable = {
   'Opponent {n} type': '對手 {n} 類型',
   'Start game': '開始遊戲',
   'Online multiplayer': '線上連線',
+  'Uses the choices above': '使用上方的設定',
   'Creating room…': '正在建立房間…',
   'Create room': '建立房間',
   'Room code': '房間碼',

@@ -99,6 +99,7 @@ const id: TranslationTable = {
   'Opponent {n} type': 'Jenis lawan {n}',
   'Start game': 'Mulai permainan',
   'Online multiplayer': 'Multipemain daring',
+  'Uses the choices above': 'Memakai pilihan di atas',
   'Creating room…': 'Membuat ruang…',
   'Create room': 'Buat ruang',
   'Room code': 'Kode ruang',

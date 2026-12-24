@@ -4,12 +4,12 @@ import type { Card, GameState } from '../engine/types';
 import { t } from '../i18n';
 import { localizeFaction } from '../i18n/format';
 
-/** A row of toggle buttons that acts as a single-choice control (radio group). */
-export function seg(label: string, act: string, n: number, options: { id: string; label: string }[], value: string, cls = ''): string {
+/** A row of toggle buttons that acts as a single-choice control (radio group). `art` is trusted SVG shown above a label. */
+export function seg(label: string, act: string, n: number, options: { id: string; label: string; art?: string }[], value: string, cls = ''): string {
   return `<div class="seg ${cls}" role="radiogroup" aria-label="${esc(label)}">${options
     .map(
       (o) =>
-        `<button type="button" role="radio" aria-checked="${o.id === value}" tabindex="${o.id === value ? 0 : -1}" class="${o.id === value ? 'on' : ''}" data-act="${act}" data-n="${n}" data-v="${esc(o.id)}">${esc(o.label)}</button>`,
+        `<button type="button" role="radio" aria-checked="${o.id === value}" tabindex="${o.id === value ? 0 : -1}" class="${o.id === value ? 'on' : ''}" data-act="${act}" data-n="${n}" data-v="${esc(o.id)}">${o.art ?? ''}${esc(o.label)}</button>`,
     )
     .join('')}</div>`;
 }
