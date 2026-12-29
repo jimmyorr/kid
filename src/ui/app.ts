@@ -251,6 +251,7 @@ async function createAndJoinOnlineRoom(ui: UI) {
   }
   ui.mpBusy = true;
   ui.mpError = null;
+  ui.showOnline = true; // The dialog may have been open only for that error.
   render(ui);
   try {
     const seats: SeatConfig[] = [
@@ -264,9 +265,11 @@ async function createAndJoinOnlineRoom(ui: UI) {
     if (seats.filter((s) => s.kind === 'human').length < 2) seats[1] = { kind: 'human' };
     const code = await createOnlineRoom(server, { mapId: ui.setup.mapId, seats, ...(ui.setup.advanced ? { advanced: true } : {}) });
     ui.mpBusy = false;
-    connectOnlineRoom(ui, code);
+    // Closing the dialog calls the room off, even if a game has started since.
+    if (onlineDialogOpen(ui)) connectOnlineRoom(ui, code);
   } catch (err) {
     ui.mpBusy = false;
+    if (!onlineDialogOpen(ui)) return;
     ui.mpError = err instanceof Error ? localizeMpError(err.message) : t('Could not reach multiplayer server.');
     render(ui);
   }
@@ -1524,6 +1527,8 @@ function onChange(ui: UI, e: Event) {
     ui.setup.botNames[i] = el.value;
   }
   if (el.name === 'join-code') {
+    // Every keystroke came through as input. A late change, as the field goes away on Enter, would reopen the dialog.
+    if (e.type === 'change') return;
     ui.joinCode = el.value.toUpperCase();
     ui.mpError = null;
     ui.showOnline = true; // The dialog may have been open only for that error.
