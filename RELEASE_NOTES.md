@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.3
+
+* **Launch:** The icon no longer flashes when the game opens.
+
 ## 0.1.2
 
 * **Home Screen:** The app is now labeled Cowneck, so its name fits under the icon.
