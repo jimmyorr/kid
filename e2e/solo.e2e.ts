@@ -127,6 +127,6 @@ test('Play online opens, takes a room code and closes', async ({ page }) => {
 test('settings links to the privacy policy, and the page is there', async ({ page, request }) => {
   await page.goto('/');
   await act(page, 'settings').click();
-  await expect(page.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', 'https://kid.cowneck.com/privacy.html');
+  await expect(page.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', 'https://king.cowneck.com/privacy.html');
   expect(await (await request.get('/privacy.html')).text()).toContain('<h1>Privacy policy</h1>');
 });

@@ -75,7 +75,7 @@ describe('parseRoomLink', () => {
 
   it('ignores a server override on the real site so invite links cannot redirect players', () => {
     expect(parseRoomLink('#room=xy99&server=evil.example.com')).toEqual({ room: 'XY99' });
-    expect(parseRoomLink('', '?room=xy99&server=evil.example.com', 'kid.cowneck.com')).toEqual({ room: 'XY99' });
+    expect(parseRoomLink('', '?room=xy99&server=evil.example.com', 'king.cowneck.com')).toEqual({ room: 'XY99' });
   });
 
   it('honors a server override only on a local dev host', () => {

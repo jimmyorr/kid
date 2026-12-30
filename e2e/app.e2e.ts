@@ -46,7 +46,7 @@ test('the launch screen lifts and invites open the share sheet with the website 
   await page.goto('/?room=ABCD');
   await expect.poll(() => calls(page)).toContainEqual(expect.stringContaining('SplashScreen.hide'));
   await page.locator('.mp-copy', { hasText: 'Share invite link' }).click();
-  await expect.poll(() => calls(page)).toContain('Share.share {"url":"https://kid.cowneck.com/?room=ABCD"}');
+  await expect.poll(() => calls(page)).toContain('Share.share {"url":"https://king.cowneck.com/?room=ABCD"}');
 });
 
 test('settings is a sheet with switches that a pull down closes', async ({ page }) => {
