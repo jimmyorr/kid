@@ -1,6 +1,7 @@
 // Capacitor plugin calls, loaded only inside the iOS app (see native.ts).
 
 import { SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { FirebaseAnalytics } from '@capacitor-firebase/analytics';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { Keyboard } from '@capacitor/keyboard';
 import { Share } from '@capacitor/share';
@@ -26,3 +27,6 @@ export async function cue(kind: SoundCue) {
 }
 
 export const share = (content: { text?: string; url?: string }) => Share.share(content);
+
+export const logEvent = (name: string, params: Record<string, string | number>) =>
+  FirebaseAnalytics.logEvent({ name, params });

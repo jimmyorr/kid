@@ -37,6 +37,10 @@ export const tapHaptic = () => inApp((s) => s.tap());
 /** A stronger tap for moments that change the game, whoever caused them. */
 export const cueHaptic = (cue: SoundCue) => inApp((s) => s.cue(cue));
 
+/** Sends an event to Firebase Analytics. */
+export const logAppEvent = (name: string, params: Record<string, string | number>) =>
+  inApp((s) => s.logEvent(name, params));
+
 /** Opens the iOS share sheet. */
 export const shareInApp = (content: { text?: string; url?: string }) => inApp((s) => s.share(content));
 

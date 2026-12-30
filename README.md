@@ -74,6 +74,10 @@ npm run ios        # build, copy into the app, open Xcode (needs a Mac)
 
 To ship, run the **Release** workflow on `main` (`.github/workflows/release.yml`). It tests, bumps the version, tags it and uploads to TestFlight; pick **Submit for store review** to send it to Apple as well. If `RELEASE_NOTES.md` has no `## x.y.z` entry for the new version, Gemini writes one. One-time setup, on a Mac with the GitHub CLI signed in: `bash scripts/setup-release-secrets.sh`.
 
+## Analytics
+
+`src/ui/analytics.ts` counts games started and finished, online rooms, setting changes and rules opens. The website sends them to Google Analytics, only from its live address. The app sends the same events through Firebase Analytics, which needs `GoogleService-Info.plist` in `ios/App/App/` (and in the Xcode project's resources); without that file the app sends nothing. Names and room codes are never sent, and the app is built without Apple's advertising ID.
+
 ## Status
 
 Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 9 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).

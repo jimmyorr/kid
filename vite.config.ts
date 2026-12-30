@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 /** Emits `dist/sw.js` precaching the exact hashed Vite bundle so the PWA works offline and on flaky networks. */
@@ -164,5 +165,6 @@ self.addEventListener('fetch', (e) => {
 // Relative base so the build works on GitHub Pages under any path.
 export default defineConfig({
   base: './',
+  resolve: { alias: { 'firebase/analytics': fileURLToPath(new URL('./src/stubs/firebase-analytics.ts', import.meta.url)) } },
   plugins: [offlineServiceWorker()],
 });

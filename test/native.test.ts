@@ -11,7 +11,7 @@ describe('isApp', () => {
     expect(isApp()).toBe(true);
   });
 
-  it('keeps analytics out of the app', () => {
+  it("keeps the website's analytics script out of the app", () => {
     vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
     vi.stubGlobal('window', {});
     vi.stubGlobal('document', {});

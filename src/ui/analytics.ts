@@ -1,6 +1,6 @@
 import type { GameState } from '../engine/types';
 import { getLang } from '../i18n';
-import { isApp } from './native';
+import { isApp, logAppEvent } from './native';
 
 export const GA_MEASUREMENT_ID = 'G-6RNVL7JZVJ';
 
@@ -15,7 +15,7 @@ let gameStartedAt: number | null = null;
 let analyticsInitialized = false;
 
 function isLiveHost(): boolean {
-  // The iOS app sends no analytics, so its App Store privacy label can say so.
+  // The app counts through Firebase instead (trackEvent), so the website's script stays out of it.
   if (isApp()) return false;
   if (typeof location === 'undefined') return false;
   return !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|::1|)$/.test(location.hostname);
@@ -52,8 +52,19 @@ export function initAnalytics(): void {
   }
 }
 
-/** Sends a GA4 custom event on live hosts; silently no-ops locally, in tests, or when blocked. */
+/**
+ * Sends a GA4 custom event: through gtag on live hosts, through Firebase in the iOS app. Silently no-ops
+ * locally, in tests, or when blocked. Never send names players type or room codes: the privacy policy says we don't.
+ */
 export function trackEvent(name: string, params: Record<string, string | number | boolean> = {}): void {
+  if (isApp()) {
+    // gtag turns true into "true" but Firebase turns it into 1, so spell it out for both to match in reports.
+    logAppEvent(
+      name,
+      Object.fromEntries(Object.entries(params).map(([k, v]) => [k, typeof v === 'boolean' ? String(v) : v])),
+    );
+    return;
+  }
   if (typeof window === 'undefined' || typeof window.gtag !== 'function' || !isLiveHost()) return;
   try {
     window.gtag('event', name, params);
