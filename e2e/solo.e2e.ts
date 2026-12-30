@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { act, card, chip, editGame, followers, region, savedGame, startGame, tap } from './helpers';
 
@@ -140,4 +141,11 @@ test('settings links to the privacy policy, and the page is there', async ({ pag
   await act(page, 'settings').click();
   await expect(page.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', 'https://king.cowneck.com/privacy.html');
   expect(await (await request.get('/privacy.html')).text()).toContain('<h1>Privacy policy</h1>');
+});
+
+test('settings shows the version from package.json', async ({ page }) => {
+  await page.goto('/');
+  await act(page, 'settings').click();
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+  await expect(page.locator('.app-version')).toHaveText(`King of Cowneck v${version}`);
 });

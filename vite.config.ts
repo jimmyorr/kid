@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -167,6 +168,7 @@ self.addEventListener('fetch', (e) => {
 // Relative base so the build works on GitHub Pages under any path.
 export default defineConfig({
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version) },
   resolve: { alias: { 'firebase/analytics': fileURLToPath(new URL('./src/stubs/firebase-analytics.ts', import.meta.url)) } },
   plugins: [offlineServiceWorker()],
 });

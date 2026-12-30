@@ -16,7 +16,10 @@ import type { UI } from './state';
 export const SHOW_PALETTE_SETTING = false;
 const localizedThemes = () => THEMES.map((o) => ({ id: o.id, label: t(o.label) }));
 
-/** Settings dialog: language (its own sub-page), theme, schematic, sound, and map colors when SHOW_PALETTE_SETTING is on. */
+/** From package.json, filled in by vite.config.ts. */
+declare const __APP_VERSION__: string;
+
+/** Settings dialog: language (its own sub-page), theme, schematic, sound, version, and map colors when SHOW_PALETTE_SETTING is on. */
 function renderSettings(ui: UI): string {
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const current = paletteById(ui.setup.palette).id;
@@ -72,6 +75,7 @@ function renderSettings(ui: UI): string {
           : ''
       }
       <a class="setting-nav" href="${WEB_URL}privacy.html" target="_blank" rel="noopener"><span>${esc(t('Privacy policy'))}</span><span class="setting-nav-val"><i aria-hidden="true">›</i></span></a>
+      <p class="app-version">King of Cowneck v${__APP_VERSION__}</p>
     </div>
   </div></div>`;
 }

@@ -44,6 +44,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      actions: write
     outputs:
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
@@ -126,6 +127,12 @@ jobs:
           git commit -m "Release $VERSION"
           git tag -a "$TAG" -m "Release $VERSION"
           git push origin HEAD:main "$TAG"
+      # Pushes made with this token don't start other workflows, so the website would keep showing the old version
+      - name: Deploy the website
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main
 
   ios:
     needs: prepare
