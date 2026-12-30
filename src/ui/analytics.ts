@@ -2,7 +2,7 @@ import type { GameState } from '../engine/types';
 import { getLang } from '../i18n';
 import { isApp, logAppEvent } from './native';
 
-export const GA_MEASUREMENT_ID = 'G-6RNVL7JZVJ';
+export const GA_MEASUREMENT_ID = 'G-W18CSWN568';
 
 declare global {
   interface Window {
