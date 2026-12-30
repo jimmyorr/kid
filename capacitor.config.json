@@ -1,0 +1,15 @@
+{
+  "appId": "com.cowneck.kid",
+  "appName": "King of Cowneck",
+  "webDir": "dist",
+  "backgroundColor": "#fbf8f1",
+  "plugins": {
+    "Keyboard": {
+      "resize": "native",
+      "resizeOnFullScreen": true
+    },
+    "SplashScreen": {
+      "launchAutoHide": false
+    }
+  }
+}

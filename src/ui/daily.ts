@@ -2,6 +2,7 @@ import type { BotLevel, GameState, MapDef } from '../engine/types';
 import { mapTitle } from '../i18n/format';
 import { t } from '../i18n';
 import { MAPS } from '../maps';
+import { WEB_URL } from './native';
 
 export interface DailySpec {
   dateKey: string;
@@ -18,7 +19,7 @@ export interface DailyRecord {
 }
 
 const DAILY_KEY = 'kid.daily.v1';
-const DAILY_URL = 'https://kid.cowneck.com/#daily';
+const DAILY_URL = `${WEB_URL}#daily`;
 
 /** Local calendar date key in YYYY-MM-DD format. */
 export function todayKey(now = new Date()): string {

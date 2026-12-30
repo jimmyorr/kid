@@ -1,0 +1,52 @@
+name: iOS build
+
+# Checks that the iOS app still builds and opens, unsigned, in a simulator. Nothing is uploaded to Apple.
+on:
+  pull_request:
+    paths: ['ios/**', 'capacitor.config.json', 'package-lock.json', 'index.html', 'src/ui/native.ts', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # An Intel Mac, unlike the release: GitHub often has no Apple silicon Mac free, and cancels the job after 15 minutes.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ios:sync
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Open it on an iPhone and an iPad
+        run: |
+          app=build/Build/Products/Debug-iphonesimulator/App.app
+          mkdir -p shots
+          for kind in iPhone iPad; do
+            id=$(xcrun simctl list devices available -j | jq -r --arg k "$kind" '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($k))][0].udid')
+            xcrun simctl bootstatus "$id" -b
+            xcrun simctl install "$id" "$app"
+            xcrun simctl launch "$id" com.cowneck.kid
+            sleep 20
+            xcrun simctl io "$id" screenshot "shots/$kind-light.png"
+            xcrun simctl ui "$id" appearance dark
+            sleep 4
+            xcrun simctl io "$id" screenshot "shots/$kind-dark.png"
+            xcrun simctl spawn "$id" launchctl list | grep com.cowneck.kid
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-screenshots
+          path: shots/
+          retention-days: 7

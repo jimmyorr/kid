@@ -118,6 +118,7 @@ const zhCN: TranslationTable = {
   'Room {code}': '房间 {code}',
   'Copied!': '已复制！',
   'Copy invite link': '复制邀请链接',
+  'Share invite link': '分享邀请链接',
   'Joining room…': '正在加入房间…',
   'Room is full — you are spectating.': '房间已满 — 你正在观战。',
   'Seats': '席位',

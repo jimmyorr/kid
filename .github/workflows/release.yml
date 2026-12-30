@@ -1,0 +1,203 @@
+name: Release
+
+# Run from the Actions tab on main. Same shape as Counters' release workflow.
+# Release notes: if RELEASE_NOTES.md already has a "## x.y.z" entry for the new
+# version it's used as is; otherwise Gemini writes one from the commits since the
+# last release (GEMINI_API_KEY secret). The notes show in the run summary.
+#
+# 1. prepare: tests, bump the version, commit "Release x.y.z", tag vx.y.z and push
+#    to main. The website doesn't wait for this: every push to main already
+#    deploys it (deploy.yml).
+# 2. ios: build and sign from the tag, upload to TestFlight.
+# 3. github-release: GitHub Release for the tag, with the notes.
+# 4. submit-ios (only with "Submit for store review"): submit for App Store
+#    review, with no approval step. The first version has to be submitted by hand
+#    in App Store Connect, because its listing doesn't exist yet.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      store_delivery:
+        description: Store delivery
+        type: choice
+        options:
+          - TestFlight only
+          - Submit for store review
+        default: TestFlight only
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      # Before anything is committed or tagged
+      - name: Check the Apple secrets are set
+        env:
+          HAS_APPLE: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' && secrets.IOS_DIST_CERT_P12_BASE64 != '' && secrets.IOS_DIST_CERT_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_APPLE" != "true" ]; then
+            echo "::error::Apple secrets are missing. Run scripts/setup-release-secrets.sh once on your Mac."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          # Full history: the notes need the commits since the last tag
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Work out the next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version=$(node -e '
+            const [maj, min, pat] = require("./package.json").version.split(".").map(Number);
+            const b = process.env.BUMP;
+            console.log(b === "major" ? `${maj + 1}.0.0` : b === "minor" ? `${maj}.${min + 1}.0` : `${maj}.${min}.${pat + 1}`);
+          ')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version"
+      - name: Check release notes can be written
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          HAS_GEMINI: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: |
+          if ! node scripts/release-notes.js "$VERSION" > /dev/null 2>&1 && [ "$HAS_GEMINI" != "true" ]; then
+            echo "::error::RELEASE_NOTES.md has no \"## $VERSION\" entry and the GEMINI_API_KEY secret isn't set. Commit the notes or add the secret."
+            exit 1
+          fi
+      - name: Check the tag is new
+        run: |
+          if git rev-parse -q --verify "refs/tags/${{ steps.version.outputs.tag }}"; then
+            echo "Tag ${{ steps.version.outputs.tag }} already exists"; exit 1
+          fi
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - run: npm run build
+      - name: Bump the version
+        run: |
+          npm version "${{ inputs.bump }}" --no-git-tag-version
+          node scripts/sync-version.js
+          test "$(node -p 'require("./package.json").version')" = "${{ steps.version.outputs.version }}"
+      # Uses the committed entry if there is one, otherwise writes it with Gemini
+      - name: Release notes
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node scripts/generate-release-notes.js "$VERSION"
+          {
+            echo "## Release notes for $VERSION"
+            echo
+            node scripts/release-notes.js "$VERSION"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit, tag and push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json RELEASE_NOTES.md ios/App/App.xcodeproj/project.pbxproj
+          git commit -m "Release $VERSION"
+          git tag -a "$TAG" -m "Release $VERSION"
+          git push origin HEAD:main "$TAG"
+
+  ios:
+    needs: prepare
+    # App Store Connect requires the iOS 27 SDK from April 2027. Bump to the
+    # next xcode-NN label when Apple raises the minimum.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+      - run: npm ci
+      - run: npm run ios:sync
+      - name: Build and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: 60
+          FASTLANE_XCODEBUILD_SETTINGS_RETRIES: 5
+        run: bundle exec fastlane ios upload_testflight
+
+  github-release:
+    needs: [prepare, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          node scripts/release-notes.js "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --title "King of Cowneck $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+
+  submit-ios:
+    needs: [prepare, ios]
+    if: inputs.store_delivery == 'Submit for store review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+      - name: Submit for App Store review
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: bundle exec fastlane ios submit_review

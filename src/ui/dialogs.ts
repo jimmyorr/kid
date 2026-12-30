@@ -9,6 +9,7 @@ import { MAPS } from '../maps';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { schematicOn } from './boardView';
 import { esc, seg } from './html';
+import { isApp } from './native';
 import { THEMES } from './setupUrl';
 import { renderOnlineDialog } from './setupView';
 import { onlineDialogOpen, type UI } from './state';
@@ -47,6 +48,11 @@ function renderSettings(ui: UI): string {
     { id: 'off', label: t('Off') },
     { id: 'on', label: t('On') },
   ];
+  // The iOS app gets switches, as in iOS Settings.
+  const toggle = (label: string, hint: string, act: string, on: boolean) =>
+    isApp()
+      ? `<button type="button" role="switch" aria-checked="${on}" class="switch setting-row" data-act="${act}" data-n="0" data-v="${on ? 'off' : 'on'}"><span>${esc(label)}</span><i aria-hidden="true"></i></button>`
+      : `<div class="setting-row" title="${esc(hint)}"><span>${esc(label)}</span>${seg(label, act, 0, offOn, on ? 'on' : 'off', 'seg-compact')}</div>`;
   const strip = (p: Palette) => `<span class="pal-strip">${regionColors(map, p).map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
   return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-t">
     <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -55,9 +61,9 @@ function renderSettings(ui: UI): string {
       <button type="button" class="setting-nav" data-act="settings-lang"><span>${esc(t('Language'))}</span><span class="setting-nav-val">${esc(langLabel(langChoice))}<i aria-hidden="true">›</i></span></button>
       <div class="field"><span>${esc(t('Theme'))}</span>${seg(t('Theme'), 'set-theme', 0, localizedThemes(), ui.setup.theme ?? 'system', 'seg-full')}</div>
       <div class="setting-toggles">
-        <div class="setting-row" title="${esc(t('Show who leads each upcoming region and who would win if the game ended now'))}"><span>${esc(t('Hints'))}</span>${seg(t('Hints'), 'set-hints', 0, offOn, ui.setup.hints ? 'on' : 'off', 'seg-compact')}</div>
-        <div class="setting-row" title="${esc(t('Draw every region as an equal tile, with lines for borders'))}"><span>${esc(t('Schematic'))}</span>${seg(t('Schematic'), 'set-schematic', 0, offOn, schematicOn(ui) ? 'on' : 'off', 'seg-compact')}</div>
-        <div class="setting-row" title="${esc(t('Play subtle tabletop sound effects on moves and showdowns'))}"><span>${esc(t('Sound'))}</span>${seg(t('Sound'), 'set-sound', 0, offOn, ui.setup.sound === false ? 'off' : 'on', 'seg-compact')}</div>
+        ${toggle(t('Hints'), t('Show who leads each upcoming region and who would win if the game ended now'), 'set-hints', !!ui.setup.hints)}
+        ${toggle(t('Schematic'), t('Draw every region as an equal tile, with lines for borders'), 'set-schematic', schematicOn(ui))}
+        ${toggle(t('Sound'), t('Play subtle tabletop sound effects on moves and showdowns'), 'set-sound', ui.setup.sound !== false)}
       </div>
       ${
         SHOW_PALETTE_SETTING

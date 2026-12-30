@@ -118,6 +118,7 @@ const ptBR: TranslationTable = {
   'Room {code}': 'Sala {code}',
   'Copied!': 'Copiado!',
   'Copy invite link': 'Copiar link',
+  'Share invite link': 'Compartilhar link',
   'Joining room…': 'Entrando na sala…',
   'Room is full — you are spectating.': 'A sala está cheia — você está assistindo.',
   'Seats': 'Assentos',

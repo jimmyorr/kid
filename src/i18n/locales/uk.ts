@@ -118,6 +118,7 @@ const uk: TranslationTable = {
   'Room {code}': 'Кімната {code}',
   'Copied!': 'Скопійовано!',
   'Copy invite link': 'Копіювати посилання',
+  'Share invite link': 'Поділитися посиланням',
   'Joining room…': 'Вхід у кімнату…',
   'Room is full — you are spectating.': 'Кімната заповнена — ви спостерігач.',
   'Seats': 'Місця',

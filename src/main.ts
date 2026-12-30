@@ -1,13 +1,15 @@
 import { initI18n, t } from './i18n';
 import { initAnalytics } from './ui/analytics';
 import { startApp } from './ui/app';
+import { appReady, isApp } from './ui/native';
 
 void initI18n()
   .catch(() => 'en')
   .then(() => {
     startApp(document.getElementById('app')!);
     initAnalytics();
-  });
+  })
+  .finally(appReady);
 
 function showUpdateToast(onReload: () => void) {
   if (document.querySelector('.pwa-update')) return;
@@ -24,7 +26,8 @@ function showUpdateToast(onReload: () => void) {
   document.body.appendChild(bar);
 }
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// The iOS app carries its own copy of the site, so it needs no offline cache.
+if (import.meta.env.PROD && !isApp() && 'serviceWorker' in navigator) {
   let reloading = false;
   const triggerReload = () => {
     if (reloading) return;

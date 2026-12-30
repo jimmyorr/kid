@@ -118,6 +118,7 @@ const ja: TranslationTable = {
   'Room {code}': 'ルーム {code}',
   'Copied!': 'コピー済み！',
   'Copy invite link': '招待リンクをコピー',
+  'Share invite link': '招待リンクを共有',
   'Joining room…': 'ルームに参加中…',
   'Room is full — you are spectating.': '満室のため観戦モードです。',
   'Seats': '座席',

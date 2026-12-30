@@ -118,6 +118,7 @@ const ko: TranslationTable = {
   'Room {code}': '방 {code}',
   'Copied!': '복사됨!',
   'Copy invite link': '초대 링크 복사',
+  'Share invite link': '초대 링크 공유',
   'Joining room…': '방에 입장 중…',
   'Room is full — you are spectating.': '방이 가득 차 관전 중입니다.',
   'Seats': '좌석',
