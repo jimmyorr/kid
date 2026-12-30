@@ -19,16 +19,16 @@ describe('parseSetupUrl', () => {
   });
 
   it('combines bare map slug with extra anchor params', () => {
-    expect(parseSetupUrl('#japan&bots=hard,human&hints')).toEqual({
+    expect(parseSetupUrl('#japan&bots=hard,human&schematic')).toEqual({
       mapId: 'japan',
       bots: ['hard', 'human'],
-      hints: true,
+      schematic: true,
     });
   });
 
   it('parses all setup fields from hash or query string', () => {
     expect(
-      parseSetupUrl('#map=manhattan&name=Jimmy&bots=easy,hard&botNames=Gatsby,Daisy&palette=vintage&theme=dark&hints=on&schematic=1&sound=off'),
+      parseSetupUrl('#map=manhattan&name=Jimmy&bots=easy,hard&botNames=Gatsby,Daisy&palette=vintage&theme=dark&schematic=1&sound=off'),
     ).toEqual({
       mapId: 'manhattan',
       name: 'Jimmy',
@@ -36,14 +36,12 @@ describe('parseSetupUrl', () => {
       botNames: ['Gatsby', 'Daisy'],
       palette: 'vintage',
       theme: 'dark',
-      hints: true,
       schematic: true,
       sound: false,
     });
-    expect(parseSetupUrl('', '?map=Long%20Island&bot=hard&hints=off&schematic=false')).toEqual({
+    expect(parseSetupUrl('', '?map=Long%20Island&bot=hard&schematic=false')).toEqual({
       mapId: 'long-island',
       bots: ['hard'],
-      hints: false,
       schematic: false,
     });
   });
@@ -96,8 +94,8 @@ describe('parseSetupUrl server param', () => {
 describe('sanitizeSetup', () => {
   it('drops a persisted mpServer override and keeps valid preferences', () => {
     expect(
-      sanitizeSetup({ mapId: 'japan', name: 'Jimmy', bots: ['hard'], mpServer: 'evil.example.com', theme: 'dark', hints: true, sound: false }),
-    ).toEqual({ mapId: 'japan', name: 'Jimmy', bots: ['hard'], theme: 'dark', hints: true, sound: false });
+      sanitizeSetup({ mapId: 'japan', name: 'Jimmy', bots: ['hard'], mpServer: 'evil.example.com', theme: 'dark', sound: false }),
+    ).toEqual({ mapId: 'japan', name: 'Jimmy', bots: ['hard'], theme: 'dark', sound: false });
   });
 
   it('falls back to defaults for removed maps and malformed fields', () => {

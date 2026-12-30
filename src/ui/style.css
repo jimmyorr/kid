@@ -388,9 +388,6 @@ button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-vi
   .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .card { padding: 6px 8px; }
   .card-help { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .standings { display: grid; grid-template-columns: 1.2fr 1fr; gap: 4px 12px; padding: 7px 10px; font-size: 12px; }
-  .standings .st-next { grid-column: 1 / -1; padding-bottom: 4px; }
-  .standings .st-row { grid-template-columns: auto 1fr; gap: 6px; }
   .prompt { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
   .game:has(.result) { height: auto; min-height: 100dvh; overflow-y: auto; grid-template-rows: auto auto minmax(260px, 44dvh) auto auto; }
 }
@@ -402,10 +399,6 @@ button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-vi
 .slot .num { font-weight: 700; color: var(--muted); }
 .slot .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1px solid rgba(0, 0, 0, 0.25); }
 .slot-end { margin-left: auto; display: flex; align-items: center; gap: 3px; }
-/* Forecast badge: who would take an open region right now. Faded and dashed so it reads as "not yet". */
-.slot .proj { opacity: 0.55; }
-.slot .dot.proj { border-style: dashed; }
-.slot .unrest-mark.proj { font-weight: 400; }
 .slot .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; font-size: 11.5px; letter-spacing: -0.01em; }
 .slot.done { opacity: 0.55; background: var(--done); }
 .slot.next { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
@@ -717,22 +710,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 [data-theme='dark'] .pal-strip { border-color: rgba(255, 255, 255, 0.2); }
 [data-theme='dark'] .end { box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); border: 1px solid var(--line); }
 [data-theme='dark'] .slot.done { opacity: 0.72; }
-[data-theme='dark'] .slot .proj { opacity: 0.82; }
-[data-theme='dark'] .slot .dot.proj { border-color: rgba(255, 255, 255, 0.55); }
 
-/* ---------- standings */
-.standings { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; font-size: 13px; line-height: 1.4; }
 .st-label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
-.st-next { display: grid; gap: 2px; padding-bottom: 6px; border-bottom: 1px dotted var(--line); }
-.st-passes { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-.pips { display: inline-flex; gap: 3px; }
-.pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--accent); }
-.pips i.on { background: var(--accent); }
-.st-row { display: grid; grid-template-columns: 112px 1fr; align-items: baseline; gap: 6px; }
-.st-row .st-label { font-size: 10.5px; }
-.standings b.me { color: var(--accent); }
-.standings .warn { color: var(--warn); }
-.standings .dot { margin-right: 3px; }
 
 /* ---------- change highlights (bot moves, regions being decided) */
 /* --fd is a negative delay set per element so the animation stays in step across re-renders. */
@@ -850,7 +829,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .log { height: 84px; }
   /* Turn prompt and hand stay pinned to the bottom; the cards scroll sideways. */
   .side { position: sticky; bottom: 0; z-index: 2; overflow: visible; gap: 6px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); background: var(--paper); box-shadow: 0 -6px 12px -8px rgba(0, 0, 0, 0.25); }
-  .side .standings { padding: 7px 10px; gap: 4px; font-size: 12px; }
   .hand h2 { display: none; }
   .cards { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; }
   .card { flex: 0 0 148px; scroll-snap-align: start; min-height: 64px; }
@@ -865,7 +843,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .end.rules-modal { max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 12px)); }
   .map.rot .chip text { font-size: 15px; }
 }
-/* Phones turned sideways: keep two columns, smaller, with hand cards always visible above standings. */
+/* Phones turned sideways: keep two columns, smaller, with hand cards always visible. */
 @media (max-height: 500px) and (orientation: landscape) {
   .game {
     grid-template-columns: minmax(0, 1fr) 264px; grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -875,8 +853,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .side { grid-column: 2; grid-row: 2 / 5; min-height: 0; overflow-y: auto; scrollbar-width: thin; gap: 6px; padding: 0; position: static; background: none; box-shadow: none; }
   .side .prompt { order: 1; padding: 6px 8px; gap: 5px; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .side .hand { order: 2; }
-  .side .standings { order: 3; display: grid; grid-template-columns: 1fr; padding: 6px 8px; gap: 3px; font-size: 11.5px; }
-  .side .standings .st-row { grid-template-columns: 1fr; gap: 1px; }
   .status { flex-direction: row; min-width: 0; overflow: hidden; gap: 6px; }
   .players { min-width: 0; flex: 1 1 auto; gap: 5px; overflow-x: auto; scrollbar-width: thin; }
   .map { height: 100%; }
@@ -1007,26 +983,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .pass-tag { flex: none; font-size: 9px; font-weight: 600; line-height: 1.1; padding: 1.5px 5px; border-radius: 999px; background: var(--done); color: var(--muted); border: 1px solid var(--line); }
   .court-lbl { display: none; }
 
-  /* Portrait Hints toggle + full-width expandable Standings sheet */
-  .hints-toggle {
-    flex: none; display: flex; align-items: center; gap: 5px; width: 100%;
-    min-height: 24px; padding: 2px 7px; border-radius: 7px;
-    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
-    font-size: 11.5px; font-weight: 600; text-align: left;
-  }
-  .hints-toggle.open { border-color: var(--accent); background: var(--sel); }
-  .ht-lbl { color: var(--accent); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; }
-  .ht-meta { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-weight: 500; }
-  .ht-chev { margin-left: auto; color: var(--muted); font-size: 10px; }
-  .hints-sheet {
-    position: fixed; left: 8px; right: 8px; top: calc(54px + env(safe-area-inset-top)); z-index: 6;
-    max-height: calc(100dvh - 140px); overflow-y: auto;
-    border-radius: 11px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
-  }
-  .hints-sheet .standings { display: grid; grid-template-columns: 1fr; border-color: var(--accent); padding: 10px 30px 10px 12px; gap: 6px; font-size: 12.5px; }
-  .hints-sheet .standings .st-row { grid-template-columns: 102px 1fr; gap: 6px; }
-  .hints-close { position: absolute; top: 5px; right: 5px; min-width: 28px; min-height: 28px; padding: 0; border: 0; color: var(--muted); font-size: 12px; }
-
   /* Full-width stacked portrait layout for square & medium maps (Cowneck, Britain, Jersey). */
   .game.p-stack {
     grid-template-columns: minmax(0, 1fr);
@@ -1057,12 +1013,6 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   }
   .game.p-stack .board-hud .track i { width: 17px; height: 17px; font-size: 9px; }
   .game.p-stack .board-hud .board-supply { position: static; left: auto; bottom: auto; transform: none; max-width: none; }
-  .game.p-stack .board-hints { position: absolute; top: 5px; right: 6px; z-index: 4; }
-  .game.p-stack .board-hints .hints-toggle {
-    width: auto; min-height: 24px; padding: 2px 8px; border-radius: 999px;
-    background: color-mix(in srgb, var(--panel) 90%, transparent);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-  }
   .game.p-stack .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; min-height: auto; overflow: visible; }
   .game.p-stack .player { padding: 3px 6px 3px 10px; row-gap: 2px; column-gap: 4px; }
   .game.p-stack .player .dot { min-width: 16px; height: 16px; font-size: 10px; }

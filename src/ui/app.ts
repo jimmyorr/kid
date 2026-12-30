@@ -123,7 +123,6 @@ function leaveOnlineRoom(ui: UI) {
   ui.confirmLeave = false;
   ui.showRules = false;
   ui.logOpen = false;
-  ui.hintsOpen = false;
   ui.joinCode = '';
   ui.mpError = null;
   cancelBot(ui);
@@ -464,7 +463,6 @@ export function startApp(root: HTMLElement) {
     ui.showSettings = false;
     ui.settingsPage = 'main';
     ui.logOpen = false;
-    ui.hintsOpen = false;
     resetCatchup(ui);
     cancelBot(ui);
     applyTheme(ui.setup.theme);
@@ -490,7 +488,6 @@ export function startApp(root: HTMLElement) {
       ui.autoSchematic = SMALL_PHONE.matches;
       if (!PORTRAIT.matches) {
         ui.logOpen = false;
-        ui.hintsOpen = false;
       }
     }
     if (forceRender || orientationChanged || fitBoard(ui.root)) {
@@ -571,7 +568,6 @@ export function newGame(ui: UI) {
   resetCatchup(ui);
   ui.logSeen = 0;
   ui.logOpen = false;
-  ui.hintsOpen = false;
   cancelBot(ui);
   resetZoom(ui.root);
   try {
@@ -611,7 +607,6 @@ function startDaily(ui: UI) {
   resetCatchup(ui);
   ui.logSeen = 0;
   ui.logOpen = false;
-  ui.hintsOpen = false;
   cancelBot(ui);
   resetZoom(ui.root);
   try {
@@ -653,7 +648,6 @@ function startTutorial(ui: UI) {
   resetCatchup(ui);
   ui.logSeen = 0;
   ui.logOpen = false;
-  ui.hintsOpen = false;
   ui.tutorial = { step: 'rally', ...(resume ? { resume } : {}) };
   cancelBot(ui);
   resetZoom(ui.root);
@@ -668,7 +662,6 @@ function exitTutorial(ui: UI, mode: 'exit' | 'continue' | 'menu') {
   ui.sel = null;
   ui.flash.clear();
   ui.logOpen = false;
-  ui.hintsOpen = false;
   if (mode === 'continue') {
     ui.tutorial = null;
     saveGame(ui);
@@ -1175,7 +1168,7 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   const v = el.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-count' || act === 'set-palette' || act === 'set-theme' || act === 'set-hints' || act === 'set-schematic' || act === 'set-sound' || act === 'set-advanced') {
+  if (act === 'set-map' || act === 'set-bot' || act === 'set-count' || act === 'set-palette' || act === 'set-theme' || act === 'set-schematic' || act === 'set-sound' || act === 'set-advanced') {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
     if (act === 'set-count') {
@@ -1184,11 +1177,6 @@ function onClick(ui: UI, e: Event) {
       while (ui.setup.bots.length > want) ui.setup.bots.pop();
     }
     if (act === 'set-palette') ui.setup.palette = v;
-    if (act === 'set-hints') {
-      ui.setup.hints = v === 'on';
-      if (!ui.setup.hints) ui.hintsOpen = false;
-      trackSetting('hints', ui.setup.hints);
-    }
     if (act === 'set-schematic') {
       ui.setup.schematic = v === 'on';
       trackSetting('schematic', ui.setup.schematic);
@@ -1304,7 +1292,6 @@ function onClick(ui: UI, e: Event) {
     if (ui.mp) return leaveOnlineRoom(ui);
     ui.confirmLeave = false;
     ui.logOpen = false;
-    ui.hintsOpen = false;
     ui.state = null;
     resetCatchup(ui);
     cancelBot(ui);
@@ -1319,12 +1306,6 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'log' && PORTRAIT.matches) {
     ui.logOpen = !ui.logOpen;
-    if (ui.logOpen) ui.hintsOpen = false;
-    return render(ui);
-  }
-  if (act === 'hints-toggle' && PORTRAIT.matches) {
-    ui.hintsOpen = !ui.hintsOpen;
-    if (ui.hintsOpen) ui.logOpen = false;
     return render(ui);
   }
   if (act === 'replay-step' && ui.state?.end && ui.timeline.length > 1) {
@@ -1372,7 +1353,6 @@ function onClick(ui: UI, e: Event) {
     case 'card':
       if (s.phase === 'act') {
         if (ui.tutorial && !tutorialAllowsCard(ui.tutorial, s, n)) break;
-        ui.hintsOpen = false;
         cardStart(ui, n);
       }
       break;
@@ -1384,7 +1364,6 @@ function onClick(ui: UI, e: Event) {
     case 'pass':
       if (s.phase === 'act') {
         if (ui.tutorial && !tutorialAllowsPass(ui.tutorial, s)) break;
-        ui.hintsOpen = false;
         commit(ui, { kind: 'pass' });
       }
       break;
@@ -1468,12 +1447,11 @@ function onKey(ui: UI, e: KeyboardEvent) {
     return;
   }
   if (e.key === 'Escape' && onlineDialogOpen(ui)) return closeOnlineDialog(ui);
-  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen || ui.hintsOpen)) {
+  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen)) {
     const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
     ui.confirmLeave = false;
     ui.showRules = false;
     ui.logOpen = false;
-    ui.hintsOpen = false;
     render(ui);
     if (returnTo) (ui.root.querySelector(returnTo) as HTMLElement | null)?.focus();
     return;
@@ -1576,8 +1554,8 @@ function patchReplayView(ui: UI): boolean {
 
   orderEl.outerHTML = renderOrder(viewUi, emptyCl);
   if (!stacked && trackEl) trackEl.outerHTML = renderTrack(viewUi);
-  boardEl.innerHTML = renderMap(viewUi, emptyCl) + (portrait ? renderBoardHud(ui, viewUi, s, null, stacked, false) : '');
-  playersEl.innerHTML = renderPlayersInner(ui, s, seat, true, false, null, leads, portrait && !stacked, true);
+  boardEl.innerHTML = renderMap(viewUi, emptyCl) + (portrait ? renderBoardHud(ui, viewUi, s, null, stacked) : '');
+  playersEl.innerHTML = renderPlayersInner(ui, s, seat, true, false, null, leads);
   logWrapEl.outerHTML = renderLog(viewUi);
 
   const parts = renderWinGraphParts(ui.timeline, cursor, esc);
@@ -1719,7 +1697,6 @@ function syncAutoPass(ui: UI) {
     if (performance.now() >= deadline) {
       window.clearInterval(timer);
       ui.autoPass = undefined;
-      ui.hintsOpen = false;
       commit(ui, { kind: 'pass' }, { auto: true });
       return;
     }

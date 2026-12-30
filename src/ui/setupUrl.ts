@@ -24,8 +24,6 @@ export interface Setup {
   palette?: string;
   /** Color theme. Missing means follow the system setting. */
   theme?: Theme;
-  /** Show the standings panel and forecast badges. Off unless turned on. */
-  hints?: boolean;
   /** Draw the board as a schematic (equal tiles and links) instead of the real map. */
   schematic?: boolean;
   /** Play subtle Web Audio sound effects. On unless turned off. */
@@ -42,7 +40,7 @@ const VALID_OPPONENTS = new Set<string>(OPPONENT_KINDS.map((b) => b.id));
 const VALID_THEMES = new Set<string>(THEMES.map((t) => t.id));
 const VALID_PALETTES = new Set<string>(PALETTES.map((p) => p.id));
 // `server` is listed so stripSetupUrl scrubs it from the address bar; it is never read as a setup value.
-const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'hints', 'schematic', 'sound', 'advanced', 'server']);
+const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'schematic', 'sound', 'advanced', 'server']);
 const MAX_NAME = 20;
 const MAX_BOTS = 2;
 
@@ -112,11 +110,6 @@ function parseParams(qs: string, out: Partial<Setup>, bots: OpponentKind[]) {
         if (VALID_THEMES.has(t)) out.theme = t as Theme;
         break;
       }
-      case 'hints': {
-        const b = parseBool(val);
-        if (b !== null) out.hints = b;
-        break;
-      }
       case 'schematic': {
         const b = parseBool(val);
         if (b !== null) out.schematic = b;
@@ -140,7 +133,7 @@ function parseParams(qs: string, out: Partial<Setup>, bots: OpponentKind[]) {
  * Reads new-game setup overrides from the URL hash and/or query string.
  * Supports bare map anchors (`#manhattan`, `#japan&bots=hard,hard`) as well as
  * key-value pairs in the hash or query string (`#map=manhattan&bots=hard`,
- * `?map=japan&name=Jimmy&palette=vintage&theme=dark&hints=on&schematic=on`).
+ * `?map=japan&name=Jimmy&palette=vintage&theme=dark&schematic=on`).
  * Hash values take precedence over query string values.
  * Returns null when no recognized setup parameters are present.
  */
@@ -192,7 +185,6 @@ export function sanitizeSetup(raw: unknown): Setup | null {
   if (Array.isArray(r.botNames)) out.botNames = r.botNames.slice(0, MAX_BOTS).map((n) => (typeof n === 'string' ? n.slice(0, MAX_NAME) : ''));
   if (typeof r.palette === 'string' && VALID_PALETTES.has(r.palette)) out.palette = r.palette;
   if (typeof r.theme === 'string' && VALID_THEMES.has(r.theme)) out.theme = r.theme as Theme;
-  if (typeof r.hints === 'boolean') out.hints = r.hints;
   if (typeof r.schematic === 'boolean') out.schematic = r.schematic;
   if (typeof r.sound === 'boolean') out.sound = r.sound;
   if (typeof r.advanced === 'boolean') out.advanced = r.advanced;

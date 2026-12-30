@@ -17,7 +17,7 @@ import { onlineDialogOpen, type UI } from './state';
 export const SHOW_PALETTE_SETTING = false;
 const localizedThemes = () => THEMES.map((o) => ({ id: o.id, label: t(o.label) }));
 
-/** Settings dialog: language (its own sub-page), theme, hints, schematic, sound, and map colors when SHOW_PALETTE_SETTING is on. */
+/** Settings dialog: language (its own sub-page), theme, schematic, sound, and map colors when SHOW_PALETTE_SETTING is on. */
 function renderSettings(ui: UI): string {
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   const current = paletteById(ui.setup.palette).id;
@@ -61,7 +61,6 @@ function renderSettings(ui: UI): string {
       <button type="button" class="setting-nav" data-act="settings-lang"><span>${esc(t('Language'))}</span><span class="setting-nav-val">${esc(langLabel(langChoice))}<i aria-hidden="true">›</i></span></button>
       <div class="field"><span>${esc(t('Theme'))}</span>${seg(t('Theme'), 'set-theme', 0, localizedThemes(), ui.setup.theme ?? 'system', 'seg-full')}</div>
       <div class="setting-toggles">
-        ${toggle(t('Hints'), t('Show who leads each upcoming region and who would win if the game ended now'), 'set-hints', !!ui.setup.hints)}
         ${toggle(t('Schematic'), t('Draw every region as an equal tile, with lines for borders'), 'set-schematic', schematicOn(ui))}
         ${toggle(t('Sound'), t('Play subtle tabletop sound effects on moves and showdowns'), 'set-sound', ui.setup.sound !== false)}
       </div>

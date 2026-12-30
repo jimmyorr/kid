@@ -24,7 +24,6 @@ import {
   renderMoveBanner,
   renderOrder,
   renderPlayersInner,
-  renderStandings,
   renderTrack,
 } from './panels';
 import { clickables } from './selection';
@@ -131,7 +130,7 @@ export function renderGame(ui: UI): string {
   // phones the map fills the board, so the banner would cover region names: there it only shows while replaying
   // opponent moves, and a pass shows as a tag on the player's panel instead (renderPlayersInner).
   const banner = live.end || (portrait && !playingCatchup) ? '' : renderMoveBanner(s, fx, playingCatchup ? { index: ui.catchupAt!, total: ui.catchup.length } : undefined);
-  const boardHud = portrait ? renderBoardHud(ui, viewUi, s, fx, stacked, Boolean(ui.setup.hints) && !live.end, tutFocus) : '';
+  const boardHud = portrait ? renderBoardHud(ui, viewUi, s, fx, stacked, tutFocus) : '';
   const promptText = playingCatchup
     ? t('Replaying opponent moves ({n}/{total})', { n: ui.catchupAt! + 1, total: ui.catchup.length })
     : cl.prompt;
@@ -146,10 +145,6 @@ export function renderGame(ui: UI): string {
           : t('Tutorial · {step}/{total}', { step: tutorialStepNumber(tut.step), total: TUTORIAL_TOTAL_STEPS }),
       )}</span><button type="button" data-act="tut-exit" class="ghost tut-exit">${esc(t('Exit'))}</button></div>`
     : '';
-  const portraitHintsSheet =
-    portrait && ui.setup.hints && ui.hintsOpen && !live.end
-      ? `<div class="hints-sheet">${renderStandings(ui)}<button type="button" class="ghost hints-close" data-act="hints-toggle" aria-label="${esc(t('Close hints'))}">▴</button></div>`
-      : '';
   return `
   <div class="game${stacked ? ' p-stack' : ''}" ${!stacked && lastBoardWidth ? `style="--bw:${lastBoardWidth}px"` : ''}>
     <header>
@@ -173,10 +168,9 @@ export function renderGame(ui: UI): string {
     <section class="board">${renderMap(viewUi, cl)}${banner}${boardHud}</section>
     <section class="status">
       <div class="players">
-        ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, portrait && !stacked, !!live.end, tutFocus)}
+        ${renderPlayersInner(ui, s, seat, scrubbing, playingCatchup, fx, leads, tutFocus)}
       </div>
       ${WIDE.matches ? '' : renderLog(viewUi)}
-      ${portraitHintsSheet}
     </section>
     <aside class="side">
       ${
@@ -198,7 +192,6 @@ export function renderGame(ui: UI): string {
           }
         </div>
       </div>
-      ${!portrait && ui.setup.hints ? renderStandings(ui) : ''}
       <div class="hand">
         <h2>${esc(handTitle)}</h2>
         ${

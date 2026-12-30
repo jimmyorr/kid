@@ -739,9 +739,6 @@ export function projectedControl(s: GameState, r: number): number | 'unrest' {
   return max > 0 && leaders.length === 1 ? leaders[0] : 'unrest';
 }
 
-/** How many more passes in a row decide the next region (a card play starts the count over). */
-export const passesToDecide = (s: GameState) => s.players.length - s.consecutivePasses;
-
 function resolveShowdown(s: GameState, log: (l: string, ev?: LogEvent) => void) {
   const slot = nextSlot(s);
   if (slot < 0) return;

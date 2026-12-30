@@ -1,15 +1,6 @@
-// The panels around the board: order bar, unrest, players, hints, log and result.
+// The panels around the board: order bar, unrest, players, log and result.
 
-import { isPlayable } from '../engine/advanced';
-import {
-  crowningResult,
-  factionStandings,
-  invasionResult,
-  nextSlot,
-  passesToDecide,
-  projectedControl,
-  regionName,  UNREST_LIMIT,
-} from '../engine/game';
+import { nextSlot, UNREST_LIMIT } from '../engine/game';
 import type { GameState } from '../engine/types';
 import { joinList, t } from '../i18n';
 import { displayName, formatEndExplanation, formatLogEvent, localizeFaction, localizeOffshore } from '../i18n/format';
@@ -25,79 +16,6 @@ import { shownOrder, stagedSupplyUsed } from './selection';
 import type { Clickables, UI } from './state';
 import { isPassAndPlay, viewerSeat } from './turn';
 import type { TutorialFocus } from './tutorial';
-
-/** "Red leads 3–1", "Red and Blue tied at 2", or "Empty". */
-function leadText(s: GameState, r: number): string {
-  const fc = s.regions[r].followers;
-  const ranked = [0, 1, 2].sort((a, b) => fc[b] - fc[a]);
-  const [a, b] = ranked;
-  if (fc[a] === 0) return t('Empty');
-  if (fc[a] === fc[b]) {
-    const tied = ranked.filter((f) => fc[f] === fc[a]).map((f) => localizeFaction(s, f));
-    return t('{factions} tied at {n}', { factions: joinList(tied), n: fc[a] });
-  }
-  return t('{faction} leads {a}–{b}', { faction: localizeFaction(s, a), a: fc[a], b: fc[b] });
-}
-
-const whoList = (s: GameState, ids: number[]) => joinList(ids.map((i) => displayName(s.players[i].name)));
-
-/** Where things stand: what the next pass decides, regions held, and who would win right now. */
-export function renderStandings(ui: UI): string {
-  const s = ui.state!;
-  const slot = nextSlot(s);
-  if (slot < 0) return '';
-  // Follow a Swap order being previewed, like the order bar does.
-  const r = shownOrder(ui)[slot];
-  const proj = projectedControl(s, r);
-  const offshore = localizeOffshore(s.map);
-  const outcome =
-    proj === 'unrest'
-      ? `<span class="unrest-mark">✕</span> ${esc(t('unrest'))} (${s.unrest + 1}/${UNREST_LIMIT})${s.unrest + 1 >= UNREST_LIMIT ? ` <b class="warn">${esc(t('{offshore} invades!', { offshore }))}</b>` : ''}`
-      : `${factionDot(s, proj, undefined, 'small')}${esc(t('{faction} control', { faction: localizeFaction(s, proj) }))}${s.order.filter((o) => !o.resolved).length === 1 ? ` <b class="warn">${esc(t('Game ends.'))}</b>` : ''}`;
-  const left = passesToDecide(s);
-  const pips = s.players.map((_, i) => `<i class="${i < s.consecutivePasses ? 'on' : ''}"></i>`).join('');
-  const passLine = left === 1 ? t('One more pass decides it.') : t('{n} passes in a row decide it.', { n: left });
-
-  const st = factionStandings(s);
-  const held = st.count;
-  const anyHeld = held.some((n) => n > 0);
-  const mySeat = viewerSeat(ui);
-  const me = (ids: number[]) => (mySeat !== null && ids.includes(mySeat) ? 'me' : '');
-  let crowning = `<span class="muted">${esc(t('No faction holds a region yet.'))}</span>`;
-  if (anyHeld) {
-    // A rival's Wildcard is secret until the crowning, so the forecast can't count it.
-    const visible = { ...s, players: s.players.map((p, i) => (i === mySeat ? p : { ...p, hand: p.hand.filter(isPlayable) })) };
-    const cr = crowningResult(visible);
-    const [top, second] = st.ranking;
-    const topSlot = st.lastWin[top];
-    const tiedTop = st.count[top] === st.count[second] && topSlot >= 0;
-    const reason = tiedTop
-      ? t('(most {faction}, strongest via #{slot} {region})', {
-          faction: localizeFaction(s, top),
-          slot: topSlot + 1,
-          region: regionName(s, s.showdowns[topSlot].region),
-        })
-      : t('(most {faction}, the strongest)', { faction: localizeFaction(s, top) });
-    crowning = `<b class="${me(cr.winners)}">${esc(whoList(s, cr.winners))}</b> <span class="muted">${esc(reason)}</span>`;
-  }
-  const inv = invasionResult(s);
-  const sets = Math.min(...s.players[inv.winners[0]].court);
-  const setsLabel = sets === 1 ? t('(1 set)') : t('({n} sets)', { n: sets });
-  const invasion = `<b class="${me(inv.winners)}">${esc(whoList(s, inv.winners))}</b> <span class="muted">${esc(setsLabel)}</span>`;
-
-  return `<section class="standings" aria-label="${esc(t('Where things stand'))}">
-    <div class="st-next">
-      <div class="st-label">${esc(t('Next to be decided'))}</div>
-      <div><b>#${slot + 1} ${esc(regionName(s, r))}</b>: ${esc(leadText(s, r))} → ${outcome}</div>
-      <div class="st-passes"><span class="pips" aria-hidden="true">${pips}</span><span>${esc(t('{passed} of {total} passed.', { passed: s.consecutivePasses, total: s.players.length }))} ${esc(passLine)}</span></div>
-    </div>
-    <div class="st-row"><span class="st-label">${esc(t('Regions held'))}</span><span>${[0, 1, 2]
-      .map((f) => factionDot(s, f, held[f], 'small', { title: t('{faction} holds {n}', { faction: localizeFaction(s, f), n: held[f] }) }))
-      .join('')} <span class="muted">· ${esc(t('unrest'))} ${s.unrest}/${UNREST_LIMIT}</span></span></div>
-    <div class="st-row"><span class="st-label">${esc(t('If it ended now'))}</span><span>${crowning}</span></div>
-    <div class="st-row"><span class="st-label">${esc(t('If {offshore} invaded', { offshore }))}</span><span>${invasion}</span></div>
-  </section>`;
-}
 
 /** Compact floating callout on the map showing what a bot or remote opponent just did. */
 export function renderMoveBanner(s: GameState, fx: MoveFx | null, stepInfo?: { index: number; total: number }): string {
@@ -138,24 +56,11 @@ function renderBoardSupplyPill(ui: UI, s: GameState, fx: MoveFx | null, stacked 
   return `<div class="board-supply${tight ? ' compact' : ''}" aria-label="${esc(t('Follower supply'))}"><span class="bs-lbl">${esc(t('Supply'))}</span>${dots}</div>`;
 }
 
-/** Portrait board overlay HUD: bottom Supply pill (side-by-side) or Unrest+Supply bar + optional Hints pill (stacked). */
-export function renderBoardHud(ui: UI, viewUi: UI, s: GameState, fx: MoveFx | null, stacked: boolean, showHints: boolean, tutFocus?: TutorialFocus | null): string {
+/** Portrait board overlay HUD: bottom Supply pill (side-by-side) or Unrest+Supply bar (stacked). */
+export function renderBoardHud(ui: UI, viewUi: UI, s: GameState, fx: MoveFx | null, stacked: boolean, tutFocus?: TutorialFocus | null): string {
   const supply = renderBoardSupplyPill(ui, s, fx, stacked);
   if (!stacked) return supply;
-  const hints = showHints ? `<div class="board-hints">${renderPortraitHintsToggle(ui, s)}</div>` : '';
-  return `${hints}<div class="board-hud">${renderTrack(viewUi, tutFocus)}${supply}</div>`;
-}
-
-/** Compact portrait Hints strip at the top of `.players` (or top-right of `.board` when stacked) that expands the full-width Standings sheet cleanly over the board. */
-function renderPortraitHintsToggle(ui: UI, s: GameState): string {
-  const slot = nextSlot(s);
-  if (slot < 0) return '';
-  const r = shownOrder(ui)[slot];
-  const proj = projectedControl(s, r);
-  const badge = proj === 'unrest' ? `<span class="unrest-mark">✕</span>` : factionDot(s, proj, undefined, 'small');
-  return `<button type="button" class="hints-toggle${ui.hintsOpen ? ' open' : ''}" data-act="hints-toggle" aria-expanded="${!!ui.hintsOpen}" aria-label="${esc(t('Where things stand'))}">
-    <span class="ht-lbl">${esc(t('Hints'))}</span><span class="ht-meta">#${slot + 1} ${badge}</span><span class="ht-chev" aria-hidden="true">${ui.hintsOpen ? '▴' : '▾'}</span>
-  </button>`;
+  return `<div class="board-hud">${renderTrack(viewUi, tutFocus)}${supply}</div>`;
 }
 
 /** Renders the player cards list (shared by full renderGame and in-place patchReplayView). */
@@ -167,17 +72,14 @@ export function renderPlayersInner(
   playingCatchup: boolean,
   fx: MoveFx | null,
   leads: Lead[][],
-  showInlineHints: boolean,
-  liveEnd: boolean,
   tutFocus?: TutorialFocus | null,
 ): string {
-  const hintsBtn = showInlineHints && ui.setup.hints && !liveEnd ? renderPortraitHintsToggle(ui, s) : '';
   // Upright phones: tag each player who has passed since the last card was played, as they'd say at the table.
   const n = s.players.length;
   const passedNow = new Set<number>(
     PORTRAIT.matches && !s.end ? Array.from({ length: s.consecutivePasses }, (_, k) => (s.current - 1 - k + 2 * n) % n) : [],
   );
-  const cards = s.players
+  return s.players
     .map((p, i) => {
       const seatInfo = ui.mp?.room?.seats[i];
       const connDot =
@@ -205,7 +107,6 @@ export function renderPlayersInner(
       </div>`;
     })
     .join('');
-  return hintsBtn + cards;
 }
 
 /** The unrest track shown on phones, where the board leaves the offshore label off. Uses a short fixed label so it never truncates. */
@@ -270,16 +171,6 @@ export function renderOrder(ui: UI, cl: Clickables, tutFocus?: TutorialFocus | n
       if (o.resolved) {
         status = mk === 'unrest' ? `<span class="unrest-mark" title="${esc(t('unrest'))}">✕</span>` : factionDot(s, mk as number, undefined, 'small');
         statusText = mk === 'unrest' ? `, ${t('unrest')}` : `, ${t('{faction} control', { faction: localizeFaction(s, mk as number) })}`;
-      } else if (ui.setup.hints) {
-        // Faded forecast: who would take this region if it were decided right now.
-        const proj = projectedControl(s, ri);
-        statusText = proj === 'unrest' ? `, ${t('tied now')}` : `, ${t('{faction} leads', { faction: localizeFaction(s, proj) })}`;
-        status =
-          proj === 'unrest'
-            ? `<span class="unrest-mark proj" title="${esc(t('No clear leader: unrest if decided now'))}">✕</span>`
-            : factionDot(s, proj, undefined, 'small proj', {
-                title: t('{faction} would take it if decided now', { faction: localizeFaction(s, proj) }),
-              });
       }
       // During Rally / Place 3 an upcoming slot can stand in for its region on the map. Only the map regions light
       // up then, though: lighting all eight slots too made it unclear where to tap. Slots light up only when the

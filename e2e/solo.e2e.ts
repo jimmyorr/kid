@@ -47,20 +47,6 @@ test('an Advanced card with only one possible play still needs a tap', async ({ 
   await expect.poll(async () => (await savedGame(page))!.seq).toBe(1);
 });
 
-test('Hints do not give away a rival’s Wildcard', async ({ page }) => {
-  await startGame(page, 'manhattan&bots=normal&advanced=on&hints=on');
-  await editGame(page, (s) => {
-    s.current = 0;
-    const o = s.order[0];
-    o.resolved = true;
-    s.regions[o.region] = { followers: [0, 0, 0], marker: 0 };
-    s.showdowns = [{ region: o.region, winner: 0 }];
-    s.players.forEach((p) => ((p.court = [2, 1, 1]), (p.hand = [{ kind: 'gather' }])));
-    s.players[1].hand.push({ kind: 'wildcard' });
-  });
-  await expect(page.locator('.st-row', { hasText: 'If it ended now' })).toContainText('You and Bot 1');
-});
-
 test('the tutorial opened mid-game leads back to that game', async ({ page }) => {
   await startGame(page, 'italy&bots=human');
   const before = await savedGame(page);

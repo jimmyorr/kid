@@ -54,9 +54,9 @@ test('settings is a sheet with switches that a pull down closes', async ({ page 
   await act(page, 'settings').click();
   const sheet = page.locator('.settings-modal');
   await expect.poll(async () => { const b = (await sheet.boundingBox())!; return Math.round(b.y + b.height); }).toBe(852);
-  const hints = page.getByRole('switch', { name: 'Hints' });
-  await hints.click();
-  await expect(hints).toBeChecked();
+  const schematic = page.getByRole('switch', { name: 'Schematic' });
+  await schematic.click();
+  await expect(schematic).toBeChecked();
   await expect.poll(() => calls(page)).toContain('Haptics.impact {"style":"LIGHT"}');
   await dragSheet(page, 40);
   await expect(sheet).toBeVisible();

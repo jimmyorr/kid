@@ -115,8 +115,6 @@ export interface UI {
   logSeen: number;
   /** Phones: the whole log is showing instead of just the latest moves. */
   logOpen?: boolean;
-  /** Phones: the full "Where things stand" standings drawer is expanded. */
-  hintsOpen?: boolean;
   /** Active guided tutorial state, or null during normal play. */
   tutorial: TutorialState | null;
   /** Setup screen: the Play online dialog is open. */
