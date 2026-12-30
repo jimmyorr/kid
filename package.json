@@ -16,7 +16,11 @@
   "devDependencies": {
     "@capacitor/cli": "^8.7.2",
     "@capacitor/core": "^8.7.2",
+    "@capacitor/haptics": "^8.0.3",
     "@capacitor/ios": "^8.7.2",
+    "@capacitor/keyboard": "^8.0.7",
+    "@capacitor/share": "^8.0.4",
+    "@capacitor/splash-screen": "^8.0.3",
     "@playwright/test": "1.63.0",
     "@types/node": "^26.6.12",
     "typescript": "^7.0.2",

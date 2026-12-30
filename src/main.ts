@@ -1,14 +1,15 @@
 import { initI18n, t } from './i18n';
 import { initAnalytics } from './ui/analytics';
 import { startApp } from './ui/app';
-import { isApp } from './ui/native';
+import { appReady, isApp } from './ui/native';
 
 void initI18n()
   .catch(() => 'en')
   .then(() => {
     startApp(document.getElementById('app')!);
     initAnalytics();
-  });
+  })
+  .finally(appReady);
 
 function showUpdateToast(onReload: () => void) {
   if (document.querySelector('.pwa-update')) return;

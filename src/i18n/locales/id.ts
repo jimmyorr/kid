@@ -118,6 +118,7 @@ const id: TranslationTable = {
   'Room {code}': 'Ruang {code}',
   'Copied!': 'Disalin!',
   'Copy invite link': 'Salin tautan undangan',
+  'Share invite link': 'Bagikan tautan undangan',
   'Joining room…': 'Bergabung ke ruang…',
   'Room is full — you are spectating.': 'Ruang penuh — Anda menonton.',
   'Seats': 'Kursi',

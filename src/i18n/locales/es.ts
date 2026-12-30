@@ -118,6 +118,7 @@ const es: TranslationTable = {
   'Room {code}': 'Sala {code}',
   'Copied!': '¡Copiado!',
   'Copy invite link': 'Copiar enlace',
+  'Share invite link': 'Compartir enlace',
   'Joining room…': 'Uniéndose a la sala…',
   'Room is full — you are spectating.': 'La sala está llena — estás observando.',
   'Seats': 'Asientos',

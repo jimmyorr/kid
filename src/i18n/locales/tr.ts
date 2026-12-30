@@ -118,6 +118,7 @@ const tr: TranslationTable = {
   'Room {code}': 'Oda {code}',
   'Copied!': 'Kopyalandı!',
   'Copy invite link': 'Davet linkini kopyala',
+  'Share invite link': 'Davet linkini paylaş',
   'Joining room…': 'Odaya katılınıyor…',
   'Room is full — you are spectating.': 'Oda dolu — izleyici modundasın.',
   'Seats': 'Koltuklar',

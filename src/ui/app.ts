@@ -34,7 +34,7 @@ import { localizeMpError } from './mpErrors';
 import { renderBoardHud, renderLog, renderOrder, renderPlayersInner, renderTrack } from './panels';
 import { renderWinGraphParts } from './replay';
 import { cands, chipKey, clickables, opsMatches, shownOrder, tokKey } from './selection';
-import { isApp, syncStatusBar, WEB_URL } from './native';
+import { animateSheet, isApp, shareInApp, syncStatusBar, tapHaptic, WEB_URL } from './native';
 import { parseRoomLink, parseSetupUrl, stripSetupUrl, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { customPlayerName, renderLobby, renderSetup } from './setupView';
 import { cueForTransition, playCue } from './sound';
@@ -1093,10 +1093,12 @@ function onClick(ui: UI, e: Event) {
   const act = el.dataset.act!;
   const n = Number(el.dataset.n);
   const s = ui.state;
+  if (el.matches('button:not([aria-disabled="true"]), .clickable')) tapHaptic();
   if (act === 'start') return newGame(ui);
   if (act === 'daily-start') return startDaily(ui);
   if (act === 'daily-share' && ui.state && ui.dailyDate) {
     const spec = dailySpec(ui.dailyDate);
+    if (isApp()) return shareInApp({ text: dailyShareText(spec, ui.state, 0) });
     void navigator.clipboard?.writeText(dailyShareText(spec, ui.state, 0)).catch(() => {});
     ui.dailyCopied = true;
     render(ui);
@@ -1127,8 +1129,9 @@ function onClick(ui: UI, e: Event) {
   if (act === 'mp-leave') return leaveOnlineRoom(ui);
   if (act === 'mp-copy' && ui.mp) {
     const url = inviteUrl(ui.mp.conn.code);
-    void navigator.clipboard?.writeText(url).catch(() => {});
     trackMultiplayer('invite_copy', ui.mp.room?.mapId);
+    if (isApp()) return shareInApp({ url });
+    void navigator.clipboard?.writeText(url).catch(() => {});
     ui.mp.copied = true;
     render(ui);
     window.setTimeout(() => {
@@ -1657,7 +1660,9 @@ function render(ui: UI, refit = true) {
   lastRenderedRotateBlocked = rotateBlocked;
   lastRenderedWide = WIDE.matches;
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
+  const prevOverlay = ui.root.querySelector<HTMLElement>(':scope > .overlay');
   ui.root.innerHTML = body + renderModals(ui) + renderRotateNotice();
+  animateSheet(ui.root, prevOverlay, ui.showSettings ? 'settings' : ui.showRules ? 'rules' : modalOpen ? 'other' : null);
   if (modalOpen || rotateBlocked) {
     for (const child of Array.from(ui.root.children)) {
       if (child.classList.contains('rotate-notice')) continue;

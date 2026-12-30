@@ -1,4 +1,5 @@
 import type { GameState, Move } from '../engine/types';
+import { cueHaptic } from './native';
 
 export type SoundCue = 'card' | 'piece' | 'pass' | 'control' | 'unrest' | 'win' | 'loss';
 
@@ -77,6 +78,7 @@ function noiseBurst(c: AudioContext, dur: number, vol: number, filterHz: number,
 
 /** Synthesizes a subtle, understated tabletop board-game sound cue. */
 export function playCue(cue: SoundCue, enabled: boolean) {
+  cueHaptic(cue);
   if (!enabled) return;
   const c = getCtx();
   if (!c) return;

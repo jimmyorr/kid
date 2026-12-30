@@ -218,7 +218,9 @@ button.ghost { background: transparent; }
 /* Transparent outline keeps a visible ring in forced-colors mode, where box-shadow is dropped. */
 .setup input:focus { outline: 2px solid transparent; outline-offset: 1px; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .icon-btn { display: inline-grid; place-items: center; min-width: 36px; padding: 6px; color: var(--muted); }
-.icon-btn:hover { color: var(--ink); }
+@media (hover: hover) {
+  .icon-btn:hover { color: var(--ink); }
+}
 .setup-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 .section-lbl { font-family: inherit; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0; }
 .opp-lbl { min-width: 0; font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -251,7 +253,9 @@ button.ghost { background: transparent; }
 .setup-start { min-height: 56px; font-size: 18px; border-radius: 12px; }
 .setup-links { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .setup-links button { min-height: 44px; padding: 4px; border: 0; background: transparent; color: var(--muted); font-size: 14px; }
-.setup-links button:hover { color: var(--ink); }
+@media (hover: hover) {
+  .setup-links button:hover { color: var(--ink); }
+}
 .setup-online .mp-note { margin-top: -6px; text-align: center; }
 .setup-online .mp-join { flex: none; }
 .setup-online input { font: inherit; font-size: 16px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); }
@@ -447,7 +451,10 @@ button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-vi
 .region.clickable { cursor: pointer; outline: none; }
 /* Crisp orange halo that stays clean even when zoomed in on detailed coastlines. */
 .region.clickable :is(polygon, rect) { stroke: var(--hl); stroke-width: 2.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; animation: pulse 1.2s ease-in-out infinite; }
-.region.clickable:hover :is(polygon, rect), .region.clickable:focus-visible :is(polygon, rect) { filter: brightness(1.1); }
+@media (hover: hover) {
+  .region.clickable:hover :is(polygon, rect) { filter: brightness(1.1); }
+}
+.region.clickable:focus-visible :is(polygon, rect) { filter: brightness(1.1); }
 .region.clickable:focus-visible :is(polygon, rect) { stroke: var(--ink); stroke-width: 3.5; stroke-dasharray: 8 4; animation: none; }
 /* Subtle luminosity lift on the next region to be decided (paired with its accented label pill). */
 .map:not(.choosing) .region.next:not(.closed) :is(polygon, rect) { filter: brightness(1.08) saturate(1.12); }
@@ -478,7 +485,10 @@ button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-vi
 .chip text { font: 700 13px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
 .chip.clickable { cursor: pointer; outline: none; }
 .chip.clickable .chip-base { stroke: var(--hl); stroke-width: 3; }
-.chip.clickable:hover .chip-base, .chip.clickable:focus-visible .chip-base { stroke-width: 4.5; }
+@media (hover: hover) {
+  .chip.clickable:hover .chip-base { stroke-width: 4.5; }
+}
+.chip.clickable:focus-visible .chip-base { stroke-width: 4.5; }
 .chip.clickable:focus-visible .chip-base { stroke: var(--accent); }
 .chip.picked .chip-base { stroke: var(--hl); stroke-width: 4; stroke-dasharray: 3 2; }
 /* While choosing a region to place into, let taps on existing chips pass straight through to the region polygon. */
@@ -554,9 +564,11 @@ button:focus-visible, [role='radio']:focus-visible, .log[role='button']:focus-vi
 }
 .card.supply-empty:not([aria-disabled='true']) { border-left-style: dashed; }
 .card.supply-empty:not([aria-disabled='true']) .card-name { color: var(--muted); }
-.card:not([aria-disabled='true']):hover {
-  transform: translateY(-1px);
-  box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent), 0 4px 10px rgba(0, 0, 0, 0.09);
+@media (hover: hover) {
+  .card:not([aria-disabled='true']):hover {
+    transform: translateY(-1px);
+    box-shadow: inset 0 0 0 2px var(--panel), inset 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent), 0 4px 10px rgba(0, 0, 0, 0.09);
+  }
 }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .card-ico { width: 24px; height: 16px; flex: none; color: var(--muted); }
@@ -634,7 +646,9 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .rules-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 20px 10px; flex: none; }
 .rules-head h2 { margin: 0; line-height: 1.15; }
 .rules-head button { width: 38px; height: 38px; min-width: 38px; min-height: 38px; padding: 0; display: inline-grid; place-items: center; font-size: 16px; line-height: 1; border: 1px solid var(--line); border-radius: 50%; background: var(--field); color: var(--ink); flex: none; }
-.rules-head button:hover { background: var(--sel); border-color: var(--accent); color: var(--ink); }
+@media (hover: hover) {
+  .rules-head button:hover { background: var(--sel); border-color: var(--accent); color: var(--ink); }
+}
 .rules-body { overflow: auto; overscroll-behavior: contain; touch-action: pan-y; font-size: 14px; line-height: 1.5; padding: 0 20px 18px; scrollbar-width: thin; }
 .rules-tut { margin: 2px 0 12px; }
 .rules-tut button { width: 100%; min-height: 40px; font-size: 14px; font-weight: 600; }
@@ -665,7 +679,9 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .settings-body > * { flex: none; }
 .settings-modal .field > span { font-weight: 600; }
 .setting-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 14px; font-weight: 600; text-align: left; }
-.setting-nav:hover { border-color: var(--accent); background: var(--sel); }
+@media (hover: hover) {
+  .setting-nav:hover { border-color: var(--accent); background: var(--sel); }
+}
 .setting-nav:focus-visible { outline: 3px solid var(--hl); outline-offset: 2px; }
 .setting-nav-val { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; color: var(--muted); min-width: 0; }
 .setting-nav-val i { font-style: normal; font-size: 19px; line-height: 1; opacity: 0.75; }
@@ -796,7 +812,9 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   100% { opacity: 0; transform: translateY(-20px); }
 }
 .replay-btn { font-size: 13px; color: var(--muted); }
-.replay-btn:hover { color: var(--ink); }
+@media (hover: hover) {
+  .replay-btn:hover { color: var(--ink); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .chip .ping, .unrest-slot .ping { display: none; }
@@ -1135,4 +1153,44 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .rotate-notice p { margin: 0; font-size: 17px; font-weight: 600; }
   .rotate-notice svg { color: var(--accent); }
   body:has(.rotate-notice) { overflow: hidden; }
+}
+
+/* ---------- inside the iOS app: behave like an app, not a page */
+.in-app :is(.log, .rules-body) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.in-app body { overscroll-behavior: none; }
+.in-app button:not(:disabled):not([aria-disabled='true']) { transition: opacity 0.12s, transform 0.12s; }
+.in-app button:not(:disabled):not([aria-disabled='true']):active { opacity: 0.6; transition: none; }
+.in-app :is(button.primary, .card:not([aria-disabled='true'])):active { opacity: 0.85; transform: scale(0.97); }
+.in-app .setting-row.switch { padding: 10px 0; border-radius: 0; }
+.in-app .setting-row.switch + .setting-row { border-top: 1px solid var(--line); }
+.in-app .switch[aria-checked='true'] i { background: #34c759; }
+/* Segmented control: a raised pill on a gray track. */
+.in-app .settings-modal .seg-full { border: 0; border-radius: 9px; padding: 2px; background: color-mix(in srgb, var(--muted) 18%, var(--panel)); }
+.in-app .settings-modal .seg-full button { min-height: 32px; padding: 4px 10px; border: 0; border-radius: 7px; }
+.in-app .settings-modal .seg-full button.on { background: var(--panel); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
+.in-app[data-theme='dark'] .settings-modal .seg-full button.on { background: color-mix(in srgb, var(--muted) 55%, var(--panel)); }
+
+@keyframes shade-in { from { opacity: 0; } }
+@keyframes shade-out { to { opacity: 0; } }
+@keyframes alert-in { from { transform: scale(1.12); opacity: 0; } }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes sheet-out { from { transform: translateY(var(--sheet-from, 0)); } to { transform: translateY(100%); } }
+.in-app .overlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.in-app .overlay.opening { animation: shade-in 0.25s ease-out var(--sheet-delay, 0s) both; }
+.in-app .overlay.opening .end { animation: alert-in 0.25s ease-out var(--sheet-delay, 0s) both; }
+.in-app .overlay.closing { animation: shade-out 0.3s ease-in both; pointer-events: none; }
+/* Phones: settings, rules and Play online rise from the bottom and can be pulled down. */
+@media (max-width: 700px) {
+  .in-app .overlay:has(.rules-head) { place-items: end stretch; padding: max(24px, env(safe-area-inset-top)) 0 0; }
+  .in-app .overlay .end:has(> .rules-head) { width: 100%; max-width: none; border-radius: 16px 16px 0 0; max-height: calc(100dvh - env(safe-area-inset-top) - 24px); padding-bottom: env(safe-area-inset-bottom); transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1); }
+  .in-app .overlay .end.dragging { transition: none; animation: none !important; }
+  .in-app .overlay.opening .end:has(> .rules-head) { animation: sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1) var(--sheet-delay, 0s) both; }
+  .in-app .overlay.closing .end:has(> .rules-head) { animation: sheet-out 0.3s cubic-bezier(0.32, 0.72, 0, 1) both; }
+  .in-app .end:has(> .rules-head) .faction-hairline { display: none; }
+  .in-app .end > .rules-head { position: relative; padding-top: 22px; touch-action: none; }
+  .in-app .end > .rules-head::before { content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .in-app .overlay, .in-app .overlay .end, .in-app .overlay .end:has(> .rules-head) { animation-name: shade-in; }
+  .in-app .overlay.closing, .in-app .overlay.closing .end, .in-app .overlay.closing .end:has(> .rules-head) { animation-name: shade-out; }
 }

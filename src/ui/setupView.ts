@@ -6,6 +6,7 @@ import { displayName, localizeMapName, mapTitle } from '../i18n/format';
 import { MAPS } from '../maps';
 import { isBrowserOnline } from '../mp/client';
 import { normalizeRoomCode } from '../mp/protocol';
+import { isApp } from './native';
 import { crownCrestSvg, esc, seg, settingsButton } from './html';
 import { OPPONENT_KINDS } from './setupUrl';
 import type { UI } from './state';
@@ -192,7 +193,7 @@ export function renderLobby(ui: UI): string {
     ${renderMasthead(map)}
     <div class="mp-meta">
       <span class="mp-code">${esc(t('Room {code}', { code: mp.conn.code }))}</span>
-      <button data-act="mp-copy" class="ghost mp-copy"><span class="mp-copy-labels"><span${mp.copied ? ' class="off"' : ''}>${esc(t('Copy invite link'))}</span><span${mp.copied ? '' : ' class="off"'}>${esc(t('Copied!'))}</span></span></button>
+      <button data-act="mp-copy" class="ghost mp-copy"><span class="mp-copy-labels"><span${mp.copied ? ' class="off"' : ''}>${esc(isApp() ? t('Share invite link') : t('Copy invite link'))}</span><span${mp.copied ? '' : ' class="off"'}>${esc(t('Copied!'))}</span></span></button>
       <span class="mp-status"><span class="mp-dot ${mp.status}"></span><span class="muted">${esc(statusLabel)}</span></span>
     </div>
     ${mp.error ? `<div class="mp-err">${esc(mp.error)}</div>` : ''}

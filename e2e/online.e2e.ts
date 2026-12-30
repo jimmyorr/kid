@@ -86,16 +86,3 @@ for (const outcome of ['works', 'fails']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 }
-
-test('inside the iOS app, the invite link points at the website', async ({ page }) => {
-  await page.addInitScript(() => {
-    // What Capacitor's iOS shell adds before the page loads. @capacitor/core looks for the second one.
-    Object.assign(window, { Capacitor: { isNativePlatform: () => true }, webkit: { messageHandlers: { bridge: { postMessage() {} } } } });
-    navigator.clipboard.writeText = async (s) => void ((window as { copied?: string }).copied = s);
-  });
-  const room = await LocalRoom.open('ABCD');
-  await room.attach(page);
-  await page.goto('/?room=ABCD');
-  await act(page, 'mp-copy').click();
-  expect(await page.evaluate(() => (window as { copied?: string }).copied)).toBe('https://kid.cowneck.com/?room=ABCD');
-});
