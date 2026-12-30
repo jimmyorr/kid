@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.1.4
+
+* **Start screen:** Pick Solo, Pass & play or Online, then choose your map and players in one place.
+* **Simpler settings:** The Hints setting is gone.
+
 ## 0.1.3
 
 * **Launch:** The icon no longer flashes when the game opens.
