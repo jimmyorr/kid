@@ -9,7 +9,7 @@ function offlineServiceWorker(): Plugin {
     apply: 'build',
     generateBundle(_, bundle) {
       const entryFiles = ['./', './index.html', './manifest.webmanifest'];
-      const staticFiles = [...entryFiles, './favicon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+      const staticFiles = [...entryFiles, './favicon.svg', './icon-192.png', './icon-512.png', './icon-maskable-192.png', './icon-maskable-512.png', './apple-touch-icon.png'];
       const builtFiles = Object.keys(bundle)
         .filter((f) => f !== 'sw.js')
         .sort()

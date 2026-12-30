@@ -1,7 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0b6e8a"/>
-  <path d="M12 46 L10 20 L22 32 L32 14 L42 32 L54 20 L52 46 Z" fill="#f2c230" stroke="#1e2a32" stroke-width="3" stroke-linejoin="round"/>
-  <circle cx="22" cy="40" r="3.5" fill="#d43a2f"/>
-  <circle cx="32" cy="40" r="3.5" fill="#2f63c4"/>
-  <circle cx="42" cy="40" r="3.5" fill="#fff"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#00222e" flood-opacity=".35"/></filter><radialGradient id="bg" cx=".5" cy=".4" r=".85"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ecdab4"/></radialGradient><clipPath id="c"><path d="M168 330 Q250 500 350 556 Q456 440 512 236 Q568 440 674 556 Q774 500 856 330 L800 790 Q512 880 224 790Z"/></clipPath></defs><rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+<g filter="url(#sh)"><path d="M168 330 Q250 500 350 556 Q456 440 512 236 Q568 440 674 556 Q774 500 856 330 L800 790 Q512 880 224 790Z" fill="#1d3440" stroke="#1d3440" stroke-width="46" stroke-linejoin="round"/><circle cx="160" cy="296" r="70" fill="#1d3440"/><circle cx="512" cy="196" r="78" fill="#1d3440"/><circle cx="864" cy="296" r="70" fill="#1d3440"/></g>
+<g clip-path="url(#c)"><rect width="1024" height="1024" fill="#f3bd2e"/><path d="M0 0 H350 V556 L396 1024 H0Z" fill="#d13d32"/><path d="M1024 0 H674 V556 L628 1024 H1024Z" fill="#2c63bb"/>
+<path d="M350 540 L396 1024" stroke="#1d3440" stroke-width="22"/><path d="M674 540 L628 1024" stroke="#1d3440" stroke-width="22"/>
+<path d="M190 676 Q512 770 834 676" fill="none" stroke="#1d3440" stroke-width="22"/><path d="M512 0 H1024 V1024 H512Z" fill="#000" opacity=".06"/></g>
+<circle cx="160" cy="296" r="48" fill="#d13d32"/><circle cx="512" cy="196" r="56" fill="#f3bd2e"/><circle cx="864" cy="296" r="48" fill="#2c63bb"/></svg>
