@@ -64,3 +64,27 @@ test('settings is a sheet with switches that a pull down closes', async ({ page 
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('.board')).toBeVisible();
 });
+
+test('settings and rules slide up without a jump, with no visible close button', async ({ page }) => {
+  await page.goto('/');
+  for (const name of ['settings', 'rules']) {
+    // Focusing a control inside a sheet that is still below the screen used to scroll the sheet up mid-slide.
+    const path = await page.evaluate(async (name) => {
+      document.querySelector<HTMLElement>(`[data-act="${name}"]`)!.click();
+      const tops: number[] = [];
+      for (const start = performance.now(); performance.now() - start < 450; ) {
+        tops.push(document.querySelector('.overlay .end')!.getBoundingClientRect().top);
+        await new Promise(requestAnimationFrame);
+      }
+      return { tops, scrolled: document.querySelector('.overlay')!.scrollTop };
+    }, name);
+    expect(path.scrolled).toBe(0);
+    expect(path.tops).toEqual([...path.tops].sort((a, b) => b - a));
+    expect(path.tops[0]).toBeGreaterThan(800);
+    // Still there for VoiceOver.
+    const close = page.getByRole('button', { name: `Close ${name}` });
+    await expect(close).toHaveCSS('opacity', '0');
+    await close.evaluate((el: HTMLElement) => el.click());
+    await expect(page.locator('.overlay')).toHaveCount(0);
+  }
+});

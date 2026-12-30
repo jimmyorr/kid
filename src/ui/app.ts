@@ -1204,7 +1204,8 @@ function onClick(ui: UI, e: Event) {
     ui.showSettings = true;
     ui.settingsPage = 'main';
     render(ui);
-    (ui.root.querySelector('.settings-modal [data-act="settings-lang"], .settings-modal [role="radio"][aria-checked="true"]') as HTMLElement | null)?.focus();
+    // The sheet starts below the screen, and a plain focus() would scroll it into view mid-slide.
+    (ui.root.querySelector('.settings-modal [data-act="settings-lang"], .settings-modal [role="radio"][aria-checked="true"]') as HTMLElement | null)?.focus({ preventScroll: true });
     return;
   }
   if (act === 'settings-lang') {
@@ -1273,7 +1274,7 @@ function onClick(ui: UI, e: Event) {
     ui.showRules = true;
     trackRulesOpen(Boolean(ui.state));
     render(ui);
-    (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus();
+    (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus({ preventScroll: true });
     return;
   }
   if (act === 'leave-no' || act === 'rules-close' || (act === 'backdrop' && e.target === el)) {
