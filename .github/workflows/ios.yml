@@ -11,9 +11,9 @@ permissions:
 
 jobs:
   build:
-    # Not xcode-27 like the release: that image often has no free Mac, and the job is cancelled after 15 minutes.
-    runs-on: macos-26
-    timeout-minutes: 30
+    # An Intel Mac, unlike the release: GitHub often has no Apple silicon Mac free, and cancels the job after 15 minutes.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
