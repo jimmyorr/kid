@@ -1,6 +1,6 @@
 # King of Cowneck
 
-King of Cowneck (repo: `kid`) is a browser game of shifting loyalties for 2–3 players against bots or humans. The rules are an
+King of Cowneck is a browser game of shifting loyalties for 2–3 players against bots or humans. The rules are an
 original implementation of a classic eight-region area-influence design. Maps are
 pluggable data — led by Cowneck (Port Washington), alongside Long Island (traced from the art in
 [jimmyorr/kid-li](https://github.com/jimmyorr/kid-li)), Manhattan, Jersey, Britain, Japan, Ireland, Italy, and Iberia.
@@ -82,4 +82,4 @@ To ship, run the **Release** workflow on `main` (`.github/workflows/release.yml`
 
 Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 9 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).
 
-The **Advanced** setup toggle (`#advanced=on`) plays the 2nd-edition advanced game: each player swaps their 3 Rally cards for 3 of 12 secret Advanced cards (`src/engine/advanced.ts`). Bots never see rival hands: they plan against a random guess of the unseen cards. Online rooms offer it too, though every client still receives every hand ([#15](https://github.com/jimmyorr/kid/issues/15)).
+The **Advanced** setup toggle (`#advanced=on`) plays the 2nd-edition advanced game: each player swaps their 3 Rally cards for 3 of 12 secret Advanced cards (`src/engine/advanced.ts`). Bots never see rival hands: they plan against a random guess of the unseen cards. Online rooms offer it too, though every client still receives every hand ([#15](https://github.com/jimmyorr/king/issues/15)).
