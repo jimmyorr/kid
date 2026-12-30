@@ -35,13 +35,13 @@ jobs:
             id=$(xcrun simctl list devices available -j | jq -r --arg k "$kind" '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($k))][0].udid')
             xcrun simctl bootstatus "$id" -b
             xcrun simctl install "$id" "$app"
-            xcrun simctl launch "$id" com.cowneck.kid
+            xcrun simctl launch "$id" com.cowneck.king
             sleep 20
             xcrun simctl io "$id" screenshot "shots/$kind-light.png"
             xcrun simctl ui "$id" appearance dark
             sleep 4
             xcrun simctl io "$id" screenshot "shots/$kind-dark.png"
-            xcrun simctl spawn "$id" launchctl list | grep com.cowneck.kid
+            xcrun simctl spawn "$id" launchctl list | grep com.cowneck.king
             xcrun simctl shutdown "$id"
           done
       - uses: actions/upload-artifact@v7

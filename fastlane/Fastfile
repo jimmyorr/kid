@@ -3,7 +3,7 @@
 require "json"
 
 ROOT = File.expand_path("..", __dir__)
-APP_ID = "com.cowneck.kid"
+APP_ID = "com.cowneck.king"
 TEAM_ID = "X5333WXA73"
 LOCALE = ENV.fetch("STORE_LOCALE", "en-US")
 
