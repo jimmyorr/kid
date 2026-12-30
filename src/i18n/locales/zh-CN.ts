@@ -137,6 +137,7 @@ const zhCN: TranslationTable = {
   'On': '开',
   'Close settings': '关闭设置',
   'Language': '语言',
+  'Privacy': '隐私',
   'Privacy policy': '隐私政策',
   'Auto': '自动',
   'Theme': '主题',

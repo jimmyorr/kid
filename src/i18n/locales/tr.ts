@@ -137,6 +137,7 @@ const tr: TranslationTable = {
   'On': 'Açık',
   'Close settings': 'Ayarları kapat',
   'Language': 'Dil',
+  'Privacy': 'Gizlilik',
   'Privacy policy': 'Gizlilik politikası',
   'Auto': 'Otomatik',
   'Theme': 'Tema',

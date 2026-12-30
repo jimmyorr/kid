@@ -137,6 +137,7 @@ const id: TranslationTable = {
   'On': 'Nyala',
   'Close settings': 'Tutup pengaturan',
   'Language': 'Bahasa',
+  'Privacy': 'Privasi',
   'Privacy policy': 'Kebijakan privasi',
   'Auto': 'Otomatis',
   'Theme': 'Tema',

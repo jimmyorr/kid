@@ -137,6 +137,7 @@ const uk: TranslationTable = {
   'On': 'Увімк.',
   'Close settings': 'Закрити налаштування',
   'Language': 'Мова',
+  'Privacy': 'Приватність',
   'Privacy policy': 'Політика конфіденційності',
   'Auto': 'Авто',
   'Theme': 'Тема',

@@ -137,6 +137,7 @@ const es: TranslationTable = {
   'On': 'Sí',
   'Close settings': 'Cerrar ajustes',
   'Language': 'Idioma',
+  'Privacy': 'Privacidad',
   'Privacy policy': 'Política de privacidad',
   'Auto': 'Automático',
   'Theme': 'Tema',

@@ -137,6 +137,7 @@ const ja: TranslationTable = {
   'On': 'オン',
   'Close settings': '設定を閉じる',
   'Language': '言語',
+  'Privacy': 'プライバシー',
   'Privacy policy': 'プライバシーポリシー',
   'Auto': '自動',
   'Theme': 'テーマ',

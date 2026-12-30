@@ -137,6 +137,7 @@ const ko: TranslationTable = {
   'On': '켜기',
   'Close settings': '설정 닫기',
   'Language': '언어',
+  'Privacy': '개인정보',
   'Privacy policy': '개인정보 처리방침',
   'Auto': '자동',
   'Theme': '테마',

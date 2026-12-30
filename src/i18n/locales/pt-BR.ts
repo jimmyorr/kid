@@ -137,6 +137,7 @@ const ptBR: TranslationTable = {
   'On': 'Sim',
   'Close settings': 'Fechar configurações',
   'Language': 'Idioma',
+  'Privacy': 'Privacidade',
   'Privacy policy': 'Política de privacidade',
   'Auto': 'Automático',
   'Theme': 'Tema',

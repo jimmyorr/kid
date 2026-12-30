@@ -6,8 +6,8 @@ import { displayName, localizeMapName, mapTitle } from '../i18n/format';
 import { MAPS } from '../maps';
 import { isBrowserOnline } from '../mp/client';
 import { normalizeRoomCode } from '../mp/protocol';
-import { isApp } from './native';
-import { crownCrestSvg, esc, seg, settingsButton } from './html';
+import { isApp, WEB_URL } from './native';
+import { esc, seg, settingsButton } from './html';
 import { OPPONENT_KINDS } from './setupUrl';
 import type { UI } from './state';
 
@@ -61,14 +61,14 @@ export function titleParts(map: MapDef): { before: string; name: string; after: 
   return { before: full.slice(0, at).trim(), name, after: full.slice(at + name.length).trim() };
 }
 
-/** Royal Atlas masthead used on the Setup and Lobby screens, keeping the map silhouette clear of the Settings button. */
+/** Masthead with the app icon, used on the Setup and Lobby screens, keeping the map silhouette clear of the Settings button. */
 function renderMasthead(map: MapDef, silhouette = true): string {
   const tp = titleParts(map);
   const eyebrow = (text: string) => (text ? `<span class="atlas-eyebrow" aria-hidden="true">${esc(text)}</span>` : '');
   return `<div class="atlas-hero">
     <div class="atlas-hero-main">
       <div class="atlas-brand">
-        ${crownCrestSvg(36)}
+        <img class="atlas-icon" src="favicon.svg" alt="" width="44" height="44">
         <div class="atlas-titles">
           ${eyebrow(tp.before)}
           <h1 aria-label="${esc(mapTitle(map))}">${esc(tp.name)}</h1>
@@ -78,7 +78,6 @@ function renderMasthead(map: MapDef, silhouette = true): string {
       ${silhouette ? `<div class="atlas-sil" aria-hidden="true">${mapSilhouetteSvg(map)}</div>` : ''}
       ${settingsButton()}
     </div>
-    <div class="atlas-ornament" aria-hidden="true"><span></span><i>◆</i><span></span></div>
     <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
   </div>`;
 }
@@ -151,6 +150,7 @@ export function renderSetup(ui: UI): string {
         <button data-act="online">${esc(t('Play online'))}</button>
         <button data-act="tutorial">${esc(t('Tutorial'))}</button>
         <button data-act="rules">${esc(t('Rules'))}</button>
+        <a href="${WEB_URL}privacy.html" target="_blank" rel="noopener">${esc(t('Privacy'))}</a>
       </div>
     </div>
   </main>`;

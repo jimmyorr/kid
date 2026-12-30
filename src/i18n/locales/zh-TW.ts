@@ -137,6 +137,7 @@ const zhTW: TranslationTable = {
   'On': '開',
   'Close settings': '關閉設定',
   'Language': '語言',
+  'Privacy': '隱私權',
   'Privacy policy': '隱私權政策',
   'Auto': '自動',
   'Theme': '主題',
