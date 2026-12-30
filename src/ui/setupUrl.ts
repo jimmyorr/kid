@@ -6,6 +6,7 @@ import { normalizeRoomCode } from '../mp/protocol';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type OpponentKind = BotLevel | 'human';
+export type Mode = 'solo' | 'pnp' | 'online';
 
 export const THEMES: { id: Theme; label: string }[] = [
   { id: 'system', label: 'System' },
@@ -31,9 +32,42 @@ export interface Setup {
   /** Play the Advanced variant (3 secret Advanced cards replace the Rally cards). Off unless turned on. */
   advanced?: boolean;
   name: string;
+  /** Who plays. Missing means solo. */
+  mode?: Mode;
+  /** One entry per opponent, in every mode, so its length sets the player count. The levels are for solo games. */
   bots: OpponentKind[];
-  /** Optional custom names for each opponent slot (blank falls back to default label). */
+  /** Optional custom names for the solo bots (blank falls back to default label). */
   botNames?: string[];
+  /** Who takes the third seat when seat 2 is a person (Pass & play and Online). Missing means a person. */
+  third?: OpponentKind;
+  /** Optional custom names for seats 2 and 3 in those modes. */
+  guestNames?: string[];
+}
+
+/** The opponents to seat in a mode, in order. */
+export function opponents(s: Setup, mode: Mode = s.mode ?? 'solo'): { kind: OpponentKind; name: string }[] {
+  if (mode === 'solo') return s.bots.map((b, i) => ({ kind: b === 'human' ? 'normal' : b, name: (s.botNames?.[i] ?? '').trim() }));
+  const kinds: OpponentKind[] = ['human', s.third ?? 'human'];
+  return kinds.slice(0, s.bots.length).map((kind, i) => ({ kind, name: (s.guestNames?.[i] ?? '').trim() }));
+}
+
+/** Setup links and older saves list people among the bots (`bots=hard,human`). That is Pass & play now, with the people first. */
+function peopleToSeats(s: Setup, names?: string[]): Setup {
+  if (!s.bots.includes('human')) return s;
+  const seats = s.bots.map((kind, i) => ({ kind, name: names?.[i] ?? '' })).sort((a, b) => Number(b.kind === 'human') - Number(a.kind === 'human'));
+  return {
+    ...s,
+    mode: 'pnp',
+    bots: s.bots.map((b) => (b === 'human' ? 'normal' : b)),
+    ...(seats[1] ? { third: seats[1].kind } : {}),
+    ...(names ? { guestNames: seats.map((x) => x.name) } : {}),
+  };
+}
+
+/** Puts a setup link's choices on top of the current setup. */
+export function withSetupUrl(base: Setup, url: Partial<Setup> | null): Setup {
+  if (!url) return base;
+  return peopleToSeats({ ...base, ...url, ...(url.bots ? { mode: 'solo' as const } : {}) }, url.botNames);
 }
 
 const VALID_OPPONENTS = new Set<string>(OPPONENT_KINDS.map((b) => b.id));
@@ -41,6 +75,7 @@ const VALID_THEMES = new Set<string>(THEMES.map((t) => t.id));
 const VALID_PALETTES = new Set<string>(PALETTES.map((p) => p.id));
 // `server` is listed so stripSetupUrl scrubs it from the address bar; it is never read as a setup value.
 const SETUP_KEYS = new Set(['map', 'name', 'bots', 'bot', 'botnames', 'palette', 'colors', 'theme', 'schematic', 'sound', 'advanced', 'server']);
+const VALID_MODES = new Set<string>(['solo', 'pnp', 'online']);
 const MAX_NAME = 20;
 const MAX_BOTS = 2;
 
@@ -182,13 +217,20 @@ export function sanitizeSetup(raw: unknown): Setup | null {
     : [];
   if (!bots.length) bots = ['normal', 'normal'];
   const out: Setup = { mapId, name, bots };
-  if (Array.isArray(r.botNames)) out.botNames = r.botNames.slice(0, MAX_BOTS).map((n) => (typeof n === 'string' ? n.slice(0, MAX_NAME) : ''));
+  for (const key of ['botNames', 'guestNames'] as const) {
+    const names = r[key];
+    if (Array.isArray(names)) out[key] = names.slice(0, MAX_BOTS).map((n) => (typeof n === 'string' ? n.slice(0, MAX_NAME) : ''));
+  }
+  if (typeof r.mode === 'string' && VALID_MODES.has(r.mode)) out.mode = r.mode as Mode;
+  if (typeof r.third === 'string' && VALID_OPPONENTS.has(r.third)) out.third = r.third as OpponentKind;
   if (typeof r.palette === 'string' && VALID_PALETTES.has(r.palette)) out.palette = r.palette;
   if (typeof r.theme === 'string' && VALID_THEMES.has(r.theme)) out.theme = r.theme as Theme;
   if (typeof r.schematic === 'boolean') out.schematic = r.schematic;
   if (typeof r.sound === 'boolean') out.sound = r.sound;
   if (typeof r.advanced === 'boolean') out.advanced = r.advanced;
-  return out;
+  if (!out.bots.includes('human')) return out;
+  const { botNames, ...rest } = out;
+  return peopleToSeats(rest, botNames);
 }
 
 /**

@@ -35,13 +35,13 @@ import { renderBoardHud, renderLog, renderOrder, renderPlayersInner, renderTrack
 import { renderWinGraphParts } from './replay';
 import { cands, chipKey, clickables, opsMatches, shownOrder, tokKey } from './selection';
 import { animateSheet, isApp, shareInApp, syncStatusBar, tapHaptic, WEB_URL } from './native';
-import { parseRoomLink, parseSetupUrl, stripSetupUrl, type OpponentKind, type Setup, type Theme } from './setupUrl';
+import { opponents, parseRoomLink, parseSetupUrl, stripSetupUrl, withSetupUrl, type Mode, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { customPlayerName, renderLobby, renderSetup } from './setupView';
 import { cueForTransition, playCue } from './sound';
 import type { Clickables, OnlineState, PendingBot, Sel, Tok, UI } from './state';
-import { onlineDialogOpen } from './state';
+import { onlineSetupOpen } from './state';
 import { load, saveGame, saveSetup } from './storage';
-import { AUTO_PASS_MS, autoPassKey, autoPassLeft, canAct, viewerSeat } from './turn';
+import { AUTO_PASS_MS, autoPassKey, autoPassLeft, canAct, isPassAndPlay, viewerSeat } from './turn';
 import { createTutorialState, tutorialAdvance, tutorialAllowsCard, tutorialAllowsPass, tutorialBotMove } from './tutorial';
 import { applyZoom, initZoom, resetZoom } from './zoom';
 
@@ -147,7 +147,6 @@ function connectOnlineRoom(ui: UI, code: string) {
   }
   closeOnline(ui);
   ui.mpError = null;
-  ui.showOnline = false;
   ui.state = null;
   ui.timeline = [];
   ui.replayAt = null;
@@ -253,25 +252,21 @@ async function createAndJoinOnlineRoom(ui: UI) {
   }
   ui.mpBusy = true;
   ui.mpError = null;
-  ui.showOnline = true; // The dialog may have been open only for that error.
+  ui.setup.mode = 'online'; // It may have been showing only for that error.
   render(ui);
   try {
     const seats: SeatConfig[] = [
       { kind: 'human', name: customPlayerName(ui.setup.name) || 'Player 1' },
-      ...ui.setup.bots.map((b, i): SeatConfig => {
-        const custom = (ui.setup.botNames?.[i] ?? '').trim();
-        return b === 'human' ? { kind: 'human', ...(custom ? { name: custom } : {}) } : { kind: 'bot', level: b, ...(custom ? { name: custom } : {}) };
-      }),
+      // People bring their own names, so only a bot's name is passed on.
+      ...opponents(ui.setup, 'online').map(({ kind, name }): SeatConfig => (kind === 'human' ? { kind } : { kind: 'bot', level: kind, ...(name ? { name } : {}) })),
     ];
-    // Default new online room to at least 2 humans if user only had bots configured.
-    if (seats.filter((s) => s.kind === 'human').length < 2) seats[1] = { kind: 'human' };
     const code = await createOnlineRoom(server, { mapId: ui.setup.mapId, seats, ...(ui.setup.advanced ? { advanced: true } : {}) });
     ui.mpBusy = false;
-    // Closing the dialog calls the room off, even if a game has started since.
-    if (onlineDialogOpen(ui)) connectOnlineRoom(ui, code);
+    // Switching to another mode calls the room off, even if a game has started since.
+    if (onlineSetupOpen(ui)) connectOnlineRoom(ui, code);
   } catch (err) {
     ui.mpBusy = false;
-    if (!onlineDialogOpen(ui)) return;
+    if (!onlineSetupOpen(ui)) return;
     ui.mpError = err instanceof Error ? localizeMpError(err.message) : t('Could not reach multiplayer server.');
     render(ui);
   }
@@ -381,11 +376,7 @@ export function startApp(root: HTMLElement) {
   const roomLink = parseRoomLink(location.hash, location.search, isApp() ? '' : location.hostname);
   const fromUrl = parseSetupUrl(location.hash, location.search);
   const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal', 'normal'] };
-  const mergedSetup: Setup = {
-    ...baseSetup,
-    ...(!SHOW_PALETTE_SETTING ? { palette: undefined } : {}),
-    ...(fromUrl ?? {}),
-  };
+  const mergedSetup = withSetupUrl({ ...baseSetup, ...(!SHOW_PALETTE_SETTING ? { palette: undefined } : {}) }, fromUrl);
   const ui: UI = {
     root,
     state: fromUrl || roomLink ? null : saved.state,
@@ -452,7 +443,7 @@ export function startApp(root: HTMLElement) {
     if (!next) return;
     closeOnline(ui);
     ui.tutorial = null;
-    ui.setup = { ...ui.setup, ...next };
+    ui.setup = withSetupUrl(ui.setup, next);
     ui.state = null;
     ui.timeline = [];
     ui.replayAt = null;
@@ -545,14 +536,15 @@ export function newGame(ui: UI) {
   closeOnline(ui);
   ui.tutorial = null;
   const map = MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
-  const anyOtherHuman = ui.setup.bots.some((b) => b === 'human');
+  // Play again after a local game, with Online picked since: seat the same kind of game.
+  const mode = ui.setup.mode !== 'online' ? ui.setup.mode : ui.state && isPassAndPlay(ui.state) ? 'pnp' : 'solo';
+  const others = opponents(ui.setup, mode);
+  const anyOtherHuman = others.some((o) => o.kind === 'human');
   const players = [
     { name: anyOtherHuman ? customPlayerName(ui.setup.name) || 'Player 1' : ui.setup.name.trim() || 'You', bot: null },
-    ...ui.setup.bots.map((b, i) => ({
-      name:
-        (ui.setup.botNames?.[i] ?? '').trim() ||
-        (b === 'human' ? `Player ${i + 2}` : `Bot ${i + 1}`),
-      bot: b === 'human' ? null : b,
+    ...others.map(({ kind, name }, i) => ({
+      name: name || (kind === 'human' ? `Player ${i + 2}` : `Bot ${anyOtherHuman ? 1 : i + 1}`),
+      bot: kind === 'human' ? null : kind,
     })),
   ];
   ui.state = createGame(map, { players, advanced: !!ui.setup.advanced });
@@ -1168,8 +1160,13 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   const v = el.dataset.v ?? '';
-  if (act === 'set-map' || act === 'set-bot' || act === 'set-count' || act === 'set-palette' || act === 'set-theme' || act === 'set-schematic' || act === 'set-sound' || act === 'set-advanced') {
+  if (act === 'set-map' || act === 'set-mode' || act === 'set-bot' || act === 'set-third' || act === 'set-count' || act === 'set-palette' || act === 'set-theme' || act === 'set-schematic' || act === 'set-sound' || act === 'set-advanced') {
     if (act === 'set-map') ui.setup.mapId = v;
+    if (act === 'set-mode') {
+      ui.setup.mode = v as Mode;
+      ui.mpError = null;
+    }
+    if (act === 'set-third') ui.setup.third = v as OpponentKind;
     if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
     if (act === 'set-count') {
       const want = v === '1' ? 1 : 2;
@@ -1279,7 +1276,6 @@ function onClick(ui: UI, e: Event) {
     (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus();
     return;
   }
-  if (act === 'online-close' || (act === 'backdrop' && e.target === el && onlineDialogOpen(ui))) return closeOnlineDialog(ui);
   if (act === 'leave-no' || act === 'rules-close' || (act === 'backdrop' && e.target === el)) {
     const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
     ui.confirmLeave = false;
@@ -1297,12 +1293,6 @@ function onClick(ui: UI, e: Event) {
     cancelBot(ui);
     saveGame(ui);
     return render(ui);
-  }
-  if (act === 'online') {
-    ui.showOnline = true;
-    render(ui);
-    (ui.root.querySelector('[data-act="mp-create"]') as HTMLElement | null)?.focus();
-    return;
   }
   if (act === 'log' && PORTRAIT.matches) {
     ui.logOpen = !ui.logOpen;
@@ -1399,15 +1389,8 @@ function onClick(ui: UI, e: Event) {
   }
 }
 
-function closeOnlineDialog(ui: UI) {
-  ui.showOnline = false;
-  ui.mpError = null;
-  render(ui);
-  (ui.root.querySelector('[data-act="online"]') as HTMLElement | null)?.focus();
-}
-
 function onKey(ui: UI, e: KeyboardEvent) {
-  if (e.key === 'Tab' && (ui.showSettings || ui.showRules || ui.confirmLeave || onlineDialogOpen(ui))) {
+  if (e.key === 'Tab' && (ui.showSettings || ui.showRules || ui.confirmLeave)) {
     const dialog = ui.root.querySelector<HTMLElement>('.overlay [role="dialog"], .overlay [role="alertdialog"]');
     if (dialog) {
       const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]')];
@@ -1446,7 +1429,6 @@ function onKey(ui: UI, e: KeyboardEvent) {
     (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
     return;
   }
-  if (e.key === 'Escape' && onlineDialogOpen(ui)) return closeOnlineDialog(ui);
   if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen)) {
     const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
     ui.confirmLeave = false;
@@ -1510,14 +1492,18 @@ function onChange(ui: UI, e: Event) {
     ui.setup.botNames = [...(ui.setup.botNames ?? [])];
     ui.setup.botNames[i] = el.value;
   }
+  if (el.name === 'guest-name') {
+    ui.setup.guestNames = [ui.setup.guestNames?.[0] ?? '', ui.setup.guestNames?.[1] ?? ''];
+    ui.setup.guestNames[Number(el.dataset.n)] = el.value;
+  }
   if (el.name === 'join-code') {
-    // Every keystroke came through as input. A late change, as the field goes away on Enter, would reopen the dialog.
+    // Every keystroke came through as input. A late change can come as the field goes away on Enter.
     if (e.type === 'change') return;
     ui.joinCode = el.value.toUpperCase();
     ui.mpError = null;
-    ui.showOnline = true; // The dialog may have been open only for that error.
+    ui.setup.mode = 'online'; // It may have been showing only for that error.
     // Typing a new code clears the last error right away (without a re-render, which would steal the caret).
-    ui.root.querySelector('.mp-box .mp-err')?.remove();
+    ui.root.querySelector('.setup-foot .mp-err')?.remove();
     const btn = ui.root.querySelector<HTMLButtonElement>('button[data-act="mp-join"]');
     if (btn) btn.disabled = !isBrowserOnline() || !normalizeRoomCode(ui.joinCode);
     return;
@@ -1627,7 +1613,7 @@ function render(ui: UI, refit = true) {
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = mapTitle(activeMap);
-  const modalOpen = Boolean(ui.showSettings || ui.showRules || ui.confirmLeave || onlineDialogOpen(ui));
+  const modalOpen = Boolean(ui.showSettings || ui.showRules || ui.confirmLeave);
   syncModalScrollLock(modalOpen);
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;

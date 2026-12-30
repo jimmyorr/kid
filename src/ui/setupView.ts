@@ -8,8 +8,8 @@ import { isBrowserOnline } from '../mp/client';
 import { normalizeRoomCode } from '../mp/protocol';
 import { isApp, WEB_URL } from './native';
 import { esc, seg, settingsButton } from './html';
-import { OPPONENT_KINDS } from './setupUrl';
-import type { UI } from './state';
+import { OPPONENT_KINDS, opponents, type Mode } from './setupUrl';
+import { setupMode, type UI } from './state';
 
 /** Treats empty or the generic solo default "You" as unset so multiplayer seats become Player 1/2/3 instead of You vs You. */
 export function customPlayerName(raw: string | undefined): string {
@@ -122,54 +122,73 @@ const ROOM_CODE_MAX = 12;
 const nameInput = (attrs: string, value: string, fallback: string, label: string) =>
   `<input ${attrs} class="name-edit" value="${esc(value)}" placeholder="${esc(fallback)}" aria-label="${esc(label)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">`;
 
+/** The rows for seats 2 and 3. */
+function opponentRows(ui: UI, mode: Mode): string {
+  const levels = localizedOpponents().filter((o) => o.id !== 'human');
+  const thirdOpts = [{ id: 'human', label: t('Human') }, ...levels];
+  return opponents(ui.setup, mode)
+    .map(({ kind }, i) => {
+      const nameLabel = t('Opponent {n} name', { n: i + 1 });
+      const typeLabel = t('Opponent {n} type', { n: i + 1 });
+      if (mode === 'solo') {
+        const name = nameInput(`name="bot-name" data-n="${i}"`, ui.setup.botNames?.[i] ?? '', t('Bot {n}', { n: i + 1 }), nameLabel);
+        return `<div class="player-row">${name}${seg(typeLabel, 'set-bot', i, levels, kind, 'seg-full seg-opp')}</div>`;
+      }
+      // Seat 2 is always a person, and online they pick their own name.
+      if (i === 0 && mode === 'online') return '';
+      const fallback = kind === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: 1 });
+      const name =
+        mode === 'online' && kind === 'human'
+          ? `<span>${esc(fallback)}</span>`
+          : nameInput(`name="guest-name" data-n="${i}"`, ui.setup.guestNames?.[i] ?? '', fallback, nameLabel);
+      return `<div class="player-row">${name}${i === 0 ? '' : seg(typeLabel, 'set-third', i, thirdOpts, kind, 'seg-full seg-opp')}</div>`;
+    })
+    .join('');
+}
+
+/** Start a room with the choices on the setup screen, or join one by its code. */
+function onlineActions(ui: UI): string {
+  const online = isBrowserOnline();
+  return `<button data-act="mp-create" class="primary setup-start" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
+      <div class="setup-or"><span>${esc(t('or join by code'))}</span></div>
+      <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
+      ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
+      ${ui.mpError ? `<div class="mp-err" role="alert">${esc(ui.mpError)}</div>` : ''}`;
+}
+
 export function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
-  const oppOpts = localizedOpponents();
+  const mode = setupMode(ui);
+  const modeOpts: { id: Mode; label: string }[] = [
+    { id: 'solo', label: t('Solo') },
+    { id: 'pnp', label: t('Pass & play') },
+    { id: 'online', label: t('Online') },
+  ];
   const countOpts = [
     { id: '1', label: t('2P') },
     { id: '2', label: t('3P') },
   ];
+  const me = { solo: t('You'), pnp: t('Player {n}', { n: 1 }), online: t('Your name') }[mode];
   return `
   <main class="setup solo">
     ${renderMasthead(map, false)}
     ${mapPicker('set-map', map.id)}
     <section class="setup-card">
-      <div class="player-row">${nameInput('name="name"', customPlayerName(st.name), t('You'), t('Your name'))}${seg(t('Players'), 'set-count', 0, countOpts, String(st.bots.length), 'seg-compact seg-count')}</div>
-      ${st.bots
-        .map((b, i) => {
-          const fallback = b === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: i + 1 });
-          return `<div class="player-row">${nameInput(`name="bot-name" data-n="${i}"`, st.botNames?.[i] ?? '', fallback, t('Opponent {n} name', { n: i + 1 }))}${seg(t('Opponent {n} type', { n: i + 1 }), 'set-bot', i, oppOpts, b, 'seg-full seg-opp')}</div>`;
-        })
-        .join('')}
+      ${seg(t('Game mode'), 'set-mode', 0, modeOpts, mode, 'seg-full seg-mode')}
+      <div class="player-row you-row">${nameInput('name="name"', customPlayerName(st.name), me, t('Your name'))}${seg(t('Players'), 'set-count', 0, countOpts, String(st.bots.length), 'seg-compact seg-count')}</div>
+      ${opponentRows(ui, mode)}
       <button type="button" role="switch" aria-checked="${!!st.advanced}" class="switch" data-act="set-advanced" data-n="0" data-v="${st.advanced ? 'off' : 'on'}" title="${esc(advancedHint())}"><span>${esc(t('Advanced'))}</span><i aria-hidden="true"></i></button>
     </section>
-    <div class="setup-foot">
-      <button data-act="start" class="primary setup-start">${esc(t('Start game'))}</button>
+    <div class="setup-foot${mode === 'online' ? ' setup-online' : ''}">
+      ${mode === 'online' ? onlineActions(ui) : `<button data-act="start" class="primary setup-start">${esc(t('Start game'))}</button>`}
       <div class="setup-links">
-        <button data-act="online">${esc(t('Play online'))}</button>
         <button data-act="tutorial">${esc(t('Tutorial'))}</button>
         <button data-act="rules">${esc(t('Rules'))}</button>
         <a href="${WEB_URL}privacy.html" target="_blank" rel="noopener">${esc(t('Privacy'))}</a>
       </div>
     </div>
   </main>`;
-}
-
-/** Play online: start a room with the choices on the setup screen, or join one by its code. */
-export function renderOnlineDialog(ui: UI): string {
-  const online = isBrowserOnline();
-  return `<div class="overlay" data-act="backdrop"><div class="end settings-modal" role="dialog" aria-modal="true" aria-labelledby="online-t">
-    <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="rules-head settings-head"><h2 id="online-t">${esc(t('Play online'))}</h2><button data-act="online-close" class="ghost" aria-label="${esc(t('Close'))}">✕</button></div>
-    <div class="settings-body setup-online mp-box">
-      <button data-act="mp-create" class="primary mp-create" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
-      <span class="mp-note">${esc(t('Uses the map and players you picked.'))}</span>
-      <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
-      ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
-      ${ui.mpError ? `<div class="mp-err" role="alert">${esc(ui.mpError)}</div>` : ''}
-    </div>
-  </div></div>`;
 }
 
 export function renderLobby(ui: UI): string {

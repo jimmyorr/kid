@@ -54,7 +54,7 @@ is connected, and that each of the three factions has its own home region.
 
 ## Multiplayer (Cloudflare Durable Objects)
 
-Pass & Play works locally out of the box (set any opponent to **Human**). Online rooms across devices go through the Cloudflare Worker in `worker/`, which keeps each room in a Durable Object. The site connects to the production Worker URL baked into `src/mp/client.ts`; to point a build at your own Worker, set `VITE_MP_URL=https://kid-mp.<your-subdomain>.workers.dev` when you run `npm run build`.
+Pass & Play works locally out of the box (pick **Pass & play** on the start screen). Online rooms across devices go through the Cloudflare Worker in `worker/`, which keeps each room in a Durable Object. The site connects to the production Worker URL baked into `src/mp/client.ts`; to point a build at your own Worker, set `VITE_MP_URL=https://kid-mp.<your-subdomain>.workers.dev` when you run `npm run build`.
 
 Deploy the Worker by hand with:
 

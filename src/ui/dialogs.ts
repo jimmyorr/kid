@@ -11,8 +11,7 @@ import { schematicOn } from './boardView';
 import { esc, seg } from './html';
 import { isApp, WEB_URL } from './native';
 import { THEMES } from './setupUrl';
-import { renderOnlineDialog } from './setupView';
-import { onlineDialogOpen, type UI } from './state';
+import type { UI } from './state';
 
 export const SHOW_PALETTE_SETTING = false;
 const localizedThemes = () => THEMES.map((o) => ({ id: o.id, label: t(o.label) }));
@@ -128,7 +127,6 @@ function advancedRulesHtml(map: MapDef): string {
 export function renderModals(ui: UI): string {
   const s = ui.state;
   const parts: string[] = [];
-  if (onlineDialogOpen(ui)) parts.push(renderOnlineDialog(ui));
   if (ui.showRules) {
     const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : undefined;
     const rulesMap = s?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];

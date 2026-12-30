@@ -89,25 +89,50 @@ test('the setup screen fits an iPhone 15 and its picks reach the game', async ({
   await advanced.click();
   await expect(advanced).toBeChecked();
   await expect(advanced).toBeFocused();
-  await act(page, 'set-bot', '[data-n="0"][data-v="human"]').click();
+  await act(page, 'set-mode', '[data-v="pnp"]').click();
+  await act(page, 'set-third', '[data-v="hard"]').click();
   await page.getByLabel('Opponent 1 name').fill('Sam');
   await act(page, 'start').click();
   await expect(page.locator('.players')).toContainText('Sam');
   const saved = JSON.stringify(await savedGame(page));
   expect(saved).toContain('"italy"');
   expect(saved).toMatch(/"advanced":true/);
+  expect((await savedGame(page))!.players.map((p) => p.bot)).toEqual([null, null, 'hard']);
 });
 
-test('Play online opens, takes a room code and closes', async ({ page }) => {
+test('every mode fits an iPhone 15 with three players', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 - 59 - 34 });
   await page.goto('/');
-  await act(page, 'online').click();
-  await expect(act(page, 'mp-create')).toBeFocused();
+  for (const mode of ['pnp', 'online', 'solo']) {
+    await act(page, 'set-mode', `[data-v="${mode}"]`).click();
+    await expect(act(page, 'set-mode', `[data-v="${mode}"]`)).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('Online takes a room code, and the picked mode is remembered', async ({ page }) => {
+  await page.goto('/');
+  await act(page, 'set-mode', '[data-v="online"]').click();
+  await expect(act(page, 'start')).toHaveCount(0);
   await expect(act(page, 'mp-join')).toBeDisabled();
   await page.locator('input[name="join-code"]').fill('abcd');
   await expect(act(page, 'mp-join')).toBeEnabled();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(act(page, 'online')).toBeFocused();
+  await page.reload();
+  await expect(act(page, 'mp-create')).toBeVisible();
+});
+
+test('Play again repeats a solo game, even with Online picked since', async ({ page }) => {
+  await startGame(page, 'manhattan&bots=hard');
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('kid.setup.v1')!);
+    localStorage.setItem('kid.setup.v1', JSON.stringify({ ...s, mode: 'online' }));
+  });
+  await editGame(page, (s) => {
+    s.end = { kind: 'control', winners: [0] } as never;
+  });
+  await act(page, 'start').click();
+  await expect.poll(async () => (await savedGame(page))?.end ?? null).toBeNull();
+  expect((await savedGame(page))!.players.map((p) => p.bot)).toEqual([null, 'hard']);
 });
 
 test('settings links to the privacy policy, and the page is there', async ({ page, request }) => {

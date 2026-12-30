@@ -4,7 +4,7 @@ import type { BotLevel, GameState, Move, Pick } from '../engine/types';
 import { RoomConnection, type ConnectionStatus } from '../mp/client';
 import type { RoomView } from '../mp/protocol';
 import type { MoveFx } from './moveFx';
-import type { Setup } from './setupUrl';
+import type { Mode, Setup } from './setupUrl';
 import type { TutorialState } from './tutorial';
 
 interface CatchupStep {
@@ -117,12 +117,13 @@ export interface UI {
   logOpen?: boolean;
   /** Active guided tutorial state, or null during normal play. */
   tutorial: TutorialState | null;
-  /** Setup screen: the Play online dialog is open. */
-  showOnline?: boolean;
 }
 
-/** The Play online dialog also opens by itself to show why a room couldn't be reached. */
-export const onlineDialogOpen = (ui: UI) => !ui.state && !ui.mp && Boolean(ui.showOnline || ui.mpError);
+/** The setup screen's mode. Online also shows by itself to say why a room couldn't be reached. */
+export const setupMode = (ui: UI): Mode => (ui.mpError ? 'online' : (ui.setup.mode ?? 'solo'));
+
+/** The setup screen is showing its Online choices. */
+export const onlineSetupOpen = (ui: UI) => !ui.state && !ui.mp && setupMode(ui) === 'online';
 
 export interface Clickables {
   regions: Set<number>;

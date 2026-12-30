@@ -218,7 +218,10 @@ button.ghost { background: transparent; }
   .setup-actions .setup-cta { grid-column: 1 / -1; }
 }
 .player-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
-.player-row .seg-compact { justify-self: end; }
+.setup .you-row { grid-template-columns: minmax(0, 1fr) auto; }
+.setup .player-row:not(:has(.seg)) { grid-template-columns: minmax(0, 1fr); }
+.player-row > span { font-size: 16px; }
+.solo .player-row { min-height: 44px; }
 /* Dotted line under the name: tap to rename. Drawn as a background because placeholders can't be underlined everywhere. */
 .setup .name-edit { min-height: 44px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px) 0 34px / 62px 1px no-repeat; text-overflow: ellipsis; }
 .setup .name-edit::placeholder { color: var(--ink); opacity: 1; }
@@ -237,6 +240,7 @@ button.ghost { background: transparent; }
 /* Grows the tap area to 44px, over the track's padding. */
 .solo .seg:not(.map-grid) button::after { content: ''; position: absolute; inset: -3px 0; }
 .solo .seg:not(.map-grid) button.on { background: var(--pill); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+.solo .seg-mode button { padding: 5px 4px; white-space: nowrap; }
 .solo .seg.map-grid button.on { box-shadow: none; }
 .setup-foot { display: grid; gap: 4px; background: var(--paper); }
 .setup-start { min-height: 54px; font-size: 17px; font-weight: 700; border-radius: 12px; }
@@ -245,17 +249,18 @@ button.ghost { background: transparent; }
 @media (hover: hover) {
   .setup-links :is(button, a):hover { color: var(--ink); }
 }
-.setup-online .mp-note { margin-top: -6px; text-align: center; }
-.setup-online .mp-join { flex: none; }
-.setup-online input { font: inherit; font-size: 16px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--ink); }
+.setup-or { display: flex; align-items: center; gap: 10px; margin: 6px 0; color: var(--muted); font-size: 12px; }
+.setup-or::before, .setup-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.setup-online .mp-join { gap: 8px; }
+.setup-online .mp-join input { padding: 8px 12px; border-radius: 10px; }
+.setup-online .mp-join input::placeholder { font-size: 16px; }
+.setup-online .mp-join button { padding: 6px 16px; border-radius: 10px; font-size: 14px; }
 .setup-cta { min-height: 44px; font-size: 15px; font-weight: 600; }
 .setup-rules { min-height: 44px; padding: 8px 15px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .lobby-actions button { min-height: 44px; padding: 8px 18px; }
 .lobby-actions .primary { font-size: 15px; }
 .field { display: grid; gap: 5px; font-size: 13px; font-weight: 500; color: var(--muted); }
-.mp-note { color: var(--muted); font-size: 12px; }
-.mp-create, .mp-join input, .mp-join button { min-height: 44px; }
-.mp-create { white-space: nowrap; padding: 6px 11px; font-size: 13px; }
+.mp-join input, .mp-join button { min-height: 44px; }
 .mp-join { display: flex; gap: 6px; flex: 1 1 160px; min-width: 0; }
 .mp-join input { flex: 1; min-width: 84px; text-transform: uppercase; letter-spacing: 0.08em; }
 /* Only the placeholder is small: the input itself stays 16px so iOS doesn't zoom. */
@@ -903,7 +908,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .setup.solo { margin-top: 40px; }
 }
 @media (max-width: 480px) {
-  .solo .player-row { grid-template-columns: 78px minmax(0, 1fr); }
+  .solo .player-row:has(.seg-opp) { grid-template-columns: 78px minmax(0, 1fr); }
   .solo .seg.seg-opp button { padding: 5px 2px; font-size: 13px; }
 }
 
@@ -911,12 +916,16 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .solo .seg.map-grid button { min-height: 72px; gap: 5px; }
   .solo .map-grid .atlas-sil-svg { height: 40px; }
 }
+/* Online has more under the card, which would cover most of a short screen. */
+@media (max-width: 700px) and (max-height: 700px) {
+  .setup-foot.setup-online { position: static; }
+}
 /* Narrow phones: a bot's levels go under its name, so long words fit. */
 @media (max-width: 370px) {
-  .player-row:has(.seg-opp) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .solo .player-row:has(.seg-opp) { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 @media (max-width: 430px) {
-  .player-row:has(.seg-opp):is(:lang(uk), :lang(pl)) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .solo .player-row:has(.seg-opp):is(:lang(uk), :lang(pl)), .solo .player-row:has([data-act='set-third']):is(:lang(it), :lang(ja), :lang(ko)) { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
 /* ---------- phones held upright: everything on one screen */

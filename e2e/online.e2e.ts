@@ -47,20 +47,19 @@ test('leaving the lobby frees the seat for someone else', async ({ page, browser
   await expect(act(page, 'mp-start')).toBeEnabled();
 });
 
-test('joining by code with Enter, then leaving, does not reopen Play online', async ({ page }) => {
+test('joining by code with Enter, then leaving, goes back to Online', async ({ page }) => {
   const room = await LocalRoom.open('ABCD');
   await room.attach(page);
   await page.goto('/');
-  await act(page, 'online').click();
+  await act(page, 'set-mode', '[data-v="online"]').click();
   await page.locator('input[name="join-code"]').pressSequentially('abcd');
   await page.keyboard.press('Enter');
   await act(page, 'mp-leave').click();
-  await expect(act(page, 'start')).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(act(page, 'mp-create')).toBeVisible();
 });
 
 for (const outcome of ['works', 'fails']) {
-  test(`closing Play online calls off a room that is still being created, when creating it ${outcome}`, async ({ page }) => {
+  test(`switching modes calls off a room that is still being created, when creating it ${outcome}`, async ({ page }) => {
     let answer = () => {};
     const closed = new Promise<void>((resolve) => (answer = resolve));
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -70,10 +69,10 @@ for (const outcome of ['works', 'fails']) {
       return outcome === 'works' ? route.fulfill({ headers, json: { code: 'ABCD' } }) : route.fulfill({ status: 500, headers, json: { error: 'no' } });
     });
     await page.goto('/#manhattan&bots=human');
-    await act(page, 'online').click();
+    await act(page, 'set-mode', '[data-v="online"]').click();
     await act(page, 'mp-create').click();
     await expect(act(page, 'mp-create')).toBeDisabled();
-    await page.keyboard.press('Escape');
+    await act(page, 'set-mode', '[data-v="pnp"]').click();
     await act(page, 'start').click();
     const answered = page.waitForResponse((r) => r.url().endsWith('/api/rooms') && r.request().method() === 'POST');
     answer();
@@ -83,6 +82,6 @@ for (const outcome of ['works', 'fails']) {
     await act(page, 'menu').click();
     await act(page, 'leave-yes').click();
     await expect(act(page, 'start')).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.mp-err')).toHaveCount(0);
   });
 }

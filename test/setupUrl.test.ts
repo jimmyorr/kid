@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLocalDevHost, parseRoomLink, parseSetupUrl, sanitizeSetup, stripSetupUrl } from '../src/ui/setupUrl';
+import { isLocalDevHost, opponents, parseRoomLink, parseSetupUrl, sanitizeSetup, stripSetupUrl, withSetupUrl } from '../src/ui/setupUrl';
 
 describe('parseSetupUrl', () => {
   it('returns null when there are no recognized setup params', () => {
@@ -105,7 +105,7 @@ describe('sanitizeSetup', () => {
       bots: ['normal', 'normal'],
       botNames: ['A', ''],
     });
-    expect(sanitizeSetup({ mapId: 'manhattan', name: 'x', bots: ['bogus', 'easy', 'human', 'hard'] })?.bots).toEqual(['easy', 'human']);
+    expect(sanitizeSetup({ mapId: 'manhattan', name: 'x', bots: ['bogus', 'easy', 'hard', 'normal'] })?.bots).toEqual(['easy', 'hard']);
   });
 
   it('rejects non-objects', () => {
@@ -121,5 +121,33 @@ describe('stripSetupUrl', () => {
     expect(stripSetupUrl('/kid/', '?map=japan&foo=1&bots=hard&botNames=A,B', '#theme=dark')).toBe('/kid/?foo=1');
     expect(stripSetupUrl('/kid/', '?manhattan&foo=1', '#section')).toBe('/kid/?foo=1#section');
     expect(stripSetupUrl('/kid/', '?server=evil.example.com&foo=1', '')).toBe('/kid/?foo=1');
+  });
+});
+
+describe('game modes', () => {
+  const base = { mapId: 'japan', name: '', bots: ['hard', 'easy'] as ('hard' | 'easy')[] };
+
+  it('turns people saved among the bots into Pass & play, people first', () => {
+    const s = sanitizeSetup({ mapId: 'japan', name: 'Jo', bots: ['hard', 'human'], botNames: ['Rex', 'Sam'] })!;
+    expect(s).toEqual({ mapId: 'japan', name: 'Jo', mode: 'pnp', bots: ['hard', 'normal'], third: 'hard', guestNames: ['Sam', 'Rex'] });
+    expect(opponents(s)).toEqual([
+      { kind: 'human', name: 'Sam' },
+      { kind: 'hard', name: 'Rex' },
+    ]);
+    expect(sanitizeSetup(s)).toEqual(s);
+  });
+
+  it('keeps the bot levels while another mode is picked', () => {
+    expect(opponents({ ...base, mode: 'pnp' }).map((o) => o.kind)).toEqual(['human', 'human']);
+    expect(opponents({ ...base, mode: 'online', third: 'normal' }).map((o) => o.kind)).toEqual(['human', 'normal']);
+    expect(opponents({ ...base, mode: 'online', bots: ['hard'] }).map((o) => o.kind)).toEqual(['human']);
+    expect(opponents(base).map((o) => o.kind)).toEqual(['hard', 'easy']);
+  });
+
+  it('lets a setup link pick the mode by who it seats, and otherwise leaves it alone', () => {
+    expect(withSetupUrl({ ...base, mode: 'online' }, { bots: ['easy'] })).toMatchObject({ mode: 'solo', bots: ['easy'] });
+    expect(withSetupUrl(base, { bots: ['human'] })).toMatchObject({ mode: 'pnp', bots: ['normal'] });
+    expect(withSetupUrl({ ...base, mode: 'pnp' }, { mapId: 'manhattan' })).toMatchObject({ mode: 'pnp', mapId: 'manhattan', bots: ['hard', 'easy'] });
+    expect(withSetupUrl(base, null)).toBe(base);
   });
 });
