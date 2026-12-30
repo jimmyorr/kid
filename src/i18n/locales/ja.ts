@@ -137,6 +137,7 @@ const ja: TranslationTable = {
   'On': 'オン',
   'Close settings': '設定を閉じる',
   'Language': '言語',
+  'Privacy policy': 'プライバシーポリシー',
   'Auto': '自動',
   'Theme': 'テーマ',
   'Show who leads each upcoming region and who would win if the game ended now': '各地域の優勢勢力と現時点の勝者予測を表示',

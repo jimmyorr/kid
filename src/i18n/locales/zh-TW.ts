@@ -137,6 +137,7 @@ const zhTW: TranslationTable = {
   'On': '開',
   'Close settings': '關閉設定',
   'Language': '語言',
+  'Privacy policy': '隱私權政策',
   'Auto': '自動',
   'Theme': '主題',
   'Show who leads each upcoming region and who would win if the game ended now': '顯示各地區領先方及目前若結束時的勝者',

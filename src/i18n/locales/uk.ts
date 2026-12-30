@@ -137,6 +137,7 @@ const uk: TranslationTable = {
   'On': 'Увімк.',
   'Close settings': 'Закрити налаштування',
   'Language': 'Мова',
+  'Privacy policy': 'Політика конфіденційності',
   'Auto': 'Авто',
   'Theme': 'Тема',
   'Show who leads each upcoming region and who would win if the game ended now': 'Показує лідера кожного регіону та хто переміг би зараз',

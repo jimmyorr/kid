@@ -137,6 +137,7 @@ const ptBR: TranslationTable = {
   'On': 'Sim',
   'Close settings': 'Fechar configurações',
   'Language': 'Idioma',
+  'Privacy policy': 'Política de privacidade',
   'Auto': 'Automático',
   'Theme': 'Tema',
   'Show who leads each upcoming region and who would win if the game ended now': 'Mostra quem lidera cada região e quem venceria se terminasse agora',

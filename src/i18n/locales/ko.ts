@@ -137,6 +137,7 @@ const ko: TranslationTable = {
   'On': '켜기',
   'Close settings': '설정 닫기',
   'Language': '언어',
+  'Privacy policy': '개인정보 처리방침',
   'Auto': '자동',
   'Theme': '테마',
   'Show who leads each upcoming region and who would win if the game ended now': '각 지역 선두와 지금 종료 시 승자를 표시',

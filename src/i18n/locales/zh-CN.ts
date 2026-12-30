@@ -137,6 +137,7 @@ const zhCN: TranslationTable = {
   'On': '开',
   'Close settings': '关闭设置',
   'Language': '语言',
+  'Privacy policy': '隐私政策',
   'Auto': '自动',
   'Theme': '主题',
   'Show who leads each upcoming region and who would win if the game ended now': '显示各地区领先方及当前若结束时的胜者',

@@ -137,6 +137,7 @@ const it: TranslationTable = {
   'On': 'On',
   'Close settings': 'Chiudi impostazioni',
   'Language': 'Lingua',
+  'Privacy policy': 'Informativa sulla privacy',
   'Auto': 'Auto',
   'Theme': 'Tema',
   'Show who leads each upcoming region and who would win if the game ended now': 'Mostra chi guida ogni regione futura e chi vincerebbe se finisse ora',

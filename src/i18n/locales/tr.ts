@@ -137,6 +137,7 @@ const tr: TranslationTable = {
   'On': 'Açık',
   'Close settings': 'Ayarları kapat',
   'Language': 'Dil',
+  'Privacy policy': 'Gizlilik politikası',
   'Auto': 'Otomatik',
   'Theme': 'Tema',
   'Show who leads each upcoming region and who would win if the game ended now': 'Her bölgede önde olanı ve oyun şimdi bitse kimin kazanacağını gösterir',

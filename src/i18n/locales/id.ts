@@ -137,6 +137,7 @@ const id: TranslationTable = {
   'On': 'Nyala',
   'Close settings': 'Tutup pengaturan',
   'Language': 'Bahasa',
+  'Privacy policy': 'Kebijakan privasi',
   'Auto': 'Otomatis',
   'Theme': 'Tema',
   'Show who leads each upcoming region and who would win if the game ended now': 'Menampilkan pemimpin tiap wilayah dan perkiraan pemenang saat ini',

@@ -9,7 +9,7 @@ import { MAPS } from '../maps';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { schematicOn } from './boardView';
 import { esc, seg } from './html';
-import { isApp } from './native';
+import { isApp, WEB_URL } from './native';
 import { THEMES } from './setupUrl';
 import { renderOnlineDialog } from './setupView';
 import { onlineDialogOpen, type UI } from './state';
@@ -73,6 +73,7 @@ function renderSettings(ui: UI): string {
             }).join('')}</div></div>`
           : ''
       }
+      <a class="setting-nav" href="${WEB_URL}privacy.html" target="_blank" rel="noopener"><span>${esc(t('Privacy policy'))}</span><span class="setting-nav-val"><i aria-hidden="true">›</i></span></a>
     </div>
   </div></div>`;
 }
