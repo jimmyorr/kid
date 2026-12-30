@@ -4,7 +4,7 @@
 import type { SoundCue } from './sound';
 
 /** Where the game lives on the web: links people share must point here, not at the app's own address. */
-export const WEB_URL = 'https://kid.cowneck.com/';
+export const WEB_URL = 'https://king.cowneck.com/';
 
 /** True inside the iOS app: Capacitor adds `window.Capacitor` before the page loads. Browsers never have it. */
 export function isApp(): boolean {

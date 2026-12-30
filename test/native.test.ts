@@ -15,7 +15,7 @@ describe('isApp', () => {
     vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
     vi.stubGlobal('window', {});
     vi.stubGlobal('document', {});
-    vi.stubGlobal('location', { hostname: 'kid.cowneck.com' });
+    vi.stubGlobal('location', { hostname: 'king.cowneck.com' });
     initAnalytics();
     expect((window as { gtag?: unknown }).gtag).toBeUndefined();
   });

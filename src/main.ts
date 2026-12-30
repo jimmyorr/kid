@@ -1,7 +1,10 @@
 import { initI18n, t } from './i18n';
 import { initAnalytics } from './ui/analytics';
 import { startApp } from './ui/app';
+import { takeMovedData } from './ui/moved';
 import { appReady, isApp } from './ui/native';
+
+takeMovedData();
 
 void initI18n()
   .catch(() => 'en')

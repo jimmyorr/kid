@@ -1,0 +1,6 @@
+# What answers at the game's old address, kid.cowneck.com, now that it lives at king.cowneck.com.
+name = "kid-moved"
+main = "index.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+routes = [{ pattern = "kid.cowneck.com/*", zone_name = "cowneck.com" }]
