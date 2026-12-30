@@ -6,9 +6,10 @@ it('queues commands as `arguments` objects, which is all that gtag.js reads', as
   const win: { dataLayer?: unknown[]; addEventListener: () => void } = { addEventListener: () => {} };
   vi.stubGlobal('window', win);
   vi.stubGlobal('document', { querySelector: () => ({}) });
-  vi.stubGlobal('location', { hostname: 'kid.cowneck.com' });
+  vi.stubGlobal('location', { hostname: 'kid.cowneck.com', href: 'https://kid.cowneck.com/?room=ABCD&utm_source=x' });
   const { initAnalytics, trackRulesOpen } = await import('../src/ui/analytics');
   initAnalytics();
+  expect([...(win.dataLayer!.at(-1) as IArguments)][2]).toEqual({ page_location: 'https://kid.cowneck.com/?utm_source=x' });
   trackRulesOpen(true);
   const last = win.dataLayer!.at(-1) as IArguments;
   expect(Object.prototype.toString.call(last)).toBe('[object Arguments]');

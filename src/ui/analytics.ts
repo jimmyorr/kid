@@ -21,6 +21,14 @@ function isLiveHost(): boolean {
   return !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|::1|)$/.test(location.hostname);
 }
 
+/** The page's address as analytics may see it: an online room's address holds the code that lets people in. */
+export function addressWithoutRoom(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete('room');
+  url.hash = '';
+  return url.toString();
+}
+
 /** Lazily loads GA4 on live hosts once online so flaky/offline PWA startup is never delayed. */
 export function initAnalytics(): void {
   if (analyticsInitialized || typeof window === 'undefined' || typeof document === 'undefined' || !isLiveHost()) return;
@@ -33,7 +41,7 @@ export function initAnalytics(): void {
     };
   }
   window.gtag('js', new Date());
-  window.gtag('config', GA_MEASUREMENT_ID);
+  window.gtag('config', GA_MEASUREMENT_ID, { page_location: addressWithoutRoom(location.href) });
 
   const loadScript = () => {
     if (document.querySelector('script[data-kid-ga]')) return;
