@@ -2,12 +2,12 @@
 # One-time setup for the Release workflow. Run on your Mac from the repo root:
 #   bash scripts/setup-release-secrets.sh
 # Needs the GitHub CLI (`brew install gh`, then `gh auth login`).
-# Sets the repo secrets the workflow reads, on King of Cowneck and Sandbar (repo: lost-kitties) in one go
+# Sets the repo secrets the workflow reads, on King of Cowneck and Sandbar in one go
 # (the Apple key and certificate are the same ones Counters and Chill Flight use).
 # Values go straight from this machine to GitHub; nothing is written to disk.
 set -euo pipefail
 
-REPOS="${REPOS:-jimmyorr/kid jimmyorr/lost-kitties}"
+REPOS="${REPOS:-jimmyorr/king jimmyorr/sandbar}"
 
 ask_file() { # prompt, var
   local path
