@@ -34,6 +34,7 @@ import { localizeMpError } from './mpErrors';
 import { renderBoardHud, renderLog, renderOrder, renderPlayersInner, renderTrack } from './panels';
 import { renderWinGraphParts } from './replay';
 import { cands, chipKey, clickables, opsMatches, shownOrder, tokKey } from './selection';
+import { isApp, syncStatusBar, WEB_URL } from './native';
 import { parseRoomLink, parseSetupUrl, stripSetupUrl, type OpponentKind, type Setup, type Theme } from './setupUrl';
 import { customPlayerName, renderLobby, renderSetup } from './setupView';
 import { cueForTransition, playCue } from './sound';
@@ -61,6 +62,7 @@ function applyTheme(theme: Theme | undefined) {
   const dark = theme === 'dark' || (theme !== 'light' && darkQuery.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#12181c' : '#fbf8f1');
+  syncStatusBar(dark);
 }
 
 // ---------------------------------------------------------------- seat & online helpers
@@ -71,7 +73,8 @@ function effectiveServerUrl(ui: UI): string {
 
 /** Invite links only ever carry the room code: the server always comes from the build (or a local dev override). */
 function inviteUrl(code: string): string {
-  return `${location.origin}${location.pathname}?${new URLSearchParams({ room: code }).toString()}`;
+  const base = isApp() ? WEB_URL : `${location.origin}${location.pathname}`;
+  return `${base}?${new URLSearchParams({ room: code }).toString()}`;
 }
 
 function setRoomQueryUrl(code: string | null) {
@@ -376,7 +379,7 @@ function runBotOnMainThread(ui: UI, pending: PendingBot) {
 
 export function startApp(root: HTMLElement) {
   const saved = load();
-  const roomLink = parseRoomLink(location.hash, location.search, location.hostname);
+  const roomLink = parseRoomLink(location.hash, location.search, isApp() ? '' : location.hostname);
   const fromUrl = parseSetupUrl(location.hash, location.search);
   const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal', 'normal'] };
   const mergedSetup: Setup = {
@@ -433,7 +436,7 @@ export function startApp(root: HTMLElement) {
     render(ui);
   });
   window.addEventListener('hashchange', () => {
-    const rl = parseRoomLink(location.hash, location.search, location.hostname);
+    const rl = parseRoomLink(location.hash, location.search, isApp() ? '' : location.hostname);
     if (rl) {
       if (rl.server) ui.devServer = rl.server;
       connectOnlineRoom(ui, rl.room);

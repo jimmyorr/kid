@@ -64,6 +64,16 @@ cd worker && npx wrangler deploy
 
 Or let CI do it: `.github/workflows/deploy-worker.yml` deploys the Worker automatically once a `CLOUDFLARE_API_TOKEN` repository secret is set (add `CLOUDFLARE_ACCOUNT_ID` too if the token can see more than one account).
 
+## iOS app (Capacitor)
+
+`ios/` wraps the built site as an iPhone and iPad app, so solo games work with no connection. `src/ui/native.ts` holds what differs inside the app.
+
+```sh
+npm run ios        # build, copy into the app, open Xcode (needs a Mac)
+```
+
+To ship, run the **Release** workflow on `main` (`.github/workflows/release.yml`). It tests, bumps the version, tags it and uploads to TestFlight; pick **Submit for store review** to send it to Apple as well. If `RELEASE_NOTES.md` has no `## x.y.z` entry for the new version, Gemini writes one. One-time setup, on a Mac with the GitHub CLI signed in: `bash scripts/setup-release-secrets.sh`.
+
 ## Status
 
 Playable with 2 or 3 players (bots, local Pass & Play, or online rooms via Cloudflare Durable Objects), 9 maps, cartographic SVG rendering + Schematic mode, synthesized Web Audio SFX, offline PWA support, and URL anchor prepopulation (e.g. `#manhattan`, `#japan&bots=hard,hard`).

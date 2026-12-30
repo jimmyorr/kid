@@ -1,5 +1,6 @@
 import type { GameState } from '../engine/types';
 import { getLang } from '../i18n';
+import { isApp } from './native';
 
 export const GA_MEASUREMENT_ID = 'G-6RNVL7JZVJ';
 
@@ -14,6 +15,8 @@ let gameStartedAt: number | null = null;
 let analyticsInitialized = false;
 
 function isLiveHost(): boolean {
+  // The iOS app sends no analytics, so its App Store privacy label can say so.
+  if (isApp()) return false;
   if (typeof location === 'undefined') return false;
   return !/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|::1|)$/.test(location.hostname);
 }

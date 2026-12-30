@@ -31,6 +31,7 @@
     <meta name="theme-color" content="#fbf8f1" />
     <link rel="stylesheet" href="/src/ui/style.css" />
     <script>
+      if (window.Capacitor?.isNativePlatform?.()) document.documentElement.classList.add('in-app');
       // Set the theme before first paint so dark mode doesn't flash light. app.ts keeps it in sync after.
       try {
         const t = (JSON.parse(localStorage.getItem('kid.setup.v1') || 'null') || {}).theme;

@@ -901,6 +901,14 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .setup { margin-top: 0; padding-top: calc(18px + env(safe-area-inset-top)); }
   .game { padding-top: calc(12px + env(safe-area-inset-top)); }
 }
+/* The same inside the iOS app, which isn't display-mode: standalone. :where() keeps the weight equal, so the phone rules below still win. */
+:where(.in-app) .pwa-top-edge {
+  display: block; position: fixed; top: 0; left: 0; right: 0;
+  height: calc(12px + env(safe-area-inset-top));
+  background: var(--paper); z-index: 9; pointer-events: none;
+}
+:where(.in-app) .setup { margin-top: 0; padding-top: calc(18px + env(safe-area-inset-top)); }
+:where(.in-app) .game { padding-top: calc(12px + env(safe-area-inset-top)); }
 
 /* Phones: Start game stays at the bottom of the screen, under the thumb. */
 @media (max-width: 700px) and (orientation: portrait) {

@@ -1,6 +1,7 @@
 import { initI18n, t } from './i18n';
 import { initAnalytics } from './ui/analytics';
 import { startApp } from './ui/app';
+import { isApp } from './ui/native';
 
 void initI18n()
   .catch(() => 'en')
@@ -24,7 +25,8 @@ function showUpdateToast(onReload: () => void) {
   document.body.appendChild(bar);
 }
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// The iOS app carries its own copy of the site, so it needs no offline cache.
+if (import.meta.env.PROD && !isApp() && 'serviceWorker' in navigator) {
   let reloading = false;
   const triggerReload = () => {
     if (reloading) return;
