@@ -124,6 +124,10 @@ const ROOM_CODE_MAX = 12;
 const nameInput = (attrs: string, value: string, fallback: string, label: string) =>
   `<input ${attrs} class="name-edit" value="${esc(value)}" placeholder="${esc(fallback)}" aria-label="${esc(label)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">`;
 
+/** The 2P / 3P switch. Its values count the opponents. */
+const playerCount = (act: string, players: number) =>
+  seg(t('Players'), act, 0, [{ id: '1', label: t('2P') }, { id: '2', label: t('3P') }], String(players - 1), 'seg-compact seg-count');
+
 /** Picks a person or a bot for a seat, then the bot's level on a line below. */
 function personOrBot(label: string, act: string, n: number, kind: OpponentKind, person: string): string {
   const isBot = kind !== 'human';
@@ -182,10 +186,6 @@ export function renderSetup(ui: UI): string {
     { id: 'pnp', label: t('Pass & play') },
     { id: 'online', label: t('Online') },
   ];
-  const countOpts = [
-    { id: '1', label: t('2P') },
-    { id: '2', label: t('3P') },
-  ];
   const me = { solo: t('You'), pnp: t('Player {n}', { n: 1 }), online: t('Your name') }[mode];
   return `
   <main class="setup solo">
@@ -194,7 +194,7 @@ export function renderSetup(ui: UI): string {
     ${mapPicker('set-map', map.id)}
     <section class="setup-card">
       ${seg(t('Game mode'), 'set-mode', 0, modeOpts, mode, 'seg-full seg-mode')}
-      <div class="player-row you-row">${nameInput('name="name"', customPlayerName(st.name), me, t('Your name'))}${seg(t('Players'), 'set-count', 0, countOpts, String(st.bots.length), 'seg-compact seg-count')}</div>
+      <div class="player-row you-row">${nameInput('name="name"', customPlayerName(st.name), me, t('Your name'))}${playerCount('set-count', st.bots.length + 1)}</div>
       ${opponentRows(ui, mode)}
       <button type="button" role="switch" aria-checked="${!!st.advanced}" class="switch" data-act="set-advanced" data-n="0" data-v="${st.advanced ? 'off' : 'on'}" title="${esc(advancedHint())}"><span>${esc(t('Advanced'))}</span><i aria-hidden="true"></i></button>
     </section>
@@ -253,6 +253,8 @@ export function renderLobby(ui: UI): string {
             const joined = !isBot && seat.claimed; // Bots count as claimed.
             const dot = joined ? `<span class="mp-dot ${seat.connected ? 'connected' : 'reconnecting'}"></span>` : '';
             const name = `<span class="seat-name"><b>${esc(displayName(seat.name))}</b>${you}</span>`;
+            // The host's own row has the player count, as on the setup screen.
+            if (isHost && i === 0) return `<div class="player-row you-row">${name}${playerCount('mp-count', room.seats.length)}</div>`;
             const here = joined && seat.connected;
             // As on the setup screen, only seat 3 offers a bot. Seat 2 does too if its player has gone and would hold up the others.
             const canPick = isHost && i > 0 && !here && (i > 1 || isBot || joined || (room.seats[2]?.kind === 'human' && room.seats[2].claimed));
@@ -264,14 +266,6 @@ export function renderLobby(ui: UI): string {
             return `<div class="player-row">${name}<span class="seat-who">${dot}${esc(status)}</span></div>`;
           })
           .join('')}
-        ${
-          isHost
-            ? `<div class="row">
-            ${room.seats.length < 3 ? `<button data-act="mp-add-seat" class="ghost">${esc(t('+ Add 3rd seat'))}</button>` : ''}
-            ${room.seats.length > 2 ? `<button data-act="mp-remove-seat" class="ghost">${esc(t('− Remove 3rd seat'))}</button>` : ''}
-          </div>`
-            : ''
-        }
       </section>
       <div class="setup-actions lobby-actions">
         ${isHost ? `<button data-act="mp-start" class="primary setup-cta" ${room.canStart ? '' : 'disabled'}>${esc(room.canStart ? t('Start game') : t('Waiting for players…'))}</button>` : `<span class="muted lobby-wait" role="status">${esc(t('Waiting for host to start…'))}</span>`}

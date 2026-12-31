@@ -129,8 +129,6 @@ const ko: TranslationTable = {
   'Away': '자리 비움',
   'Waiting for player…': '플레이어 대기 중…',
   'Seat {n} type': '좌석 {n} 유형',
-  '+ Add 3rd seat': '+ 3번째 좌석 추가',
-  '− Remove 3rd seat': '− 3번째 좌석 제거',
   'Waiting for players…': '플레이어 대기 중…',
   'Waiting for host to start…': '호스트 시작 대기 중…',
   'Leave room': '방 나가기',

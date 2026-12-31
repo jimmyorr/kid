@@ -129,8 +129,6 @@ const ja: TranslationTable = {
   'Away': '離席中',
   'Waiting for player…': 'プレイヤー待機中…',
   'Seat {n} type': '座席 {n} の種類',
-  '+ Add 3rd seat': '+ 3人目を追加',
-  '− Remove 3rd seat': '− 3人目を削除',
   'Waiting for players…': 'プレイヤー待機中…',
   'Waiting for host to start…': 'ホストの開始を待機中…',
   'Leave room': '退室',

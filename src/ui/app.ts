@@ -1187,16 +1187,16 @@ function onClick(ui: UI, e: Event) {
     ui.mp.conn.send({ type: 'config', mapId: el.dataset.v ?? '' });
     return;
   }
-  if ((act === 'mp-seat' || act === 'mp-add-seat' || act === 'mp-remove-seat') && ui.mp?.room) {
+  if ((act === 'mp-seat' || act === 'mp-count') && ui.mp?.room) {
     const seats: SeatConfig[] = ui.mp.room.seats.map((st) =>
       st.kind === 'bot' ? { kind: 'bot', level: st.level ?? 'normal', name: st.name } : { kind: 'human', name: st.name },
     );
     if (act === 'mp-seat') {
       const kind = pickedKind(ui, el.dataset.v ?? 'human', seats[n].kind === 'bot' ? seats[n].level : undefined);
       seats[n] = kind === 'human' ? { kind: 'human' } : { kind: 'bot', level: kind };
-    } else if (act === 'mp-add-seat' && seats.length < 3) {
+    } else if (el.dataset.v === '2' && seats.length < 3) {
       seats.push({ kind: 'human' });
-    } else if (act === 'mp-remove-seat' && seats.length > 2) {
+    } else if (el.dataset.v === '1' && seats.length > 2) {
       seats.pop();
     }
     ui.mp.conn.send({ type: 'config', seats });

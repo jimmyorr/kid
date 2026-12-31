@@ -129,8 +129,6 @@ const ptBR: TranslationTable = {
   'Away': 'Ausente',
   'Waiting for player…': 'Aguardando jogador…',
   'Seat {n} type': 'Tipo do assento {n}',
-  '+ Add 3rd seat': '+ Adicionar 3º assento',
-  '− Remove 3rd seat': '− Remover 3º assento',
   'Waiting for players…': 'Aguardando jogadores…',
   'Waiting for host to start…': 'Aguardando anfitrião iniciar…',
   'Leave room': 'Sair da sala',

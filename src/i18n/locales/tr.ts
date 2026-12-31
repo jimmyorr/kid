@@ -129,8 +129,6 @@ const tr: TranslationTable = {
   'Away': 'Uzakta',
   'Waiting for player…': 'Oyuncu bekleniyor…',
   'Seat {n} type': 'Koltuk {n} türü',
-  '+ Add 3rd seat': '+ 3. koltuk ekle',
-  '− Remove 3rd seat': '− 3. koltuğu çıkar',
   'Waiting for players…': 'Oyuncular bekleniyor…',
   'Waiting for host to start…': 'Ev sahibinin başlatması bekleniyor…',
   'Leave room': 'Odadan ayrıl',

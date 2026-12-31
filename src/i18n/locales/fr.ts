@@ -129,8 +129,6 @@ const fr: TranslationTable = {
   'Away': 'Absent',
   'Waiting for player…': 'En attente d’un joueur…',
   'Seat {n} type': 'Type de place {n}',
-  '+ Add 3rd seat': '+ Ajouter une 3e place',
-  '− Remove 3rd seat': '− Retirer la 3e place',
   'Waiting for players…': 'En attente des joueurs…',
   'Waiting for host to start…': 'En attente de l’hôte…',
   'Leave room': 'Quitter la salle',

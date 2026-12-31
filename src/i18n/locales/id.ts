@@ -129,8 +129,6 @@ const id: TranslationTable = {
   'Away': 'Pergi',
   'Waiting for player…': 'Menunggu pemain…',
   'Seat {n} type': 'Jenis kursi {n}',
-  '+ Add 3rd seat': '+ Tambah kursi ke-3',
-  '− Remove 3rd seat': '− Hapus kursi ke-3',
   'Waiting for players…': 'Menunggu pemain…',
   'Waiting for host to start…': 'Menunggu tuan rumah memulai…',
   'Leave room': 'Keluar ruang',

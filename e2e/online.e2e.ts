@@ -112,7 +112,7 @@ test('the lobby offers a bot for the third seat only', async ({ page, browser })
   const room = await LocalRoom.open('ABCD');
   await room.attach(page);
   await page.goto('/?room=ABCD');
-  await act(page, 'mp-add-seat').click();
+  await act(page, 'mp-count', '[data-v="2"]').click();
   await expect(page.locator('[data-act="mp-seat"][data-n="1"]')).toHaveCount(0);
   await expect(page.locator('.player-row').nth(1)).toContainText('Waiting for player…');
   await act(page, 'mp-seat', '[data-n="2"][data-v="bot"]').click();
@@ -128,4 +128,8 @@ test('the lobby offers a bot for the third seat only', async ({ page, browser })
   await expect(act(page, 'mp-start')).toBeEnabled();
   await act(page, 'mp-seat', '[data-n="2"][data-v="human"]').click();
   await expect(act(page, 'mp-start')).toBeDisabled();
+  await act(page, 'mp-count', '[data-v="1"]').click();
+  await expect(page.locator('.player-row')).toHaveCount(2);
+  await expect(act(page, 'mp-count', '[data-v="1"]')).toBeFocused();
+  await expect(act(page, 'mp-start')).toBeEnabled();
 });

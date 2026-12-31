@@ -129,8 +129,6 @@ const zhTW: TranslationTable = {
   'Away': '離開',
   'Waiting for player…': '等待玩家加入…',
   'Seat {n} type': '席位 {n} 類型',
-  '+ Add 3rd seat': '+ 新增第3席位',
-  '− Remove 3rd seat': '− 移除第3席位',
   'Waiting for players…': '等待玩家中…',
   'Waiting for host to start…': '等待房主開始…',
   'Leave room': '離開房間',
