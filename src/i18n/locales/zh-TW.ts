@@ -140,6 +140,7 @@ const zhTW: TranslationTable = {
   'Language': '語言',
   'Privacy': '隱私權',
   'Privacy policy': '隱私權政策',
+  'Map credits': '地圖資料來源',
   'Auto': '自動',
   'Theme': '主題',
   'Draw every region as an equal tile, with lines for borders': '用等大板塊和連線顯示所有地區與鄰接關係',

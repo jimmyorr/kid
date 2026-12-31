@@ -140,6 +140,7 @@ const tr: TranslationTable = {
   'Language': 'Dil',
   'Privacy': 'Gizlilik',
   'Privacy policy': 'Gizlilik politikası',
+  'Map credits': 'Harita kaynakları',
   'Auto': 'Otomatik',
   'Theme': 'Tema',
   'Draw every region as an equal tile, with lines for borders': 'Her bölgeyi eşit kare ve sınır çizgileriyle çizer',

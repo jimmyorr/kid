@@ -109,8 +109,8 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   // Never intercept API, WebSocket upgrade, or the service worker script itself.
   if (url.pathname.includes('/api/') || url.pathname.includes('/rooms/') || url.pathname.endsWith('/sw.js')) return;
-  // The privacy policy is its own page, not the game.
-  if (url.pathname.endsWith('/privacy.html')) return;
+  // The privacy policy and map credits are their own pages, not the game.
+  if (url.pathname.endsWith('/privacy.html') || url.pathname.endsWith('/credits.html')) return;
 
   if (req.mode === 'navigate') {
     const appShell = new URL('./index.html', self.registration.scope);

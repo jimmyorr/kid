@@ -140,6 +140,7 @@ const pl: TranslationTable = {
   'Language': 'Język',
   'Privacy': 'Prywatność',
   'Privacy policy': 'Polityka prywatności',
+  'Map credits': 'Źródła map',
   'Auto': 'Automatyczny',
   'Theme': 'Motyw',
   'Draw every region as an equal tile, with lines for borders': 'Rysuje każdy region jako równy kafelek z liniami granic',

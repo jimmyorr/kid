@@ -140,6 +140,7 @@ const uk: TranslationTable = {
   'Language': 'Мова',
   'Privacy': 'Приватність',
   'Privacy policy': 'Політика конфіденційності',
+  'Map credits': 'Джерела карт',
   'Auto': 'Авто',
   'Theme': 'Тема',
   'Draw every region as an equal tile, with lines for borders': 'Малює кожен регіон однаковою плиткою з лініями кордонів',

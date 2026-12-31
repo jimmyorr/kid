@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.1.6
+
+* **Map credits:** Settings now lists where the map data comes from.
+* **Italy:** The border between Samnium and Apulia is redrawn. The regions and how they connect are the same.
+
 ## 0.1.5
 
 * **Settings:** The sheet slides up smoothly and shows the game's version.

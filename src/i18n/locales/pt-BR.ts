@@ -140,6 +140,7 @@ const ptBR: TranslationTable = {
   'Language': 'Idioma',
   'Privacy': 'Privacidade',
   'Privacy policy': 'Política de privacidade',
+  'Map credits': 'Créditos dos mapas',
   'Auto': 'Automático',
   'Theme': 'Tema',
   'Draw every region as an equal tile, with lines for borders': 'Desenha cada região como bloco igual com linhas nas fronteiras',

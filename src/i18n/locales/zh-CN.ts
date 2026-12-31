@@ -140,6 +140,7 @@ const zhCN: TranslationTable = {
   'Language': '语言',
   'Privacy': '隐私',
   'Privacy policy': '隐私政策',
+  'Map credits': '地图数据来源',
   'Auto': '自动',
   'Theme': '主题',
   'Draw every region as an equal tile, with lines for borders': '用等大板块和连线显示所有地区与邻接关系',

@@ -140,6 +140,7 @@ const ja: TranslationTable = {
   'Language': '言語',
   'Privacy': 'プライバシー',
   'Privacy policy': 'プライバシーポリシー',
+  'Map credits': '地図の出典',
   'Auto': '自動',
   'Theme': 'テーマ',
   'Draw every region as an equal tile, with lines for borders': '各地域を均等なタイルと隣接線で表示',

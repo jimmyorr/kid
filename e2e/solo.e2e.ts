@@ -143,6 +143,13 @@ test('settings links to the privacy policy, and the page is there', async ({ pag
   expect(await (await request.get('/privacy.html')).text()).toContain('<h1>Privacy policy</h1>');
 });
 
+test('settings links to the map credits, and the page is there', async ({ page, request }) => {
+  await page.goto('/');
+  await act(page, 'settings').click();
+  await expect(page.getByRole('link', { name: 'Map credits' })).toHaveAttribute('href', 'https://king.cowneck.com/credits.html');
+  expect(await (await request.get('/credits.html')).text()).toContain('<h1>Map credits</h1>');
+});
+
 test('settings shows the version from package.json', async ({ page }) => {
   await page.goto('/');
   await act(page, 'settings').click();

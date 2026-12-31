@@ -140,6 +140,7 @@ const id: TranslationTable = {
   'Language': 'Bahasa',
   'Privacy': 'Privasi',
   'Privacy policy': 'Kebijakan privasi',
+  'Map credits': 'Sumber peta',
   'Auto': 'Otomatis',
   'Theme': 'Tema',
   'Draw every region as an equal tile, with lines for borders': 'Gambar tiap wilayah sebagai petak seragam dengan garis batas',

@@ -75,6 +75,7 @@ function renderSettings(ui: UI): string {
           : ''
       }
       <a class="setting-nav" href="${WEB_URL}privacy.html" target="_blank" rel="noopener"><span>${esc(t('Privacy policy'))}</span><span class="setting-nav-val"><i aria-hidden="true">›</i></span></a>
+      <a class="setting-nav" href="${WEB_URL}credits.html" target="_blank" rel="noopener"><span>${esc(t('Map credits'))}</span><span class="setting-nav-val"><i aria-hidden="true">›</i></span></a>
       <p class="app-version">King of Cowneck v${__APP_VERSION__}</p>
     </div>
   </div></div>`;

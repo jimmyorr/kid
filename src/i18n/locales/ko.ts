@@ -140,6 +140,7 @@ const ko: TranslationTable = {
   'Language': '언어',
   'Privacy': '개인정보',
   'Privacy policy': '개인정보 처리방침',
+  'Map credits': '지도 출처',
   'Auto': '자동',
   'Theme': '테마',
   'Draw every region as an equal tile, with lines for borders': '모든 지역을 동일한 타일과 경계선으로 표시',

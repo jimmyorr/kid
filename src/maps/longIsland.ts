@@ -3,7 +3,7 @@ import { factionsWithHomes } from './factions';
 
 // Long Island. The region layout was traced from the board art in jimmyorr/kid-li
 // (exports/board-front.png), rotated so west is on the left. The coastline (and
-// the mainland across the Sound) comes from real land data fitted onto that
+// the mainland across the Sound) comes from OpenStreetMap land data fitted onto that
 // board, so the North Shore necks and the two forks have their true shapes.
 //
 // The board lines up one-to-one with the classic eight-region layout:

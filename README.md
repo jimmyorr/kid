@@ -29,7 +29,7 @@ Levels are `easy`, `normal`, `hard`, plus `random` and `passive` for testing.
 | Path | What it is |
 |---|---|
 | `src/engine/` | Rules engine. Pure functions over a `GameState`, with no DOM. `legalMoves` and `applyMove` are the whole API. |
-| `src/maps/` | Map data. Each map lists its regions (name, SVG shape), borders, a home region for each faction, and the off-board space where unrest piles up. |
+| `src/maps/` | Map data. Each map lists its regions (name, SVG shape), borders, a home region for each faction, and the off-board space where unrest piles up. Credit every data source in `public/credits.html`, and use only data that allows redistribution (not GADM). |
 | `src/terms.ts` | All player-facing vocabulary (card names, piece names, title) in one place. |
 | `src/bots/` | Bots. Easy and Normal are one-step greedy players over a board evaluation. Hard is a Monte Carlo tree search. Bots run in a Web Worker. |
 | `src/ui/` | Plain TypeScript and SVG front end. No framework. `app.ts` handles input and game flow, `state.ts` defines the UI state, `selection.ts` decides what can be tapped, and the `*View.ts`, `panels.ts` and `dialogs.ts` files draw it. |

@@ -1,7 +1,7 @@
 import type { MapDef } from '../engine/types';
 import { factionsWithHomes } from './factions';
 
-// Japan from Hokkaido to Kyushu, built from prefecture outlines and turned
+// Japan from Hokkaido to Kyushu, built from prefecture outlines (GSI Global Map Japan) and turned
 // so Honshu runs across the screen. It takes liberties to fit the board:
 // Kanto runs down the Pacific side to Aichi and Mie, Chubu is the Sea of Japan
 // side plus Nagano and Gifu, Shikoku takes the Kii peninsula, and Chugoku takes
