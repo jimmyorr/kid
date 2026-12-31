@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.14
+
+* **Online:** Change game lists every player, and it is clearer what to do when a friend drops out or a room code is wrong.
+
 ## 0.1.13
 
 * **Online:** A simpler room screen shows who has joined and what to do next.
