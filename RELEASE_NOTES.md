@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.13
+
+* **Online:** A simpler room screen shows who has joined and what to do next.
+
 ## 0.1.12
 
 * **Online:** The start screen fits without scrolling.
