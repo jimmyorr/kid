@@ -9,6 +9,7 @@ import { MAPS } from '../maps';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { schematicOn } from './boardView';
 import { esc, seg } from './html';
+import { changeOpen, renderChange } from './lobbyView';
 import { isApp, WEB_URL } from './native';
 import { THEMES } from './setupUrl';
 import type { UI } from './state';
@@ -188,6 +189,7 @@ export function renderModals(ui: UI): string {
     </div></div>`);
   }
   if (ui.showMenu && s) parts.push(renderMenu(ui));
+  if (changeOpen(ui)) parts.push(renderChange(ui));
   if (ui.showSettings) parts.push(renderSettings(ui));
   return parts.join('');
 }

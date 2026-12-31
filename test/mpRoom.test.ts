@@ -6,6 +6,7 @@ import {
   canStartRoom,
   createRoom,
   joinSeat,
+  leaveSeat,
   needsBotMove,
   rematchRoomGame,
   renameSeat,
@@ -21,6 +22,18 @@ describe('multiplayer room controller', () => {
     expect(code).toMatch(/^[A-Z0-9]{4}$/);
     expect(normalizeRoomCode(' ab-cd ')).toBe('ABCD');
     expect(normalizeRoomCode('x')).toBeNull();
+  });
+
+  it('moves seat 3 up with its token when seat 2 leaves, so the open seat is last', () => {
+    const room = createRoom('TEST', 'long-island');
+    updateConfig(room, joinSeat(room, { name: 'Jimmy' }).seat, { seats: [0, 1, 2].map(() => ({ kind: 'human' as const })) });
+    joinSeat(room, { name: 'Esther' });
+    const sam = joinSeat(room, { name: 'Sam' });
+    expect(sam.seat).toBe(2);
+    expect(leaveSeat(room, 1)).toBeNull();
+    expect(room.seats.map((s) => s.name)).toEqual(['Jimmy', 'Sam', 'Player 3']);
+    expect(room.seats[2].token).toBeFalsy();
+    expect(joinSeat(room, { name: 'Sam', token: sam.token! })).toMatchObject({ seat: 1, token: sam.token });
   });
 
   it('handles joining, token reconnect, spectator overflow, and host config', () => {

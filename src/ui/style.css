@@ -211,14 +211,6 @@ button.ghost { background: transparent; }
 }
 .setup-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
 .section-lbl { font-family: inherit; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0; }
-.opp-lbl { min-width: 0; font-size: 12.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.adv-row { display: flex; align-items: center; gap: 10px; }
-.setup-actions { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
-@media (max-width: 380px) {
-  .setup-actions { grid-template-columns: 1fr 1fr; }
-  .setup-actions .setup-cta { grid-column: 1 / -1; }
-}
 .player-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
 .setup .you-row { grid-template-columns: minmax(0, 1fr) auto; }
 .setup .player-row:has(.seat-who) { grid-template-columns: minmax(0, 1fr) auto; }
@@ -271,10 +263,6 @@ button.ghost { background: transparent; }
 .solo .mp-join input::placeholder { font-size: 16px; }
 .solo .mp-join button { padding: 6px 18px; font-size: 16px; font-weight: 700; }
 .solo .mp-join .mp-join-back { padding: 6px; min-width: 44px; }
-.setup-cta { min-height: 44px; font-size: 15px; font-weight: 600; }
-.setup-rules { min-height: 44px; padding: 8px 15px; font-size: 14px; font-weight: 500; white-space: nowrap; }
-.lobby-actions button { min-height: 44px; padding: 8px 18px; }
-.lobby-actions .primary { font-size: 15px; }
 .field { display: grid; gap: 5px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .mp-join input, .mp-join button { min-height: 44px; }
 .mp-join { display: flex; gap: 6px; flex: 1 1 160px; min-width: 0; }
@@ -284,23 +272,43 @@ button.ghost { background: transparent; }
 .mp-join button { padding: 6px 12px; font-size: 13px; }
 .mp-err { color: var(--warn); font-size: 13px; }
 .mp-offline { color: var(--muted); font-size: 12.5px; }
-.mp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mp-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; letter-spacing: 0.08em; padding: 4px 9px; border-radius: 6px; background: var(--sel); font-size: 13px; }
-.mp-copy { min-width: 134px; text-align: center; white-space: nowrap; }
 /* Both labels share one cell, so the button keeps its width when it says Copied! */
-.mp-copy-labels { display: grid; }
-.mp-copy-labels > span { grid-area: 1 / 1; }
-.mp-copy-labels > .off { visibility: hidden; }
-.mp-status { display: inline-flex; align-items: center; gap: 2px; }
 .mp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; margin-right: 4px; vertical-align: middle; }
 .mp-dot.connected { background: #2e9d5b; }
 .mp-dot.connecting, .mp-dot.reconnecting { background: #e0911f; }
 .mp-dot.offline { background: var(--warn); }
 .mp-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 74px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .hdr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.lobby .player-row { min-height: 44px; }
 .seat-name { min-width: 0; overflow-wrap: anywhere; }
 .seat-who .mp-dot { margin-right: 6px; }
+/* The online room: the code to share, the game, who's in, and one button in Start game's place. */
+.setup.lobby .room-code { justify-items: center; gap: 4px; padding: 16px 14px 10px; text-align: center; }
+.room-cap { font-size: 13px; color: var(--muted); }
+.room-id { font-size: 48px; line-height: 1.1; font-weight: 700; letter-spacing: 0.16em; margin-right: -0.16em; user-select: text; -webkit-user-select: text; }
+.room-id.long { font-size: 28px; }
+/* Two lines' room, so a longer message moves nothing. */
+.room-hint { display: grid; place-items: center; min-height: 38px; font-size: 14px; line-height: 1.3; color: var(--muted); }
+.room-hint.ok { color: color-mix(in srgb, #2e9d5b 78%, var(--ink)); }
+.room-hint.warn { color: color-mix(in srgb, #e0911f 70%, var(--ink)); }
+.lobby .card-slot { min-height: 276px; }
+.lobby .setup-card { gap: 4px; }
+.room-game { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 6px 0 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.room-game .atlas-sil-svg { height: 72px; }
+.room-game .atlas-sil-svg polygon { fill: color-mix(in srgb, var(--accent) 45%, var(--field)); stroke: var(--accent); }
+.room-game h2 { margin: 0 0 3px; font-size: 21px; line-height: 1.15; }
+.room-game span { display: block; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+.room-game button { min-height: 44px; padding: 6px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.lobby .player-row { min-height: 48px; }
+.lobby .player-row:not(:has(.seg)) { grid-template-columns: minmax(0, 1fr) auto; }
+.lobby .player-row.open .seat-name { color: var(--muted); }
+.lobby .no-name .name-edit::placeholder { color: var(--accent); }
+.mp-dot.open { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.lobby-wait { display: grid; place-items: center; min-height: 54px; font-size: 16px; color: var(--muted); text-align: center; }
+.setup-start.held { opacity: 1; }
+.end.change-modal { width: min(420px, calc(100vw - 32px)); padding: 0; background: var(--panel); overflow: hidden; display: flex; flex-direction: column; }
+.setup.solo.change-body { display: grid; width: auto; max-width: none; min-height: 0; margin: 0; padding: 4px 16px 16px; gap: 14px; grid-template-rows: none; overflow-y: auto; }
+.change-body .card-slot { min-height: 206px; }
+.change-rows { display: grid; gap: 6px; }
 .daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }
 .seg { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--field); width: fit-content; max-width: 100%; }
 .seg button { border: 0; border-radius: 0; min-height: 44px; padding: 8px 16px; background: transparent; color: var(--ink); }
@@ -313,7 +321,6 @@ button.ghost { background: transparent; }
 .seg.seg-opp { flex: 1 1 0; min-width: 0; }
 .seg.seg-opp button { min-height: 44px; padding: 6px 6px; font-size: 13px; white-space: nowrap; }
 @media (max-width: 400px) {
-  .opp-lbl { font-size: 12px; }
   .seg.seg-opp button { padding: 5px 4px; }
 }
 .seg.seg-compact { flex-wrap: nowrap; flex: none; }
@@ -858,7 +865,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .card-help { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .prompt { padding: 8px 10px; }
   .end, .end.rules-modal { width: calc(100vw - 24px); max-width: 520px; padding: 16px; }
-  .end.settings-modal, .end.rules-modal, .end.leave-modal, .end.menu-modal { padding: 0; }
+  .end.settings-modal, .end.rules-modal, .end.leave-modal, .end.menu-modal, .end.change-modal { padding: 0; }
   .settings-head, .rules-head { padding: 12px 16px 8px; }
   .settings-body { padding: 2px 16px 16px; }
   .rules-body { padding: 0 16px 16px; }

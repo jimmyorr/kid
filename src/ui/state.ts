@@ -40,6 +40,8 @@ export interface OnlineState {
   pendingSeq: number | null;
   pendingTimer?: number;
   copied?: boolean;
+  /** The lobby's main button ignores taps until then (performance.now), as it has just changed from Share to Start or back. */
+  holdUntil?: number;
 }
 
 export interface PendingBot {
@@ -96,6 +98,8 @@ export interface UI {
   settingsPage?: 'main' | 'language';
   /** In a game: the menu (rules, settings, leave) is showing. */
   showMenu?: boolean;
+  /** In the lobby: the host's Change sheet is showing. */
+  showChange?: boolean;
   /** The "leave this room?" or "forfeit this game?" dialog is showing. */
   confirm?: 'leave' | 'forfeit' | null;
   /** The rules dialog is showing (from Setup, the lobby, or a game). */

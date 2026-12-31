@@ -184,9 +184,13 @@ export class GameRoom {
   /** The seat this socket may act for: null if it never had one or the seat was since reassigned. */
   private seatFor(room: RoomData, att: SocketAttachment): number | null {
     if (att.seat === null) return null;
+    // Look the token up, as its player may have moved to another seat.
+    if (att.token) {
+      const at = room.seats.findIndex((s) => s.kind === 'human' && s.token === att.token);
+      return at < 0 ? null : at;
+    }
     const s = room.seats[att.seat];
-    if (!s || s.kind !== 'human' || s.token === null) return null;
-    if (att.token !== undefined && att.token !== s.token) return null;
+    if (!s || s.kind !== 'human' || s.token === null || att.token === null) return null;
     return att.seat;
   }
 

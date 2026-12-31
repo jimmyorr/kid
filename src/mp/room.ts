@@ -190,9 +190,13 @@ export function leaveSeat(room: RoomData, seat: number | null): string | null {
   if (seat === null || !room.seats[seat] || room.seats[seat].kind !== 'human') return 'Not seated.';
   if (room.state) return 'Cannot leave a seat once the game has started.';
   if (seat === 0) return 'The host cannot vacate seat 1.';
-  room.seats[seat].token = null;
-  room.seats[seat].connected = false;
-  room.seats[seat].name = `Player ${seat + 1}`;
+  room.seats[seat] = makeSeat({ kind: 'human' }, seat);
+  // Whoever has seat 3 moves up, so the open seat is the last one and can become a bot or be dropped.
+  const last = room.seats[2];
+  if (seat === 1 && last?.kind === 'human' && last.token) {
+    room.seats[1] = { ...last, name: last.name === 'Player 3' ? 'Player 2' : last.name };
+    room.seats[2] = makeSeat({ kind: 'human' }, 2);
+  }
   room.seq++;
   room.updatedAt = Date.now();
   return null;

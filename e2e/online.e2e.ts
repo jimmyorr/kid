@@ -62,7 +62,7 @@ test('leaving the lobby frees the seat for someone else', async ({ page, browser
   const first = await join();
   await expect(act(page, 'mp-start')).toBeEnabled();
   await act(first, 'mp-leave').click();
-  await expect(act(page, 'mp-start')).toBeDisabled();
+  await expect(act(page, 'mp-copy')).toBeVisible();
   const second = await join();
   await expect(second.locator('input[name=name]')).toBeVisible();
   await expect(act(page, 'mp-start')).toBeEnabled();
@@ -108,32 +108,88 @@ for (const outcome of ['works', 'fails']) {
   });
 }
 
-test('the lobby offers a bot for the third seat only', async ({ page, browser }) => {
-  await page.setViewportSize({ width: 393, height: 852 });
+test('the room invites until everyone is in, then the same button starts the game', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 393, height: 852 - 59 - 34 });
   const room = await LocalRoom.open('ABCD');
   await room.attach(page);
   await page.goto('/?room=ABCD');
-  const startTop = (await act(page, 'mp-start').boundingBox())!.y;
+  const box = async (name: string) => (await act(page, name).boundingBox())!;
+  const fits = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  await expect(page.locator('.room-id')).toHaveText('ABCD');
+  const share = await box('mp-copy');
+  expect(await fits()).toBeLessThanOrEqual(0);
+
+  // The Change sheet: a bot is offered for the third seat only.
+  await act(page, 'mp-change').click();
   await act(page, 'mp-count', '[data-v="2"]').click();
+  await expect(act(page, 'mp-count', '[data-v="2"]')).toBeFocused();
   await expect(page.locator('[data-act="mp-seat"][data-n="1"]')).toHaveCount(0);
-  await expect(page.locator('.player-row').nth(1)).toContainText('Waiting for player…');
+  const done = await box('change-close');
   await act(page, 'mp-seat', '[data-n="2"][data-v="bot"]').click();
   await act(page, 'mp-seat', '[data-n="2"][data-v="hard"]').click();
   await expect(act(page, 'mp-seat', '[data-n="2"][data-v="hard"]')).toBeChecked();
   await expect(act(page, 'mp-seat', '[data-n="2"][data-v="hard"]')).toBeFocused();
-  // Rows come and go without moving Start game.
-  expect((await act(page, 'mp-start').boundingBox())!.y).toBeCloseTo(startTop, 0);
-  await expect(act(page, 'mp-start')).toBeDisabled();
+  expect(await box('change-close')).toEqual(done);
+  await act(page, 'mp-map', '[data-v="italy"]').click();
+  await page.keyboard.press('Escape');
+  await expect(act(page, 'mp-change')).toBeFocused();
+  await expect(page.locator('.room-game')).toContainText('Italy');
+  await expect(page.locator('.player-row')).toHaveCount(3);
+  await expect(page.locator('.player-row').nth(1)).toContainText('Waiting to join');
+  await expect(page.locator('.player-row').nth(2)).toContainText('Hard');
+  expect(await box('mp-copy')).toEqual(share);
+  expect(await fits()).toBeLessThanOrEqual(0);
+
+  // Someone joining while the host types a name leaves the field alone.
+  await page.locator('input[name=name]').pressSequentially('Ji');
   const guest = await (await browser.newContext()).newPage();
   await room.attach(guest);
   await guest.goto('/?room=ABCD');
-  await expect(guest.locator('.player-row').nth(2)).toContainText('Bot');
-  await expect(act(guest, 'mp-seat')).toHaveCount(0);
+  await expect(act(page, 'mp-start')).toBeDisabled(); // For a moment, so a tap on Share can't start the game.
   await expect(act(page, 'mp-start')).toBeEnabled();
-  await act(page, 'mp-seat', '[data-n="2"][data-v="human"]').click();
-  await expect(act(page, 'mp-start')).toBeDisabled();
+  expect(await box('mp-start')).toEqual(share);
+  await expect(page.locator('input[name=name]')).toBeFocused();
+  await page.keyboard.type('m');
+  await page.keyboard.press('Enter');
+  await expect(guest.locator('.room-cap')).toHaveText('Jim’s room');
+  await expect(guest.locator('.lobby-wait')).toHaveText('Waiting for Jim to start');
+  await expect(act(guest, 'mp-change')).toHaveCount(0);
+
+  // A lost connection goes back to inviting.
+  await guest.goto('about:blank');
+  await expect(act(page, 'mp-copy')).toBeEnabled();
+  await expect(page.locator('.player-row').nth(1)).toContainText('Away');
+  await expect(page.locator('.room-hint')).toContainText('lost connection');
+  expect(await box('mp-copy')).toEqual(share);
+});
+
+test('when seat 2 leaves, the third player moves up', async ({ page, browser }) => {
+  const room = await LocalRoom.open('ABCD');
+  await room.attach(page);
+  await page.goto('/?room=ABCD');
+  await act(page, 'mp-change').click();
+  await act(page, 'mp-count', '[data-v="2"]').click();
+  await act(page, 'change-close').click();
+  const join = async (name: string) => {
+    const p = await (await browser.newContext()).newPage();
+    await room.attach(p);
+    await p.goto('/?room=ABCD');
+    await p.locator('input[name=name]').fill(name);
+    await p.keyboard.press('Enter');
+    await expect(page.locator('.lobby')).toContainText(name);
+    return p;
+  };
+  const ann = await join('Ann');
+  const bob = await join('Bob');
+  await act(ann, 'mp-leave').click();
+  await expect(page.locator('.player-row').nth(1)).toContainText('Bob');
+  await expect(page.locator('.player-row').nth(2)).toContainText('Waiting to join');
+  await expect(bob.locator('.player-row').nth(1).locator('input')).toHaveValue('Bob');
+  // Two players will do: Bob stays, and can play.
+  await act(page, 'mp-change').click();
   await act(page, 'mp-count', '[data-v="1"]').click();
-  await expect(page.locator('.player-row')).toHaveCount(2);
-  await expect(act(page, 'mp-count', '[data-v="1"]')).toBeFocused();
-  await expect(act(page, 'mp-start')).toBeEnabled();
+  await act(page, 'change-close').click();
+  await act(page, 'mp-start').click();
+  await expect(bob.locator('.board')).toBeVisible();
+  await expect(bob.locator('.players')).toContainText('Bob');
 });

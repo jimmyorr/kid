@@ -37,7 +37,8 @@ import { renderWinGraphParts } from './replay';
 import { cands, chipKey, clickables, opsMatches, shownOrder, tokKey } from './selection';
 import { animateSheet, isApp, shareInApp, syncStatusBar, tapHaptic, WEB_URL } from './native';
 import { opponents, parseRoomLink, parseSetupUrl, stripSetupUrl, withSetupUrl, type Mode, type OpponentKind, type Setup, type Theme } from './setupUrl';
-import { customPlayerName, renderLobby, renderSetup } from './setupView';
+import { changeOpen, everyoneHere, renderLobby } from './lobbyView';
+import { customPlayerName, renderSetup } from './setupView';
 import { cueForTransition, playCue } from './sound';
 import type { Clickables, OnlineState, PendingBot, Sel, Tok, UI } from './state';
 import { onlineSetupOpen } from './state';
@@ -102,6 +103,13 @@ function closeOnline(ui: UI) {
   }
   ui.mp.conn.close();
   ui.mp = null;
+  ui.showChange = false;
+}
+
+function closeChange(ui: UI) {
+  ui.showChange = false;
+  render(ui);
+  ui.root.querySelector<HTMLElement>('[data-act="mp-change"]')?.focus({ preventScroll: true });
 }
 
 /** Puts focus back on what opened a dialog. In a game that is the menu button. */
@@ -143,6 +151,9 @@ function openSavedGame(ui: UI, skip = false) {
   ui.logOpen = false;
   cancelBot(ui);
 }
+
+/** How long the lobby's main button ignores taps after changing between Share and Start. */
+const HOLD_MS = 700;
 
 function connectOnlineRoom(ui: UI, code: string) {
   ui.tutorial = null;
@@ -204,6 +215,12 @@ function connectOnlineRoom(ui: UI, code: string) {
       const before = ui.state;
       online.room = room;
       online.error = null;
+      if (prevRoom && !room.state && everyoneHere(prevRoom) !== everyoneHere(room)) {
+        online.holdUntil = performance.now() + HOLD_MS;
+        window.setTimeout(() => {
+          if (ui.mp === online && !ui.state) render(ui);
+        }, HOLD_MS + 20);
+      }
       clearPendingMove();
       if (room.state) {
         const nextState = deserializeState(room.state);
@@ -1166,6 +1183,13 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'mp-leave') return leaveOnlineRoom(ui);
+  if (act === 'mp-change') {
+    ui.showChange = true;
+    render(ui);
+    ui.root.querySelector<HTMLElement>('.change-modal [role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (act === 'change-close' || (act === 'backdrop' && e.target === el && changeOpen(ui))) return closeChange(ui);
   if (act === 'mp-copy' && ui.mp) {
     const url = inviteUrl(ui.mp.conn.code);
     trackMultiplayer('invite_copy', ui.mp.room?.mapId);
@@ -1474,7 +1498,7 @@ function onClick(ui: UI, e: Event) {
 }
 
 function onKey(ui: UI, e: KeyboardEvent) {
-  if (e.key === 'Tab' && (ui.showMenu || ui.showSettings || ui.showRules || ui.confirm)) {
+  if (e.key === 'Tab' && (ui.showMenu || ui.showSettings || ui.showRules || ui.confirm || changeOpen(ui))) {
     const dialog = ui.root.querySelector<HTMLElement>('.overlay [role="dialog"], .overlay [role="alertdialog"]');
     if (dialog) {
       const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]')];
@@ -1498,6 +1522,7 @@ function onKey(ui: UI, e: KeyboardEvent) {
       }
     }
   }
+  if (e.key === 'Escape' && changeOpen(ui)) return closeChange(ui);
   if (e.key === 'Escape' && ui.showSettings) {
     if (ui.settingsPage === 'language') {
       ui.settingsPage = 'main';
@@ -1704,11 +1729,13 @@ function render(ui: UI, refit = true) {
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = mapTitle(activeMap);
-  const modalOpen = Boolean(ui.showMenu || ui.showSettings || ui.showRules || ui.confirm);
+  const modalOpen = Boolean(ui.showMenu || ui.showSettings || ui.showRules || ui.confirm || changeOpen(ui));
   syncModalScrollLock(modalOpen);
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;
   const hadFocus = prev && ui.root.contains(prev) && prev.dataset?.act ? { act: prev.dataset.act, n: prev.dataset.n, f: prev.dataset.f, v: prev.dataset.v, inMap: !!prev.closest('.map') } : null;
+  const typingEl = ui.mp && !ui.state ? typingIn() : null;
+  const typing = typingEl && { name: typingEl.name, value: typingEl.value, start: typingEl.selectionStart, end: typingEl.selectionEnd };
   const prevSettingsScroll = ui.root.querySelector<HTMLElement>('.settings-body')?.scrollTop ?? 0;
   lastRenderedPortrait = PORTRAIT.matches;
   const rotateBlocked = ROTATE_NOTICE.matches;
@@ -1717,7 +1744,7 @@ function render(ui: UI, refit = true) {
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
   const prevOverlay = ui.root.querySelector<HTMLElement>(':scope > .overlay');
   ui.root.innerHTML = body + renderModals(ui) + renderRotateNotice();
-  animateSheet(ui.root, prevOverlay, ui.showSettings ? 'settings' : ui.showRules ? 'rules' : ui.showMenu ? 'menu' : modalOpen ? 'other' : null);
+  animateSheet(ui.root, prevOverlay, ui.showSettings ? 'settings' : ui.showRules ? 'rules' : ui.showMenu ? 'menu' : changeOpen(ui) ? 'change' : modalOpen ? 'other' : null);
   if (modalOpen || rotateBlocked) {
     for (const child of Array.from(ui.root.children)) {
       if (child.classList.contains('rotate-notice')) continue;
@@ -1732,7 +1759,16 @@ function render(ui: UI, refit = true) {
   const settingsBody = ui.root.querySelector<HTMLElement>('.settings-body');
   if (settingsBody && prevSettingsScroll) settingsBody.scrollTop = prevSettingsScroll;
   syncLogScroll(ui);
-  if (hadFocus && !modalOpen && !rotateBlocked) {
+  // Someone joining redraws the lobby: don't take the name field away from whoever is typing in it.
+  if (typing && !modalOpen && !rotateBlocked) {
+    const field = ui.root.querySelector<HTMLInputElement>(`input[name="${typing.name}"]:not([disabled])`);
+    if (field) {
+      field.value = typing.value;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(typing.start, typing.end);
+    }
+  }
+  if (hadFocus && (!modalOpen || changeOpen(ui)) && !rotateBlocked) {
     let q = `[data-act="${hadFocus.act}"]`;
     if (hadFocus.n !== undefined) q += `[data-n="${hadFocus.n}"]`;
     if (hadFocus.f !== undefined) q += `[data-f="${hadFocus.f}"]`;
