@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.1.9
+
+* **Setup:** Pass & play and Online now show who fills each seat.
+* **Names:** The keyboard no longer covers the name you're typing.
+
 ## 0.1.8
 
 * **Leave and come back:** Leaving a solo or pass & play game keeps it, and the start screen lets you resume it.
