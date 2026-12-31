@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.12
+
+* **Online:** The start screen fits without scrolling.
+
 ## 0.1.11
 
 * **Setup:** Nothing moves on the start screen or in the online room when you change a choice.
