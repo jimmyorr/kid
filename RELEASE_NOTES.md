@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.7
+
+* **Menu:** Rules, settings and leaving a game are now in one place.
+
 ## 0.1.6
 
 * **Map credits:** Settings now lists where the map data comes from.
