@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.1.8
+
+* **Leave and come back:** Leaving a solo or pass & play game keeps it, and the start screen lets you resume it.
+* **Forfeit:** Give up a game from the menu.
+
 ## 0.1.7
 
 * **Menu:** Rules, settings and leaving a game are now in one place.
