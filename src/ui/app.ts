@@ -117,6 +117,7 @@ function leaveOnlineRoom(ui: UI) {
   // Go back to the unfinished local game this room interrupted, unless the player had already left it.
   openSavedGame(ui, load().left);
   ui.joinCode = '';
+  ui.joinOpen = false;
   ui.mpError = null;
   setRoomQueryUrl(null);
   render(ui);
@@ -1143,6 +1144,16 @@ function onClick(ui: UI, e: Event) {
     }
     return;
   }
+  if (act === 'mp-join-open' || act === 'mp-join-close') {
+    ui.joinOpen = act === 'mp-join-open';
+    ui.joinCode = '';
+    ui.mpError = null;
+    ui.setup.mode = 'online'; // It may have been showing only for that error.
+    render(ui);
+    // Focus has to follow the tap directly for iOS to open the keyboard.
+    ui.root.querySelector<HTMLElement>(ui.joinOpen ? 'input[name="join-code"]' : '[data-act="mp-join-open"]')?.focus();
+    return;
+  }
   if (act === 'mp-join') {
     if (!isBrowserOnline()) return;
     const code = normalizeRoomCode(ui.joinCode);
@@ -1207,6 +1218,8 @@ function onClick(ui: UI, e: Event) {
     if (act === 'set-map') ui.setup.mapId = v;
     if (act === 'set-mode') {
       ui.setup.mode = v as Mode;
+      ui.joinOpen = false;
+      ui.joinCode = '';
       ui.mpError = null;
     }
     if (act === 'set-third') ui.setup.third = pickedKind(ui, v, ui.setup.third);

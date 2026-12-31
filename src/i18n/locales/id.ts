@@ -99,7 +99,7 @@ const id: TranslationTable = {
   'Solo': 'Solo',
   'Pass & play': 'Bergantian',
   'Game mode': 'Mode permainan',
-  'or join by code': 'atau gabung dengan kode',
+  'Join by code': 'Gabung dengan kode',
   'Create room': 'Buat ruang',
   'Room code': 'Kode ruang',
   'Join': 'Gabung',

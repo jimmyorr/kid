@@ -99,7 +99,7 @@ const ptBR: TranslationTable = {
   'Solo': 'Solo',
   'Pass & play': 'Revezando',
   'Game mode': 'Modo de jogo',
-  'or join by code': 'ou entre com um código',
+  'Join by code': 'Entrar com código',
   'Create room': 'Criar sala',
   'Room code': 'Código da sala',
   'Join': 'Entrar',

@@ -73,6 +73,7 @@ test('joining by code with Enter, then leaving, goes back to Online', async ({ p
   await room.attach(page);
   await page.goto('/');
   await act(page, 'set-mode', '[data-v="online"]').click();
+  await act(page, 'mp-join-open').click();
   await page.locator('input[name="join-code"]').pressSequentially('abcd');
   await page.keyboard.press('Enter');
   await act(page, 'mp-leave').click();

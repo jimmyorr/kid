@@ -99,7 +99,7 @@ const de: TranslationTable = {
   'Solo': 'Solo',
   'Pass & play': 'Reihum spielen',
   'Game mode': 'Spielmodus',
-  'or join by code': 'oder per Code beitreten',
+  'Join by code': 'Per Code beitreten',
   'Create room': 'Raum erstellen',
   'Room code': 'Raumcode',
   'Join': 'Beitreten',

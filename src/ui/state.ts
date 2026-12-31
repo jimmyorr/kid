@@ -80,6 +80,8 @@ export interface UI {
   mp: OnlineState | null;
   /** Draft room code typed in the setup screen's Join box. */
   joinCode: string;
+  /** The setup screen shows the Join box in place of Create room. */
+  joinOpen?: boolean;
   /** Transient error message on the setup screen's online multiplayer box. */
   mpError: string | null;
   /** Creating a room request is in flight. */

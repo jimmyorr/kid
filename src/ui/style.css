@@ -261,12 +261,16 @@ button.ghost { background: transparent; }
 @media (hover: hover) {
   .setup-links :is(button, a):hover { color: var(--ink); }
 }
-.setup-or { display: flex; align-items: center; gap: 10px; margin: 6px 0; color: var(--muted); font-size: 12px; }
-.setup-or::before, .setup-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.setup-online .mp-join { gap: 8px; }
-.setup-online .mp-join input { padding: 8px 12px; border-radius: 10px; }
-.setup-online .mp-join input::placeholder { font-size: 16px; }
-.setup-online .mp-join button { padding: 6px 16px; border-radius: 10px; font-size: 14px; }
+/* Online: starting and joining share Start game's place, so the screen is the same height in every mode. */
+.mp-go { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
+.mp-go button { min-width: 0; padding: 6px 8px; line-height: 1.2; }
+.mp-go button:not(.primary) { font-size: 15px; font-weight: 600; }
+.solo .mp-join { gap: 8px; }
+.solo .mp-join :is(input, button) { min-height: 54px; border-radius: 12px; }
+.solo .mp-join input { padding: 8px 14px; }
+.solo .mp-join input::placeholder { font-size: 16px; }
+.solo .mp-join button { padding: 6px 18px; font-size: 16px; font-weight: 700; }
+.solo .mp-join .mp-join-back { padding: 6px; min-width: 44px; }
 .setup-cta { min-height: 44px; font-size: 15px; font-weight: 600; }
 .setup-rules { min-height: 44px; padding: 8px 15px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 .lobby-actions button { min-height: 44px; padding: 8px 18px; }
@@ -947,8 +951,8 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .solo:has(.resume-bar) .seg.map-grid button { min-height: 50px; }
   .solo:has(.resume-bar) .map-grid .atlas-sil-svg { height: 26px; }
 }
-/* Online has more under the card, which would cover the players if it stayed pinned on a full screen. */
-.setup-foot.setup-online { position: static; }
+/* A message above the buttons makes this taller, so it mustn't stay pinned over the players. */
+.setup-foot:has(.mp-err, .mp-offline) { position: static; }
 /* While typing, the keyboard shortens the page: a pinned Start game would sit on top of the field. */
 .setup:has(input:focus) .setup-foot { position: static; }
 .setup input { scroll-margin: calc(24px + env(safe-area-inset-top)) 0 20px; }

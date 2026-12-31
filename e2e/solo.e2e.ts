@@ -110,9 +110,7 @@ test('every mode fits an iPhone 15 with three players', async ({ page }) => {
   for (const mode of ['pnp', 'online', 'solo']) {
     await act(page, 'set-mode', `[data-v="${mode}"]`).click();
     await expect(act(page, 'set-mode', `[data-v="${mode}"]`)).toBeFocused();
-    // Online keeps room for a bot's level, so only its links are a short scroll away.
-    if (mode === 'online') await expect(page.locator('input[name="join-code"]')).toBeInViewport({ ratio: 0.95 });
-    else expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
   }
   // The third seat as a bot adds a line for its level.
   await act(page, 'set-mode', '[data-v="online"]').click();
@@ -166,6 +164,7 @@ test('picking a mode, player count or bot moves nothing on the setup screen', as
         await act(page, 'set-third', `[data-v="${who}"]`).click();
         expect(await tops()).toEqual(before);
         expect(Math.abs((await top(go)) - goTop)).toBeLessThan(1);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
       }
     }
     await act(page, 'set-mode', '[data-v="solo"]').click();
@@ -177,6 +176,8 @@ test('Online takes a room code, and the picked mode is remembered', async ({ pag
   await page.goto('/');
   await act(page, 'set-mode', '[data-v="online"]').click();
   await expect(act(page, 'start')).toHaveCount(0);
+  await act(page, 'mp-join-open').click();
+  await expect(page.locator('input[name="join-code"]')).toBeFocused();
   await expect(act(page, 'mp-join')).toBeDisabled();
   await page.locator('input[name="join-code"]').fill('abcd');
   await expect(act(page, 'mp-join')).toBeEnabled();

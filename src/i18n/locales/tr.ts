@@ -99,7 +99,7 @@ const tr: TranslationTable = {
   'Solo': 'Tek kişilik',
   'Pass & play': 'Sırayla',
   'Game mode': 'Oyun modu',
-  'or join by code': 'veya kodla katıl',
+  'Join by code': 'Kodla katıl',
   'Create room': 'Oda oluştur',
   'Room code': 'Oda kodu',
   'Join': 'Katıl',

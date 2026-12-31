@@ -31,6 +31,7 @@ export function crownCrestSvg(size = 34): string {
 const GEAR = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="ico"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M10.21 5.34L10.35 2.64L13.65 2.64L13.79 5.34A6.9 6.9 0 0 1 16.88 7.12L19.28 5.89L20.93 8.75L18.66 10.21A6.9 6.9 0 0 1 18.66 13.79L20.93 15.25L19.28 18.11L16.88 16.88A6.9 6.9 0 0 1 13.79 18.66L13.65 21.36L10.35 21.36L10.21 18.66A6.9 6.9 0 0 1 7.12 16.88L4.72 18.11L3.07 15.25L5.34 13.79A6.9 6.9 0 0 1 5.34 10.21L3.07 8.75L4.72 5.89L7.12 7.12A6.9 6.9 0 0 1 10.21 5.34Z"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>`;
 const icon = (d: string) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="ico"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
 export const ICONS = {
+  back: icon('M15 5l-7 7 7 7'),
   undo: icon('M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'),
 };
 

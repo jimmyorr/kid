@@ -99,7 +99,7 @@ const ko: TranslationTable = {
   'Solo': '솔로',
   'Pass & play': '돌아가며 하기',
   'Game mode': '게임 모드',
-  'or join by code': '또는 코드로 참가',
+  'Join by code': '코드로 참가',
   'Create room': '방 만들기',
   'Room code': '방 코드',
   'Join': '참가',

@@ -8,7 +8,7 @@ import { MAPS } from '../maps';
 import { isBrowserOnline } from '../mp/client';
 import { normalizeRoomCode } from '../mp/protocol';
 import { isApp, WEB_URL } from './native';
-import { esc, seg, settingsButton } from './html';
+import { esc, ICONS, seg, settingsButton } from './html';
 import { opponents, type Mode, type OpponentKind } from './setupUrl';
 import { setupMode, type UI } from './state';
 import { unfinishedGame } from './storage';
@@ -160,14 +160,19 @@ function opponentRows(ui: UI, mode: Mode): string {
     .join('');
 }
 
-/** Start a room with the choices on the setup screen, or join one by its code. */
+/** Start a room with the choices on the setup screen, or join one by its code. Both fit in Start game's place. */
 function onlineActions(ui: UI): string {
   const online = isBrowserOnline();
-  return `<button data-act="mp-create" class="primary setup-start" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button>
-      <div class="setup-or"><span>${esc(t('or join by code'))}</span></div>
-      <div class="mp-join"><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="ghost" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>
-      ${!online ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>` : ''}
-      ${ui.mpError ? `<div class="mp-err" role="alert">${esc(ui.mpError)}</div>` : ''}`;
+  const row =
+    ui.joinOpen || ui.joinCode
+      ? `<div class="mp-join"><button data-act="mp-join-close" class="ghost mp-join-back" title="${esc(t('Cancel'))}" aria-label="${esc(t('Cancel'))}">${ICONS.back}</button><input name="join-code" value="${esc(ui.joinCode)}" placeholder="${esc(t('Room code'))}" maxlength="${ROOM_CODE_MAX}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="${esc(t('Room code'))}" ${online ? '' : 'disabled'}><button data-act="mp-join" class="primary" ${online && normalizeRoomCode(ui.joinCode) ? '' : 'disabled'}>${esc(t('Join'))}</button></div>`
+      : `<div class="mp-go"><button data-act="mp-create" class="primary setup-start" ${ui.mpBusy || !online ? 'disabled' : ''}>${esc(ui.mpBusy ? t('Creating room…') : t('Create room'))}</button><button data-act="mp-join-open" class="setup-start" ${online ? '' : 'disabled'}>${esc(t('Join by code'))}</button></div>`;
+  const note = !online
+    ? `<div class="mp-offline">${esc(t('Offline — local and bot games still work.'))}</div>`
+    : ui.mpError
+      ? `<div class="mp-err" role="alert">${esc(ui.mpError)}</div>`
+      : '';
+  return note + row;
 }
 
 /** The game the player left, ready to pick up again. */
@@ -198,7 +203,7 @@ export function renderSetup(ui: UI): string {
       <div class="player-row you-row">${nameInput('name="name"', customPlayerName(st.name), me, t('Your name'))}${playerCount('set-count', st.bots.length + 1)}</div>
       ${opponentRows(ui, mode)}
     </section></div>
-    <div class="setup-foot${mode === 'online' ? ' setup-online' : ''}">
+    <div class="setup-foot">
       ${mode === 'online' ? onlineActions(ui) : `<button data-act="start" class="${unfinished ? '' : 'primary '}setup-start">${esc(t('Start game'))}</button>`}
       <div class="setup-links">
         <button data-act="tutorial">${esc(t('Tutorial'))}</button>

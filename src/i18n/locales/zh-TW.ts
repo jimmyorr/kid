@@ -99,7 +99,7 @@ const zhTW: TranslationTable = {
   'Solo': '單人',
   'Pass & play': '輪流遊玩',
   'Game mode': '遊戲模式',
-  'or join by code': '或輸入房間代碼加入',
+  'Join by code': '輸入房間代碼加入',
   'Create room': '建立房間',
   'Room code': '房間碼',
   'Join': '加入',

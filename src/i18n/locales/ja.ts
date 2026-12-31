@@ -99,7 +99,7 @@ const ja: TranslationTable = {
   'Solo': 'ソロ',
   'Pass & play': '交代でプレイ',
   'Game mode': 'ゲームモード',
-  'or join by code': 'またはコードで参加',
+  'Join by code': 'コードで参加',
   'Create room': 'ルーム作成',
   'Room code': 'ルームコード',
   'Join': '参加',

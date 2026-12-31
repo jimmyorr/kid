@@ -99,7 +99,7 @@ const zhCN: TranslationTable = {
   'Solo': '单人',
   'Pass & play': '轮流游玩',
   'Game mode': '游戏模式',
-  'or join by code': '或输入房间码加入',
+  'Join by code': '输入房间码加入',
   'Create room': '创建房间',
   'Room code': '房间码',
   'Join': '加入',
