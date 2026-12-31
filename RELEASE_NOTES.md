@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.11
+
+* **Setup:** Nothing moves on the start screen or in the online room when you change a choice.
+
 ## 0.1.10
 
 * **Online:** The room has a 2P / 3P switch for the number of players.
