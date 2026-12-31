@@ -1234,6 +1234,9 @@ function onClick(ui: UI, e: Event) {
     } else if (el.dataset.v === '1' && seats.length > 2) {
       seats.pop();
     }
+    // Number the bots from 1, as the setup screen does.
+    let bots = 0;
+    for (const st of seats) if (st.kind === 'bot' && ++bots && /^(Bot \d+)?$/.test(st.name ?? '')) st.name = `Bot ${bots}`;
     ui.mp.conn.send({ type: 'config', seats });
     return;
   }

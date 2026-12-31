@@ -144,6 +144,7 @@ test('the room invites until everyone is in, then the same button starts the gam
   await expect(page.locator('.player-row')).toHaveCount(3);
   await expect(page.locator('.player-row').nth(1)).toContainText('Waiting to join');
   await expect(page.locator('.player-row').nth(2)).toContainText('Hard');
+  await expect(page.locator('.player-row').nth(2)).toContainText('Bot 1');
   expect(await box('mp-copy')).toEqual(share);
   expect(await fits()).toBeLessThanOrEqual(0);
 
