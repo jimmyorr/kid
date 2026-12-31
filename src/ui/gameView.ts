@@ -29,6 +29,7 @@ import {
 import { clickables } from './selection';
 import { titleParts } from './setupView';
 import type { Clickables, UI } from './state';
+import { unfinishedGame } from './storage';
 import { autoPassKey, autoPassLeft, canAct, isPassAndPlay, viewerSeat } from './turn';
 import { TUTORIAL_TOTAL_STEPS, tutorialAllowsCard, tutorialAllowsPass, tutorialFocus, tutorialStepNumber } from './tutorial';
 
@@ -185,7 +186,7 @@ export function renderGame(ui: UI): string {
               : tutDone
                 ? tut?.resume
                   ? `<button data-act="tut-exit" class="primary">${esc(t('Keep playing'))}</button>`
-                  : `<button data-act="tut-continue" class="primary">${esc(t('Keep playing'))}</button><button data-act="tut-menu" class="ghost">${esc(t('New game'))}</button>`
+                  : `${unfinishedGame() ? '' : `<button data-act="tut-continue" class="primary">${esc(t('Keep playing'))}</button>`}<button data-act="tut-menu" class="ghost">${esc(t('New game'))}</button>`
                 : `${(cl.choices ?? []).map((ch) => `<button data-act="${ch.act}" data-n="${ch.n}" class="primary"${ch.html ? ` aria-label="${esc(ch.label)}"` : ''}>${ch.html ?? esc(ch.label)}</button>`).join('')}${cl.confirm ? `<button data-act="confirm" class="primary">${esc(cl.confirm.label)}</button>` : ''}${ui.sel ? `<button data-act="cancel" class="ghost">${esc(t('Cancel'))}</button>` : ''}${!tut && myTurn && !ui.sel && ui.catchup.length > 0 ? `<button data-act="catchup-play" class="ghost replay-btn" title="${esc(t('Replay opponent moves since your last turn'))}">↺ ${esc(t('Replay'))}${ui.catchup.length > 1 ? ` (${ui.catchup.length})` : ''}</button>` : ''}${myTurn && s.phase === 'act' && !ui.sel && (!tut || tutorialAllowsPass(tut, s)) ? `<button data-act="pass" class="primary${tutFocus?.pass ? ' tut-focus' : ''}">${esc(t('Pass'))}${autoPassKey(ui) ? ` <span class="pass-count">${autoPassLeft(ui)}</span>` : ''}</button>` : ''}`
           }
         </div>

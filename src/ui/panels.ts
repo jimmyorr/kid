@@ -199,8 +199,13 @@ export function renderEnd(ui: UI): string {
   const seat = viewerSeat(ui);
   const soloMe = !isPassAndPlay(s) && seat !== null;
   const names = w.map((i) => (soloMe && i === seat ? t('You') : displayName(s.players[i].name)));
-  const title =
-    w.length > 1
+  let explanation = formatEndExplanation(s);
+  // In a three-player game a forfeit has no single winner, so the forfeit itself is the headline.
+  const forfeited = end.kind === 'forfeit' && w.length > 1 ? explanation[0].replace(/[.。]$/, '') : '';
+  if (forfeited) explanation = [];
+  const title = forfeited
+    ? forfeited
+    : w.length > 1
       ? t('{players} share the win', { players: joinList(names) })
       : (soloMe && w[0] === seat) || s.players[w[0]].name === 'You'
         ? t('You win!')
@@ -211,7 +216,6 @@ export function renderEnd(ui: UI): string {
       ? `<div class="row"><button data-act="daily-share" class="primary">${esc(ui.dailyCopied ? t('Copied!') : t('Share result'))}</button><button data-act="daily-start" class="ghost">${esc(t('Replay daily'))}</button><button data-act="menu" class="ghost">${esc(t('Menu'))}</button></div>`
       : `<div class="row"><button data-act="start" class="primary">${esc(t('Play again'))}</button><button data-act="menu" class="ghost">${esc(t('Change setup'))}</button></div>`;
   const cursor = ui.replayAt ?? Math.max(0, ui.timeline.length - 1);
-  const explanation = formatEndExplanation(s);
   // Only the headline is a live region: the rest re-renders while scrubbing the replay and shouldn't be announced.
   return `<section class="result">
     <div class="faction-hairline result-hairline" aria-hidden="true"><i></i><i></i><i></i></div>

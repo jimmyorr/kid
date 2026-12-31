@@ -771,6 +771,20 @@ function finish(s: GameState, end: GameEnd, log: (l: string, ev?: LogEvent) => v
   end.explanation.forEach((line, index) => log(line, { kind: 'end_line', index }));
 }
 
+/** Ends the game now, with `player` losing it whatever the position. */
+export function forfeitGame(s: GameState, player: number): GameState {
+  if (s.end) throw new Error('The game is already over.');
+  const line = `${s.players[player].name} forfeited.`;
+  const winners = s.players.map((_, i) => i).filter((i) => i !== player);
+  return {
+    ...s,
+    phase: 'over',
+    end: { kind: 'forfeit', forfeitedBy: player, winners, explanation: [line] },
+    log: [...s.log, line],
+    ...(s.events ? { events: [...s.events, { kind: 'end_line' as const, index: 0 }] } : {}),
+  };
+}
+
 /** Keeps the players with the best `score` (higher is better). */
 function best(ids: number[], score: (i: number) => number): number[] {
   const top = Math.max(...ids.map(score));

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { applyMove, createGame, legalMoves } from '../src/engine/game';
+import { applyMove, createGame, forfeitGame, legalMoves } from '../src/engine/game';
 import { LANGUAGES, browserLanguage, joinList, resolveLanguage, setTestLocale, t, type LangCode, type TranslationTable } from '../src/i18n';
 import { formatEndExplanation, formatLogEvent } from '../src/i18n/format';
 import { MAPS } from '../src/maps';
@@ -139,6 +139,7 @@ describe('i18n', () => {
         expect(line.length).toBeGreaterThan(0);
         expect(line).not.toMatch(/\{\w+\}/);
       }
+      expect(formatEndExplanation(forfeitGame({ ...s, end: null }, 0))[0]).not.toMatch(/\{\w+\}/);
       if (s.end) {
         for (const line of formatEndExplanation(s)) {
           expect(line.length).toBeGreaterThan(0);

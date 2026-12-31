@@ -151,13 +151,60 @@ test('the menu leads to rules, settings and out of the game', async ({ page }) =
   await expect(open).toBeFocused();
   await open.click();
   await act(page, 'menu').click();
-  await act(page, 'leave-no').click();
-  await expect(page.locator('.board')).toBeVisible();
-  await open.click();
-  await act(page, 'menu').click();
-  await act(page, 'leave-yes').click();
   await expect(act(page, 'start')).toBeVisible();
   await expect(page.locator('.overlay')).toHaveCount(0);
+});
+
+test('a game you leave waits on the setup screen, and resumes where it was', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 - 59 - 34 });
+  await startGame(page, 'manhattan&bots=human,easy');
+  const before = await savedGame(page);
+  await act(page, 'open-menu').click();
+  await act(page, 'menu').click();
+  await expect(act(page, 'resume')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  // Changing the setup doesn't touch it, and neither does closing the app or a look at the tutorial.
+  await act(page, 'set-map', '[data-v="italy"]').click();
+  await act(page, 'tutorial').click();
+  await act(page, 'tut-exit').click();
+  await page.reload();
+  await act(page, 'resume').click();
+  await expect(page.locator('.board')).toBeVisible();
+  expect(await savedGame(page)).toEqual(before);
+  await page.reload();
+  await expect(page.locator('.board')).toBeVisible();
+});
+
+test('leaving during a bot turn, then resuming, lets the bot play', async ({ page }) => {
+  await startGame(page, 'manhattan&bots=easy');
+  await editGame(page, (s) => { s.current = 1; });
+  await act(page, 'open-menu').click();
+  await act(page, 'menu').click();
+  const seq = (await savedGame(page))!.log.length;
+  await act(page, 'resume').click();
+  await expect.poll(async () => (await savedGame(page))!.log.length, { timeout: 10_000 }).toBeGreaterThan(seq);
+});
+
+test('forfeiting asks first, then ends the game as a loss', async ({ page }) => {
+  await startGame(page, 'manhattan&bots=easy');
+  await editGame(page, (s) => { s.current = 0; });
+  const forfeit = async () => {
+    await act(page, 'open-menu').click();
+    await act(page, 'forfeit').click();
+  };
+  await forfeit();
+  await act(page, 'leave-no').click();
+  expect((await savedGame(page))!.end).toBeNull();
+  await forfeit();
+  await act(page, 'forfeit-yes').click();
+  await expect(page.locator('.result')).toContainText('Bot 1 wins');
+  await expect(page.locator('.result')).toContainText('You forfeited.');
+  expect((await savedGame(page))!.end).toMatchObject({ kind: 'forfeit', winners: [1], forfeitedBy: 0 });
+  await act(page, 'open-menu').click();
+  await expect(act(page, 'forfeit')).toHaveCount(0);
+  await page.locator('.menu-modal [data-act="menu"]').click();
+  await expect(act(page, 'start')).toBeVisible();
+  await expect(act(page, 'resume')).toHaveCount(0);
 });
 
 test('settings links to the privacy policy, and the page is there', async ({ page, request }) => {

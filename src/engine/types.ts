@@ -170,7 +170,9 @@ export interface SwapRecord {
 export type Phase = 'act' | 'summon' | 'over';
 
 export interface GameEnd {
-  kind: 'invasion' | 'crowning';
+  kind: 'invasion' | 'crowning' | 'forfeit';
+  /** Forfeit only: who gave up. Everyone else is in `winners`. */
+  forfeitedBy?: number;
   /** Usually one player; more than one when every tie-break is still tied (a shared win). */
   winners: number[];
   /** Faction ranking for crowning (strongest first). */

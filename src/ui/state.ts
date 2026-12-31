@@ -94,8 +94,8 @@ export interface UI {
   settingsPage?: 'main' | 'language';
   /** In a game: the menu (rules, settings, leave) is showing. */
   showMenu?: boolean;
-  /** In a game: the "leave this game?" dialog is showing. */
-  confirmLeave?: boolean;
+  /** The "leave this room?" or "forfeit this game?" dialog is showing. */
+  confirm?: 'leave' | 'forfeit' | null;
   /** The rules dialog is showing (from Setup, the lobby, or a game). */
   showRules?: boolean;
   /** Recently changed pieces (see noteChanges) and when they changed. */

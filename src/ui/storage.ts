@@ -17,11 +17,14 @@ export function saveSetup(ui: UI) {
   }
 }
 
-/** Saves the local game, or clears it when there is none. Online rooms and the tutorial never replace it. */
-export function saveGame(ui: UI) {
+/**
+ * Saves the local game, or clears it when there is none. Online rooms and the tutorial never replace it.
+ * `left` marks a game the player left from the menu: it waits on the setup screen instead of opening by itself.
+ */
+export function saveGame(ui: UI, left = false) {
   if (ui.mp || ui.tutorial) return;
   try {
-    if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id, dailyDate: ui.dailyDate }));
+    if (ui.state) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...ui.state, map: ui.state.map.id, dailyDate: ui.dailyDate, ...(left ? { left } : {}) }));
     else localStorage.removeItem(SAVE_KEY);
   } catch {
     /* storage unavailable */
@@ -32,7 +35,7 @@ export function saveGame(ui: UI) {
  * Reads saved preferences and the saved game separately, so a corrupt or outdated game save never costs the
  * player their preferences (and vice versa).
  */
-export function load(): { state: GameState | null; setup: Setup | null; dailyDate: string | null } {
+export function load(): { state: GameState | null; setup: Setup | null; dailyDate: string | null; left: boolean } {
   let setup: Setup | null = null;
   try {
     const rawSetup: unknown = JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null');
@@ -47,14 +50,20 @@ export function load(): { state: GameState | null; setup: Setup | null; dailyDat
   }
   try {
     const restored = restoreSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'));
-    return { setup, state: restored?.state ?? null, dailyDate: restored?.dailyDate ?? null };
+    return { setup, state: restored?.state ?? null, dailyDate: restored?.dailyDate ?? null, left: restored?.left ?? false };
   } catch {
-    return { setup, state: null, dailyDate: null };
+    return { setup, state: null, dailyDate: null, left: false };
   }
 }
 
+/** The unfinished local game waiting to be resumed, if any. */
+export function unfinishedGame(): GameState | null {
+  const { state } = load();
+  return state && !state.end ? state : null;
+}
+
 /** Rebuilds a saved game, upgrading older save shapes; returns null if the save is unusable. */
-function restoreSave(raw: unknown): { state: GameState; dailyDate: string | null } | null {
+function restoreSave(raw: unknown): { state: GameState; dailyDate: string | null; left: boolean } | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, any>;
   const map = MAPS.find((m) => m.id === r.map);
@@ -72,6 +81,8 @@ function restoreSave(raw: unknown): { state: GameState; dailyDate: string | null
     if (!r.end.winners.length || r.end.winners.some((w: unknown) => typeof w !== 'number' || !r.players[w])) return null;
   }
   const dailyDate = typeof r.dailyDate === 'string' ? r.dailyDate : null;
+  const left = r.left === true;
   delete r.dailyDate;
-  return { state: { ...r, map } as GameState, dailyDate };
+  delete r.left;
+  return { state: { ...r, map } as GameState, dailyDate, left };
 }

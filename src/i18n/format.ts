@@ -172,6 +172,10 @@ function best(ids: number[], score: (i: number) => number): number[] {
 export function formatEndExplanation(s: GameState): string[] {
   const end = s.end;
   if (!end) return [];
+  if (end.kind === 'forfeit') {
+    const by = end.forfeitedBy ?? s.current;
+    return [isYou(s, by) ? t('You forfeited.') : t('{player} forfeited.', { player: displayName(s.players[by].name) })];
+  }
   const all = s.players.map((_, i) => i);
   const wildLine = (kind: 'invasion' | 'crowning', top: number): string[] => {
     const h = wildcardHolder(s);

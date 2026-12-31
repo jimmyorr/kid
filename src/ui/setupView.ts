@@ -1,6 +1,6 @@
 // The setup screen and the online lobby.
 
-import type { MapDef } from '../engine/types';
+import type { GameState, MapDef } from '../engine/types';
 import { t } from '../i18n';
 import { displayName, localizeMapName, mapTitle } from '../i18n/format';
 import { MAPS } from '../maps';
@@ -10,6 +10,7 @@ import { isApp, WEB_URL } from './native';
 import { esc, seg, settingsButton } from './html';
 import { OPPONENT_KINDS, opponents, type Mode } from './setupUrl';
 import { setupMode, type UI } from './state';
+import { unfinishedGame } from './storage';
 
 /** Treats empty or the generic solo default "You" as unset so multiplayer seats become Player 1/2/3 instead of You vs You. */
 export function customPlayerName(raw: string | undefined): string {
@@ -156,10 +157,17 @@ function onlineActions(ui: UI): string {
       ${ui.mpError ? `<div class="mp-err" role="alert">${esc(ui.mpError)}</div>` : ''}`;
 }
 
+/** The game the player left, ready to pick up again. */
+const resumeBar = (s: GameState) => `<div class="resume-bar">
+      <div class="resume-info"><b>${esc(t('Game in progress'))}</b><span>${esc([localizeMapName(s.map), ...s.players.map((p) => displayName(p.name))].join(' · '))}</span></div>
+      <button data-act="resume" class="primary">${esc(t('Resume'))}</button>
+    </div>`;
+
 export function renderSetup(ui: UI): string {
   const st = ui.setup;
   const map = MAPS.find((m) => m.id === st.mapId) ?? MAPS[0];
   const mode = setupMode(ui);
+  const unfinished = unfinishedGame();
   const modeOpts: { id: Mode; label: string }[] = [
     { id: 'solo', label: t('Solo') },
     { id: 'pnp', label: t('Pass & play') },
@@ -173,6 +181,7 @@ export function renderSetup(ui: UI): string {
   return `
   <main class="setup solo">
     ${renderMasthead(map, false)}
+    ${unfinished ? resumeBar(unfinished) : ''}
     ${mapPicker('set-map', map.id)}
     <section class="setup-card">
       ${seg(t('Game mode'), 'set-mode', 0, modeOpts, mode, 'seg-full seg-mode')}
@@ -181,7 +190,7 @@ export function renderSetup(ui: UI): string {
       <button type="button" role="switch" aria-checked="${!!st.advanced}" class="switch" data-act="set-advanced" data-n="0" data-v="${st.advanced ? 'off' : 'on'}" title="${esc(advancedHint())}"><span>${esc(t('Advanced'))}</span><i aria-hidden="true"></i></button>
     </section>
     <div class="setup-foot${mode === 'online' ? ' setup-online' : ''}">
-      ${mode === 'online' ? onlineActions(ui) : `<button data-act="start" class="primary setup-start">${esc(t('Start game'))}</button>`}
+      ${mode === 'online' ? onlineActions(ui) : `<button data-act="start" class="${unfinished ? '' : 'primary '}setup-start">${esc(t('Start game'))}</button>`}
       <div class="setup-links">
         <button data-act="tutorial">${esc(t('Tutorial'))}</button>
         <button data-act="rules">${esc(t('Rules'))}</button>

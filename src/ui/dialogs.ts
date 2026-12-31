@@ -4,7 +4,7 @@ import { ADVANCED_DECK } from '../engine/advanced';
 import { UNREST_LIMIT } from '../engine/game';
 import type { GameState, MapDef } from '../engine/types';
 import { LANGUAGE_OPTIONS, browserLanguage, getLangChoice, t, type LangChoice } from '../i18n';
-import { localizeCard, localizeCardHelp, localizeOffshore } from '../i18n/format';
+import { displayName, localizeCard, localizeCardHelp, localizeOffshore } from '../i18n/format';
 import { MAPS } from '../maps';
 import { PALETTES, paletteById, regionColors, type Palette } from '../maps/palettes';
 import { schematicOn } from './boardView';
@@ -12,6 +12,7 @@ import { esc, seg } from './html';
 import { isApp, WEB_URL } from './native';
 import { THEMES } from './setupUrl';
 import type { UI } from './state';
+import { forfeitSeat, isPassAndPlay } from './turn';
 
 export const SHOW_PALETTE_SETTING = false;
 const localizedThemes = () => THEMES.map((o) => ({ id: o.id, label: t(o.label) }));
@@ -128,9 +129,10 @@ function advancedRulesHtml(map: MapDef): string {
   <ul>${ADVANCED_DECK.map((c) => `<li><b>${esc(localizeCard(view, c))}</b>: ${esc(localizeCardHelp(view, c))}</li>`).join('')}</ul>`;
 }
 
-/** The menu in a game: rules and settings, with leaving on its own below. */
+/** The menu in a game: rules and settings, with leaving and forfeiting below. */
 function renderMenu(ui: UI): string {
   const leave = ui.mp ? t('Leave room') : ui.tutorial ? t('Exit') : t('Leave game');
+  const canResume = !ui.mp && !ui.tutorial && !ui.state!.end;
   return `<div class="overlay" data-act="backdrop"><div class="end menu-modal" role="dialog" aria-modal="true" aria-labelledby="menu-t">
     <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="rules-head"><h2 id="menu-t">${esc(t('Menu'))}</h2><button data-act="menu-close" class="ghost" aria-label="${esc(t('Close menu'))}">✕</button></div>
@@ -139,7 +141,10 @@ function renderMenu(ui: UI): string {
         <button type="button" data-act="rules">${esc(t('Rules'))}</button>
         <button type="button" data-act="settings">${esc(t('Settings'))}</button>
       </div>
-      <div class="menu-group"><button type="button" data-act="menu">${esc(leave)}</button></div>
+      <div class="menu-group">
+        <button type="button" data-act="menu"><span>${esc(leave)}</span>${canResume ? `<small>${esc(t('You can resume it later'))}</small>` : ''}</button>
+        ${forfeitSeat(ui) === null ? '' : `<button type="button" data-act="forfeit" class="danger"><span>${esc(t('Forfeit game'))}</span><small>${esc(t('Counts as a loss'))}</small></button>`}
+      </div>
     </div>
   </div></div>`;
 }
@@ -160,13 +165,25 @@ export function renderModals(ui: UI): string {
       <div class="rules-body" tabindex="0">${tutBtn}${rulesHtml(rulesMap, !!(s ? s.advanced : ui.mp?.room ? ui.mp.room.advanced : ui.setup.advanced))}</div>
     </div></div>`);
   }
-  if (ui.confirmLeave && s) {
+  if (ui.confirm === 'leave' && s && ui.mp) {
     parts.push(`<div class="overlay" data-act="backdrop"><div class="end leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
       <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="leave-body">
-        <h2 id="leave-t">${esc(ui.mp ? t('Leave this room?') : t('Leave this game?'))}</h2>
-        <p>${esc(ui.mp ? t('You can rejoin later with the same room link.') : t('Your current game will be lost.'))}</p>
-        <div class="row"><button data-act="leave-no" class="primary">${esc(t('Keep playing'))}</button><button data-act="leave-yes" class="ghost">${esc(ui.mp ? t('Leave room') : t('Leave game'))}</button></div>
+        <h2 id="leave-t">${esc(t('Leave this room?'))}</h2>
+        <p>${esc(t('You can rejoin later with the same room link.'))}</p>
+        <div class="row"><button data-act="leave-no" class="primary">${esc(t('Keep playing'))}</button><button data-act="leave-yes" class="ghost">${esc(t('Leave room'))}</button></div>
+      </div>
+    </div></div>`);
+  }
+  const quitter = ui.confirm === 'forfeit' ? forfeitSeat(ui) : null;
+  if (s && quitter !== null) {
+    const title = isPassAndPlay(s) ? t('{player}, forfeit this game?', { player: displayName(s.players[quitter].name) }) : t('Forfeit this game?');
+    parts.push(`<div class="overlay" data-act="backdrop"><div class="end leave-modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-t">
+      <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="leave-body">
+        <h2 id="leave-t">${esc(title)}</h2>
+        <p>${esc(t('The game ends now and counts as a loss.'))}</p>
+        <div class="row"><button data-act="leave-no" class="primary">${esc(t('Keep playing'))}</button><button data-act="forfeit-yes" class="ghost danger">${esc(t('Forfeit'))}</button></div>
       </div>
     </div></div>`);
   }

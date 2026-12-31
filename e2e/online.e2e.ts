@@ -29,6 +29,25 @@ test('an online room leaves the saved solo game alone, and leaving goes back to 
   expect(await savedGame(page)).toEqual(solo);
 });
 
+test('leaving an online game does not reopen a solo game the player had left', async ({ page, browser }) => {
+  await startGame(page, 'manhattan&bots=human');
+  await act(page, 'open-menu').click();
+  await act(page, 'menu').click();
+  const room = await LocalRoom.open('ABCD');
+  await room.attach(page);
+  await page.goto('/?room=ABCD');
+  const guest = await (await browser.newContext()).newPage();
+  await room.attach(guest);
+  await guest.goto('/?room=ABCD');
+  await act(page, 'mp-start').click();
+  await expect(page.locator('.mp-pill')).toBeVisible();
+  await act(page, 'open-menu').click();
+  await expect(act(page, 'forfeit')).toHaveCount(0);
+  await act(page, 'menu').click();
+  await act(page, 'leave-yes').click();
+  await expect(act(page, 'resume')).toBeVisible();
+});
+
 test('leaving the lobby frees the seat for someone else', async ({ page, browser }) => {
   const room = await LocalRoom.open('ABCD');
   await room.attach(page);
@@ -83,7 +102,6 @@ for (const outcome of ['works', 'fails']) {
     await expect(page.locator('.board')).toBeVisible();
     await act(page, 'open-menu').click();
     await act(page, 'menu').click();
-    await act(page, 'leave-yes').click();
     await expect(act(page, 'start')).toBeVisible();
     await expect(page.locator('.mp-err')).toHaveCount(0);
   });

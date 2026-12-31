@@ -3,6 +3,7 @@ import { isOpsKind, isPlayable } from '../engine/advanced';
 import {
   applyMove,
   createGame,
+  forfeitGame,
   hasPlayable,
   isNoEffect,
   mimicSources,
@@ -41,7 +42,7 @@ import { cueForTransition, playCue } from './sound';
 import type { Clickables, OnlineState, PendingBot, Sel, Tok, UI } from './state';
 import { onlineSetupOpen } from './state';
 import { load, saveGame, saveSetup } from './storage';
-import { AUTO_PASS_MS, autoPassKey, autoPassLeft, canAct, isPassAndPlay, viewerSeat } from './turn';
+import { AUTO_PASS_MS, autoPassKey, autoPassLeft, canAct, forfeitSeat, isPassAndPlay, viewerSeat } from './turn';
 import { createTutorialState, tutorialAdvance, tutorialAllowsCard, tutorialAllowsPass, tutorialBotMove } from './tutorial';
 import { applyZoom, initZoom, resetZoom } from './zoom';
 
@@ -113,9 +114,19 @@ function leaveOnlineRoom(ui: UI) {
   const room = ui.mp?.room;
   if (ui.mp && room && !room.state && room.mySeat) ui.mp.conn.leaveSeat();
   closeOnline(ui);
-  // Go back to the unfinished local game this room interrupted, if there is one.
+  // Go back to the unfinished local game this room interrupted, unless the player had already left it.
+  openSavedGame(ui, load().left);
+  ui.joinCode = '';
+  ui.mpError = null;
+  setRoomQueryUrl(null);
+  render(ui);
+  maybeBot(ui);
+}
+
+/** Puts the unfinished local game on the board, or shows the setup screen when there is none or `skip` is set. */
+function openSavedGame(ui: UI, skip = false) {
   const saved = load();
-  const resumed = saved.state && !saved.state.end ? saved.state : null;
+  const resumed = !skip && saved.state && !saved.state.end ? saved.state : null;
   ui.state = resumed;
   ui.dailyDate = resumed ? saved.dailyDate : null;
   ui.history = [];
@@ -125,16 +136,11 @@ function leaveOnlineRoom(ui: UI) {
   resetCatchup(ui);
   ui.replayAt = null;
   ui.sel = null;
-  ui.confirmLeave = false;
+  ui.confirm = null;
   ui.showMenu = false;
   ui.showRules = false;
   ui.logOpen = false;
-  ui.joinCode = '';
-  ui.mpError = null;
   cancelBot(ui);
-  setRoomQueryUrl(null);
-  render(ui);
-  maybeBot(ui);
 }
 
 function connectOnlineRoom(ui: UI, code: string) {
@@ -381,11 +387,13 @@ export function startApp(root: HTMLElement) {
   const saved = load();
   const roomLink = parseRoomLink(location.hash, location.search, isApp() ? '' : location.hostname);
   const fromUrl = parseSetupUrl(location.hash, location.search);
+  // A setup link, a room link and a game the player left all open on another screen first.
+  const opened = fromUrl || roomLink || saved.left ? null : saved.state;
   const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal', 'normal'] };
   const mergedSetup = withSetupUrl({ ...baseSetup, ...(!SHOW_PALETTE_SETTING ? { palette: undefined } : {}) }, fromUrl);
   const ui: UI = {
     root,
-    state: fromUrl || roomLink ? null : saved.state,
+    state: opened,
     sel: null,
     setup: mergedSetup,
     thinking: false,
@@ -395,17 +403,17 @@ export function startApp(root: HTMLElement) {
     pendingBot: null,
     devServer: roomLink?.server,
     history: [],
-    timeline: !fromUrl && !roomLink && saved.state ? [saved.state] : [],
+    timeline: opened ? [opened] : [],
     replayAt: null,
     mp: null,
     joinCode: roomLink?.room ?? '',
     mpError: null,
-    dailyDate: fromUrl || roomLink ? null : saved.dailyDate,
+    dailyDate: opened ? saved.dailyDate : null,
     flash: new Map(),
     activeFx: null,
     catchup: [],
     catchupAt: null,
-    logSeen: fromUrl || roomLink ? 0 : saved.state?.log.length ?? 0,
+    logSeen: opened?.log.length ?? 0,
     autoSchematic: SMALL_PHONE.matches,
     tutorial: null,
   };
@@ -439,7 +447,7 @@ export function startApp(root: HTMLElement) {
       return;
     }
     if (location.hash.replace(/^[#/?]+/, '').toLowerCase() === 'daily') {
-      ui.confirmLeave = false;
+      ui.confirm = null;
       ui.showRules = false;
       ui.showSettings = false;
       ui.showMenu = false;
@@ -456,7 +464,7 @@ export function startApp(root: HTMLElement) {
     ui.replayAt = null;
     ui.dailyDate = null;
     ui.sel = null;
-    ui.confirmLeave = false;
+    ui.confirm = null;
     ui.showRules = false;
     ui.showSettings = false;
     ui.showMenu = false;
@@ -620,6 +628,28 @@ function startDaily(ui: UI) {
   maybeBot(ui);
 }
 
+/** Gives up the local game: it ends now and counts as a loss. */
+function forfeit(ui: UI) {
+  const seat = forfeitSeat(ui);
+  ui.confirm = null;
+  if (seat === null) return render(ui);
+  cancelBot(ui);
+  resetCatchup(ui);
+  ui.state = forfeitGame(ui.state!, seat);
+  ui.timeline.push(ui.state);
+  ui.history = [];
+  ui.replayAt = null;
+  ui.sel = null;
+  ui.flash.clear();
+  ui.logOpen = false;
+  ui.logSeen = ui.state.log.length;
+  if (ui.dailyDate) recordDailyResult(ui.dailyDate, false);
+  trackGameEnd(ui.state, 'local', seat);
+  playCue('loss', ui.setup.sound !== false);
+  saveGame(ui);
+  render(ui);
+}
+
 function startTutorial(ui: UI) {
   if (ui.mp) return;
   const resume =
@@ -634,7 +664,7 @@ function startTutorial(ui: UI) {
       : ui.tutorial?.resume;
   const map = ui.state?.map ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   ui.showRules = false;
-  ui.confirmLeave = false;
+  ui.confirm = null;
   ui.state = createTutorialState(map);
   ui.autoSchematic = SMALL_PHONE.matches;
   ui.autoPassPausedKey = undefined;
@@ -833,6 +863,7 @@ function commit(ui: UI, move0: Move, opts?: { auto?: boolean }) {
   if (!before.end && ui.state.end) {
     if (ui.dailyDate) recordDailyResult(ui.dailyDate, ui.state.end.winners.includes(0));
     trackGameEnd(ui.state, 'local', viewerSeat(ui));
+    if (ui.confirm === 'forfeit') ui.confirm = null;
   }
   playCue(cueForTransition(before, ui.state, move, viewerSeat(ui) ?? 0), ui.setup.sound !== false);
   noteChanges(ui, before, ui.state, byHuman);
@@ -1215,7 +1246,7 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   // The menu closes as its rows open something else.
-  if (act === 'rules' || act === 'settings' || act === 'menu') ui.showMenu = false;
+  if (act === 'rules' || act === 'settings' || act === 'menu' || act === 'forfeit') ui.showMenu = false;
   if (act === 'settings') {
     ui.showSettings = true;
     ui.settingsPage = 'main';
@@ -1280,8 +1311,23 @@ function onClick(ui: UI, e: Event) {
     exitTutorial(ui, 'exit');
     return;
   }
-  if (act === 'menu' && s && !s.end) {
-    ui.confirmLeave = true;
+  if (act === 'resume') {
+    openSavedGame(ui);
+    resetZoom(ui.root);
+    if (ui.state) saveGame(ui);
+    render(ui);
+    maybeBot(ui);
+    return;
+  }
+  if (act === 'forfeit' && forfeitSeat(ui) !== null) {
+    ui.confirm = 'forfeit';
+    render(ui);
+    (ui.root.querySelector('[data-act="leave-no"]') as HTMLElement | null)?.focus();
+    return;
+  }
+  if (act === 'forfeit-yes') return forfeit(ui);
+  if (act === 'menu' && ui.mp && s && !s.end) {
+    ui.confirm = 'leave';
     render(ui);
     (ui.root.querySelector('[data-act="leave-no"]') as HTMLElement | null)?.focus();
     return;
@@ -1294,8 +1340,8 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'leave-no' || act === 'menu-close' || act === 'rules-close' || (act === 'backdrop' && e.target === el)) {
-    const refocus = ui.showRules || ui.confirmLeave || ui.showMenu;
-    ui.confirmLeave = false;
+    const refocus = ui.showRules || ui.confirm || ui.showMenu;
+    ui.confirm = null;
     ui.showMenu = false;
     ui.showRules = false;
     render(ui);
@@ -1304,12 +1350,15 @@ function onClick(ui: UI, e: Event) {
   }
   if (act === 'menu' || act === 'leave-yes') {
     if (ui.mp) return leaveOnlineRoom(ui);
-    ui.confirmLeave = false;
+    ui.confirm = null;
     ui.logOpen = false;
-    ui.state = null;
     resetCatchup(ui);
     cancelBot(ui);
-    saveGame(ui);
+    // An unfinished game stays saved, to resume from the setup screen. A finished one is done with.
+    if (s && !s.end) saveGame(ui, true);
+    ui.state = null;
+    ui.sel = null;
+    if (!s || s.end) saveGame(ui);
     return render(ui);
   }
   if (act === 'log' && PORTRAIT.matches) {
@@ -1408,7 +1457,7 @@ function onClick(ui: UI, e: Event) {
 }
 
 function onKey(ui: UI, e: KeyboardEvent) {
-  if (e.key === 'Tab' && (ui.showMenu || ui.showSettings || ui.showRules || ui.confirmLeave)) {
+  if (e.key === 'Tab' && (ui.showMenu || ui.showSettings || ui.showRules || ui.confirm)) {
     const dialog = ui.root.querySelector<HTMLElement>('.overlay [role="dialog"], .overlay [role="alertdialog"]');
     if (dialog) {
       const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]')];
@@ -1447,9 +1496,9 @@ function onKey(ui: UI, e: KeyboardEvent) {
     focusOpener(ui, 'settings');
     return;
   }
-  if (e.key === 'Escape' && (ui.showMenu || ui.confirmLeave || ui.showRules || ui.logOpen)) {
-    const refocus = ui.showRules || ui.confirmLeave || ui.showMenu;
-    ui.confirmLeave = false;
+  if (e.key === 'Escape' && (ui.showMenu || ui.confirm || ui.showRules || ui.logOpen)) {
+    const refocus = ui.showRules || ui.confirm || ui.showMenu;
+    ui.confirm = null;
     ui.showMenu = false;
     ui.showRules = false;
     ui.logOpen = false;
@@ -1632,7 +1681,7 @@ function render(ui: UI, refit = true) {
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = mapTitle(activeMap);
-  const modalOpen = Boolean(ui.showMenu || ui.showSettings || ui.showRules || ui.confirmLeave);
+  const modalOpen = Boolean(ui.showMenu || ui.showSettings || ui.showRules || ui.confirm);
   syncModalScrollLock(modalOpen);
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;

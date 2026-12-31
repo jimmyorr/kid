@@ -90,7 +90,7 @@ export function dailyShareText(spec: DailySpec, state: GameState, humanSeat = 0)
   const end = state.end;
   const won = !!end && end.winners.includes(humanSeat);
   const shared = !!end && won && end.winners.length > 1;
-  const endKind = end ? (end.kind === 'invasion' ? t('invasion') : t('crowning')) : '';
+  const endKind = end ? { invasion: t('invasion'), crowning: t('crowning'), forfeit: t('forfeit') }[end.kind] : '';
   const outcome = !end
     ? t('In progress')
     : won
