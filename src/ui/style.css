@@ -291,8 +291,9 @@ button.ghost { background: transparent; }
 .mp-dot.offline { background: var(--warn); }
 .mp-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 74px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 .hdr-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.seat-row { display: grid; gap: 6px; }
-.seat-info { display: flex; align-items: center; gap: 6px; font-size: 14px; min-height: 20px; }
+.lobby .player-row { min-height: 44px; }
+.seat-name { min-width: 0; overflow-wrap: anywhere; }
+.seat-who .mp-dot { margin-right: 6px; }
 .daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }
 .seg { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--field); width: fit-content; max-width: 100%; }
 .seg button { border: 0; border-radius: 0; min-height: 44px; padding: 8px 16px; background: transparent; color: var(--ink); }
@@ -955,10 +956,10 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .setup input { scroll-margin: calc(24px + env(safe-area-inset-top)) 0 20px; }
 /* Narrow phones: a bot's levels go under its name, so long words fit. */
 @media (max-width: 370px) {
-  .solo .player-row:has(.seg-opp) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .setup .player-row:has(.seg-opp) { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 @media (max-width: 430px) {
-  .solo .player-row:has(.seg-opp):is(:lang(uk), :lang(pl)), .solo .player-row:has([data-act='set-third']):is(:lang(it), :lang(ja), :lang(ko)) { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .setup .player-row:has(.seg-opp):is(:lang(uk), :lang(pl)), .setup .player-row:has([data-act='set-third'], [data-act='mp-seat']):is(:lang(it), :lang(ja), :lang(ko)) { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
 /* ---------- phones held upright: everything on one screen */

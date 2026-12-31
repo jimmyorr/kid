@@ -1192,7 +1192,7 @@ function onClick(ui: UI, e: Event) {
       st.kind === 'bot' ? { kind: 'bot', level: st.level ?? 'normal', name: st.name } : { kind: 'human', name: st.name },
     );
     if (act === 'mp-seat') {
-      const kind = (el.dataset.v ?? 'human') as OpponentKind;
+      const kind = pickedKind(ui, el.dataset.v ?? 'human', seats[n].kind === 'bot' ? seats[n].level : undefined);
       seats[n] = kind === 'human' ? { kind: 'human' } : { kind: 'bot', level: kind };
     } else if (act === 'mp-add-seat' && seats.length < 3) {
       seats.push({ kind: 'human' });
@@ -1209,7 +1209,7 @@ function onClick(ui: UI, e: Event) {
       ui.setup.mode = v as Mode;
       ui.mpError = null;
     }
-    if (act === 'set-third') ui.setup.third = v as OpponentKind;
+    if (act === 'set-third') ui.setup.third = pickedKind(ui, v, ui.setup.third);
     if (act === 'set-bot') ui.setup.bots[n] = v as OpponentKind;
     if (act === 'set-count') {
       const want = v === '1' ? 1 : 2;
@@ -1551,6 +1551,12 @@ function onKey(ui: UI, e: KeyboardEvent) {
     return;
   }
   next?.click();
+}
+
+/** What a tap on Human, Bot or a level puts in a seat. Bot keeps the seat's level, or starts at the one picked for solo. */
+function pickedKind(ui: UI, v: string, now?: OpponentKind): OpponentKind {
+  if (v !== 'bot') return v as OpponentKind;
+  return now && now !== 'human' ? now : (ui.setup.bots[1] ?? 'normal');
 }
 
 function onChange(ui: UI, e: Event) {

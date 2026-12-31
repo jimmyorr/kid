@@ -1,5 +1,6 @@
 // The setup screen and the online lobby.
 
+import { BOT_LEVELS } from '../bots/bots';
 import type { GameState, MapDef } from '../engine/types';
 import { t } from '../i18n';
 import { displayName, localizeMapName, mapTitle } from '../i18n/format';
@@ -8,7 +9,7 @@ import { isBrowserOnline } from '../mp/client';
 import { normalizeRoomCode } from '../mp/protocol';
 import { isApp, WEB_URL } from './native';
 import { esc, seg, settingsButton } from './html';
-import { OPPONENT_KINDS, opponents, type Mode } from './setupUrl';
+import { opponents, type Mode, type OpponentKind } from './setupUrl';
 import { setupMode, type UI } from './state';
 import { unfinishedGame } from './storage';
 
@@ -83,7 +84,7 @@ function renderMasthead(map: MapDef, silhouette = true): string {
   </div>`;
 }
 
-const localizedOpponents = () => OPPONENT_KINDS.map((o) => ({ id: o.id, label: t(o.label) }));
+const botLevels = () => BOT_LEVELS.map((o) => ({ id: o.id, label: t(o.label) }));
 
 function mapPicker(act: string, selectedId: string): string {
   return seg(
@@ -123,9 +124,15 @@ const ROOM_CODE_MAX = 12;
 const nameInput = (attrs: string, value: string, fallback: string, label: string) =>
   `<input ${attrs} class="name-edit" value="${esc(value)}" placeholder="${esc(fallback)}" aria-label="${esc(label)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">`;
 
+/** Picks a person or a bot for a seat, then the bot's level on a line below. */
+function personOrBot(label: string, act: string, n: number, kind: OpponentKind, person: string): string {
+  const isBot = kind !== 'human';
+  const who = [{ id: 'human', label: person }, { id: 'bot', label: t('Bot') }];
+  return `${seg(label, act, n, who, isBot ? 'bot' : 'human', 'seg-full seg-opp')}${isBot ? seg(t('Bot'), act, n, botLevels(), kind, 'seg-full seg-opp seg-level') : ''}`;
+}
+
 /** The rows for seats 2 and 3. Each one says who fills the seat. */
 function opponentRows(ui: UI, mode: Mode): string {
-  const levels = localizedOpponents().filter((o) => o.id !== 'human');
   const person = mode === 'online' ? t('Joins by invite') : t('Human');
   return opponents(ui.setup, mode)
     .map(({ kind }, i) => {
@@ -133,7 +140,7 @@ function opponentRows(ui: UI, mode: Mode): string {
       const typeLabel = t('Opponent {n} type', { n: i + 1 });
       if (mode === 'solo') {
         const name = nameInput(`name="bot-name" data-n="${i}"`, ui.setup.botNames?.[i] ?? '', t('Bot {n}', { n: i + 1 }), nameLabel);
-        return `<div class="player-row">${name}${seg(typeLabel, 'set-bot', i, levels, kind, 'seg-full seg-opp')}</div>`;
+        return `<div class="player-row">${name}${seg(typeLabel, 'set-bot', i, botLevels(), kind, 'seg-full seg-opp')}</div>`;
       }
       const isBot = kind !== 'human';
       const fallback = isBot ? t('Bot {n}', { n: 1 }) : t('Player {n}', { n: i + 2 });
@@ -144,9 +151,7 @@ function opponentRows(ui: UI, mode: Mode): string {
           : nameInput(`name="guest-name" data-n="${i}"`, ui.setup.guestNames?.[i] ?? '', fallback, nameLabel);
       // Seat 2 is always a person.
       if (i === 0) return `<div class="player-row">${name}<span class="seat-who">${esc(person)}</span></div>`;
-      const level = isBot ? kind : (ui.setup.bots[1] ?? 'normal');
-      const who = seg(typeLabel, 'set-third', 0, [{ id: 'human', label: person }, { id: level, label: t('Bot') }], kind, 'seg-full seg-opp');
-      return `<div class="player-row">${name}${who}${isBot ? seg(t('Bot'), 'set-third', 1, levels, kind, 'seg-full seg-opp seg-level') : ''}</div>`;
+      return `<div class="player-row">${name}${personOrBot(typeLabel, 'set-third', i, kind, person)}</div>`;
     })
     .join('');
 }
@@ -219,7 +224,6 @@ export function renderLobby(ui: UI): string {
           : t('Connecting…');
   const mySeatName =
     room && room.mySeat !== null ? displayName(room.seats[room.mySeat]?.name ?? `Player ${room.mySeat + 1}`) : t('Player');
-  const oppOpts = localizedOpponents();
   return `
   <main class="setup lobby">
     ${renderMasthead(map)}
@@ -245,19 +249,19 @@ export function renderLobby(ui: UI): string {
         ${room.seats
           .map((seat, i) => {
             const you = room.mySeat === i ? ` <span class="muted">${esc(t('(you)'))}</span>` : '';
-            const stateTag =
-              seat.kind === 'bot'
-                ? /^Bot\b/i.test(seat.name)
-                  ? ''
-                  : `<span class="muted">${esc(t('Bot'))}</span>`
-                : seat.claimed
-                  ? `<span class="mp-dot ${seat.connected ? 'connected' : 'reconnecting'}"></span><span class="muted">${esc(seat.connected ? t('Online') : t('Away'))}</span>`
-                  : `<span class="muted">${esc(t('Waiting for player…'))}</span>`;
-            const seatControl =
-              isHost && i > 0
-                ? seg(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, oppOpts, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human', 'seg-full seg-opp')
-                : '';
-            return `<div class="seat-row"><div class="seat-info"><b>${esc(displayName(seat.name))}</b>${you}${stateTag ? ` ${stateTag}` : ''}</div>${seatControl}</div>`;
+            const isBot = seat.kind === 'bot';
+            const joined = !isBot && seat.claimed; // Bots count as claimed.
+            const dot = joined ? `<span class="mp-dot ${seat.connected ? 'connected' : 'reconnecting'}"></span>` : '';
+            const name = `<span class="seat-name"><b>${esc(displayName(seat.name))}</b>${you}</span>`;
+            const here = joined && seat.connected;
+            // As on the setup screen, only seat 3 offers a bot. Seat 2 does too if its player has gone and would hold up the others.
+            const canPick = isHost && i > 0 && !here && (i > 1 || isBot || joined || (room.seats[2]?.kind === 'human' && room.seats[2].claimed));
+            if (canPick) {
+              const person = joined ? t('Human') : t('Joins by invite');
+              return `<div class="player-row">${name}${personOrBot(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, isBot ? (seat.level ?? 'normal') : 'human', person)}</div>`;
+            }
+            const status = isBot ? (/^Bot\b/i.test(seat.name) ? '' : t('Bot')) : !joined ? t('Waiting for player…') : seat.connected ? t('Online') : t('Away');
+            return `<div class="player-row">${name}<span class="seat-who">${dot}${esc(status)}</span></div>`;
           })
           .join('')}
         ${

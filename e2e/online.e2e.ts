@@ -106,3 +106,26 @@ for (const outcome of ['works', 'fails']) {
     await expect(page.locator('.mp-err')).toHaveCount(0);
   });
 }
+
+test('the lobby offers a bot for the third seat only', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  const room = await LocalRoom.open('ABCD');
+  await room.attach(page);
+  await page.goto('/?room=ABCD');
+  await act(page, 'mp-add-seat').click();
+  await expect(page.locator('[data-act="mp-seat"][data-n="1"]')).toHaveCount(0);
+  await expect(page.locator('.player-row').nth(1)).toContainText('Waiting for player…');
+  await act(page, 'mp-seat', '[data-n="2"][data-v="bot"]').click();
+  await act(page, 'mp-seat', '[data-n="2"][data-v="hard"]').click();
+  await expect(act(page, 'mp-seat', '[data-n="2"][data-v="hard"]')).toBeChecked();
+  await expect(act(page, 'mp-seat', '[data-n="2"][data-v="hard"]')).toBeFocused();
+  await expect(act(page, 'mp-start')).toBeDisabled();
+  const guest = await (await browser.newContext()).newPage();
+  await room.attach(guest);
+  await guest.goto('/?room=ABCD');
+  await expect(guest.locator('.player-row').nth(2)).toContainText('Bot');
+  await expect(act(guest, 'mp-seat')).toHaveCount(0);
+  await expect(act(page, 'mp-start')).toBeEnabled();
+  await act(page, 'mp-seat', '[data-n="2"][data-v="human"]').click();
+  await expect(act(page, 'mp-start')).toBeDisabled();
+});
