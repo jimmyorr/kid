@@ -286,6 +286,7 @@ const zhTW: TranslationTable = {
   'Normal': '普通',
   'Hard': '困難',
   'Human': '人類',
+  'Joins by invite': '透過邀請加入',
   'Turn your phone upright': '請把手機轉成直向',
   '{player}: {n1} {f1}.': '{player}：{n1} {f1}。',
   'Tied on {f1}; you stopped playing cards first.': '{f1}平手；你最先停止出牌。',

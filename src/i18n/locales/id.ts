@@ -286,6 +286,7 @@ const id: TranslationTable = {
   'Normal': 'Normal',
   'Hard': 'Sulit',
   'Human': 'Manusia',
+  'Joins by invite': 'Lewat undangan',
   'Turn your phone upright': 'Putar ponsel ke posisi tegak',
   '{player}: {n1} {f1}.': '{player}: {n1} {f1}.',
   'Tied on {f1}; you stopped playing cards first.': 'Seri di {f1}; Anda lebih dulu berhenti memainkan kartu.',

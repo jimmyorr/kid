@@ -123,10 +123,10 @@ const ROOM_CODE_MAX = 12;
 const nameInput = (attrs: string, value: string, fallback: string, label: string) =>
   `<input ${attrs} class="name-edit" value="${esc(value)}" placeholder="${esc(fallback)}" aria-label="${esc(label)}" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">`;
 
-/** The rows for seats 2 and 3. */
+/** The rows for seats 2 and 3. Each one says who fills the seat. */
 function opponentRows(ui: UI, mode: Mode): string {
   const levels = localizedOpponents().filter((o) => o.id !== 'human');
-  const thirdOpts = [{ id: 'human', label: t('Human') }, ...levels];
+  const person = mode === 'online' ? t('Joins by invite') : t('Human');
   return opponents(ui.setup, mode)
     .map(({ kind }, i) => {
       const nameLabel = t('Opponent {n} name', { n: i + 1 });
@@ -135,14 +135,18 @@ function opponentRows(ui: UI, mode: Mode): string {
         const name = nameInput(`name="bot-name" data-n="${i}"`, ui.setup.botNames?.[i] ?? '', t('Bot {n}', { n: i + 1 }), nameLabel);
         return `<div class="player-row">${name}${seg(typeLabel, 'set-bot', i, levels, kind, 'seg-full seg-opp')}</div>`;
       }
-      // Seat 2 is always a person, and online they pick their own name.
-      if (i === 0 && mode === 'online') return '';
-      const fallback = kind === 'human' ? t('Player {n}', { n: i + 2 }) : t('Bot {n}', { n: 1 });
+      const isBot = kind !== 'human';
+      const fallback = isBot ? t('Bot {n}', { n: 1 }) : t('Player {n}', { n: i + 2 });
+      // Online, people pick their own names.
       const name =
-        mode === 'online' && kind === 'human'
+        mode === 'online' && !isBot
           ? `<span>${esc(fallback)}</span>`
           : nameInput(`name="guest-name" data-n="${i}"`, ui.setup.guestNames?.[i] ?? '', fallback, nameLabel);
-      return `<div class="player-row">${name}${i === 0 ? '' : seg(typeLabel, 'set-third', i, thirdOpts, kind, 'seg-full seg-opp')}</div>`;
+      // Seat 2 is always a person.
+      if (i === 0) return `<div class="player-row">${name}<span class="seat-who">${esc(person)}</span></div>`;
+      const level = isBot ? kind : (ui.setup.bots[1] ?? 'normal');
+      const who = seg(typeLabel, 'set-third', 0, [{ id: 'human', label: person }, { id: level, label: t('Bot') }], kind, 'seg-full seg-opp');
+      return `<div class="player-row">${name}${who}${isBot ? seg(t('Bot'), 'set-third', 1, levels, kind, 'seg-full seg-opp seg-level') : ''}</div>`;
     })
     .join('');
 }

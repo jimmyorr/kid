@@ -92,6 +92,8 @@ test('the setup screen fits an iPhone 15 and its picks reach the game', async ({
   await expect(advanced).toBeChecked();
   await expect(advanced).toBeFocused();
   await act(page, 'set-mode', '[data-v="pnp"]').click();
+  await expect(page.locator('.seat-who')).toHaveText('Human');
+  await page.getByRole('radio', { name: 'Bot' }).click();
   await act(page, 'set-third', '[data-v="hard"]').click();
   await page.getByLabel('Opponent 1 name').fill('Sam');
   await act(page, 'start').click();
@@ -110,6 +112,32 @@ test('every mode fits an iPhone 15 with three players', async ({ page }) => {
     await expect(act(page, 'set-mode', `[data-v="${mode}"]`)).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
   }
+  // The third seat as a bot adds a line for its level.
+  await act(page, 'set-mode', '[data-v="online"]').click();
+  await expect(page.locator('.seat-who')).toHaveText('Joins by invite');
+  await page.getByRole('radio', { name: 'Bot' }).click();
+  await act(page, 'set-third', '[data-v="hard"]').click({ trial: true });
+  await act(page, 'set-advanced').click({ trial: true });
+  await act(page, 'mp-create').click({ trial: true });
+  await expect(act(page, 'mp-create')).toBeInViewport({ ratio: 1 });
+});
+
+test('the keyboard leaves the name being typed in view', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/');
+  const name = page.getByLabel('Opponent 2 name');
+  await name.click();
+  // The iOS app shortens the page by the keyboard's height.
+  await page.setViewportSize({ width: 393, height: 516 });
+  await expect(name).toBeFocused();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await page.keyboard.type('Sam');
+  await name.click({ trial: true }); // Fails if something covers it.
+  // Starting with the keyboard still up must not pick the small-phone board.
+  await act(page, 'start').click();
+  await page.setViewportSize({ width: 393, height: 852 });
+  await expect(page.locator('.players')).toContainText('Sam');
+  await expect(page.locator('.map.schematic, .schematic')).toHaveCount(0);
 });
 
 test('Online takes a room code, and the picked mode is remembered', async ({ page }) => {

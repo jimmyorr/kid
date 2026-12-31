@@ -286,6 +286,7 @@ const zhCN: TranslationTable = {
   'Normal': '普通',
   'Hard': '困难',
   'Human': '人类',
+  'Joins by invite': '通过邀请加入',
   'Turn your phone upright': '请把手机竖过来',
   '{player}: {n1} {f1}.': '{player}：{n1} {f1}。',
   'Tied on {f1}; you stopped playing cards first.': '{f1}打平；你最先停止出牌。',

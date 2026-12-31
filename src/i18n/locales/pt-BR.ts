@@ -286,6 +286,7 @@ const ptBR: TranslationTable = {
   'Normal': 'Normal',
   'Hard': 'Difícil',
   'Human': 'Humano',
+  'Joins by invite': 'Por convite',
   'Turn your phone upright': 'Coloque o celular na vertical',
   '{player}: {n1} {f1}.': '{player}: {n1} {f1}.',
   'Tied on {f1}; you stopped playing cards first.': 'Empate em {f1}; você parou de jogar cartas primeiro.',

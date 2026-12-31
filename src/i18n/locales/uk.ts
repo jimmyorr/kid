@@ -286,6 +286,7 @@ const uk: TranslationTable = {
   'Normal': 'Звичайний',
   'Hard': 'Складний',
   'Human': 'Людина',
+  'Joins by invite': 'За запрошенням',
   'Turn your phone upright': 'Поверніть телефон вертикально',
   '{player}: {n1} {f1}.': '{player}: {n1} {f1}.',
   'Tied on {f1}; you stopped playing cards first.': 'Нічия за {f1}; ви першими припинили грати карти.',

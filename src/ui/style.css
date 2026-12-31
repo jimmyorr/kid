@@ -221,8 +221,11 @@ button.ghost { background: transparent; }
 }
 .player-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; }
 .setup .you-row { grid-template-columns: minmax(0, 1fr) auto; }
-.setup .player-row:not(:has(.seg)) { grid-template-columns: minmax(0, 1fr); }
+.setup .player-row:has(.seat-who) { grid-template-columns: minmax(0, 1fr) auto; }
 .player-row > span { font-size: 16px; }
+.player-row > .seat-who { font-size: 14px; color: var(--muted); }
+.player-row > .seg-level { grid-column: -2 / -1; }
+.setup .player-row:has(.seg-level) { row-gap: 6px; }
 .solo .player-row { min-height: 44px; }
 /* Dotted line under the name: tap to rename. Drawn as a background because placeholders can't be underlined everywhere. */
 .setup .name-edit { min-height: 44px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0; background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px) 0 34px / 62px 1px no-repeat; text-overflow: ellipsis; }
@@ -935,13 +938,21 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 @media (max-width: 480px) and (min-height: 740px) {
   .solo .seg.map-grid button { min-height: 72px; gap: 5px; }
   .solo .map-grid .atlas-sil-svg { height: 40px; }
-  .solo:has(.resume-bar) .seg.map-grid button { min-height: 64px; }
-  .solo:has(.resume-bar) .map-grid .atlas-sil-svg { height: 34px; }
+  .solo:has(.setup-online) .seg.map-grid button { min-height: 54px; gap: 3px; }
+  .solo:has(.setup-online) .map-grid .atlas-sil-svg { height: 28px; }
+  .solo:has(.resume-bar):not(:has(.setup-online)) .seg.map-grid button { min-height: 64px; }
+  .solo:has(.resume-bar):not(:has(.setup-online)) .map-grid .atlas-sil-svg { height: 34px; }
+  /* The fullest screen: a game to resume, three players and a bot's level. */
+  .setup.solo:has(.resume-bar):has(.seg-level) { gap: 8px; }
+  .solo:has(.resume-bar):has(.seg-level) .setup-card { gap: 4px; }
+  .solo:has(.resume-bar):has(.seg-level) .seg.map-grid button { min-height: 50px; gap: 3px; }
+  .solo:has(.resume-bar):has(.seg-level) .map-grid .atlas-sil-svg.atlas-sil-svg { height: 26px; }
 }
-/* Online has more under the card, which would cover most of a short screen. */
-@media (max-width: 700px) and (max-height: 700px) {
-  .setup-foot.setup-online { position: static; }
-}
+/* Online has more under the card, which would cover the players if it stayed pinned on a full screen. */
+.setup-foot.setup-online { position: static; }
+/* While typing, the keyboard shortens the page: a pinned Start game would sit on top of the field. */
+.setup:has(input:focus) .setup-foot { position: static; }
+.setup input { scroll-margin: calc(24px + env(safe-area-inset-top)) 0 20px; }
 /* Narrow phones: a bot's levels go under its name, so long words fit. */
 @media (max-width: 370px) {
   .solo .player-row:has(.seg-opp) { grid-template-columns: minmax(0, 1fr); gap: 0; }

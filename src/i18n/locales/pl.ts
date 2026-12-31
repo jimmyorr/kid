@@ -286,6 +286,7 @@ const pl: TranslationTable = {
   'Normal': 'Normalny',
   'Hard': 'Trudny',
   'Human': 'Człowiek',
+  'Joins by invite': 'Z zaproszenia',
   'Turn your phone upright': 'Obróć telefon pionowo',
   '{player}: {n1} {f1}.': '{player}: {n1} {f1}.',
   'Tied on {f1}; you stopped playing cards first.': 'Remis na {f1}; pierwszy przestałeś zagrywać karty.',

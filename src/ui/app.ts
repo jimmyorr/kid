@@ -29,7 +29,7 @@ import { FLASH_MS, noteChanges } from './highlights';
 import { esc } from './html';
 import { courtLeads } from './leads';
 import { initLongPress } from './longPress';
-import { PORTRAIT, ROTATE_NOTICE, SMALL_PHONE, WIDE } from './media';
+import { isSmallPhone, PORTRAIT, ROTATE_NOTICE, SMALL_PHONE, typingIn, WIDE } from './media';
 import { buildMoveFx, fxSequenceMs } from './moveFx';
 import { localizeMpError } from './mpErrors';
 import { renderBoardHud, renderLog, renderOrder, renderPlayersInner, renderTrack } from './panels';
@@ -209,7 +209,7 @@ function connectOnlineRoom(ui: UI, code: string) {
         if (nextState) {
           if (!before || (before.end && !nextState.end)) {
             resetZoom(ui.root);
-            ui.autoSchematic = SMALL_PHONE.matches;
+            ui.autoSchematic = isSmallPhone();
             ui.autoPassPausedKey = undefined;
             ui.logSeen = 0;
             ui.flash.clear();
@@ -414,7 +414,7 @@ export function startApp(root: HTMLElement) {
     catchup: [],
     catchupAt: null,
     logSeen: opened?.log.length ?? 0,
-    autoSchematic: SMALL_PHONE.matches,
+    autoSchematic: isSmallPhone(),
     tutorial: null,
   };
   ui.worker = createBotWorker(ui);
@@ -502,6 +502,8 @@ export function startApp(root: HTMLElement) {
     } else {
       fitHeaderTitle(ui.root);
     }
+    // The keyboard just opened: keep the field above it.
+    if (!ui.state) typingIn()?.scrollIntoView({ block: 'nearest' });
   };
   const scheduleOrientationSettle = () => {
     if (settleRaf) cancelAnimationFrame(settleRaf);
@@ -517,6 +519,8 @@ export function startApp(root: HTMLElement) {
     settleTimers.push(window.setTimeout(() => syncViewportLayout(false), 350));
   };
   SMALL_PHONE.addEventListener('change', () => {
+    // The keyboard opening also gets here, and drawing the screen again would close it.
+    if (typingIn()) return;
     if (ui.setup.schematic === undefined && !ui.state) {
       ui.autoSchematic = SMALL_PHONE.matches;
       render(ui);
@@ -564,7 +568,7 @@ export function newGame(ui: UI) {
     })),
   ];
   ui.state = createGame(map, { players, advanced: !!ui.setup.advanced });
-  ui.autoSchematic = SMALL_PHONE.matches;
+  ui.autoSchematic = isSmallPhone();
   ui.autoPassPausedKey = undefined;
   ui.timeline = [ui.state];
   ui.replayAt = null;
@@ -603,7 +607,7 @@ function startDaily(ui: UI) {
     })),
   ];
   ui.state = createGame(spec.map, { players, seed: spec.seed, startPlayer: spec.startPlayer });
-  ui.autoSchematic = SMALL_PHONE.matches;
+  ui.autoSchematic = isSmallPhone();
   ui.autoPassPausedKey = undefined;
   ui.timeline = [ui.state];
   ui.replayAt = null;
@@ -666,7 +670,7 @@ function startTutorial(ui: UI) {
   ui.showRules = false;
   ui.confirm = null;
   ui.state = createTutorialState(map);
-  ui.autoSchematic = SMALL_PHONE.matches;
+  ui.autoSchematic = isSmallPhone();
   ui.autoPassPausedKey = undefined;
   ui.timeline = [ui.state];
   ui.replayAt = null;

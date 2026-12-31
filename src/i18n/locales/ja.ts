@@ -286,6 +286,7 @@ const ja: TranslationTable = {
   'Normal': '中級',
   'Hard': '上級',
   'Human': '人間',
+  'Joins by invite': '招待で参加',
   'Turn your phone upright': 'スマホを縦向きにしてください',
   '{player}: {n1} {f1}.': '{player}：{n1} {f1}。',
   'Tied on {f1}; you stopped playing cards first.': '{f1}で同点；あなたが最初にカードを出すのを終えました。',

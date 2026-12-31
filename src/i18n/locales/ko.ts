@@ -286,6 +286,7 @@ const ko: TranslationTable = {
   'Normal': '보통',
   'Hard': '어려움',
   'Human': '사람',
+  'Joins by invite': '초대로 참가',
   'Turn your phone upright': '휴대폰을 세로로 돌려 주세요',
   '{player}: {n1} {f1}.': '{player}: {n1} {f1}.',
   'Tied on {f1}; you stopped playing cards first.': '{f1} 동점; 당신이 가장 먼저 카드 사용을 멈췄습니다.',

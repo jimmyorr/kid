@@ -286,6 +286,7 @@ const tr: TranslationTable = {
   'Normal': 'Normal',
   'Hard': 'Zor',
   'Human': 'İnsan',
+  'Joins by invite': 'Davetle katılır',
   'Turn your phone upright': 'Telefonunu dik tut',
   '{player}: {n1} {f1}.': '{player}: {n1} {f1}.',
   'Tied on {f1}; you stopped playing cards first.': '{f1} eşitliği; kart oynamayı ilk sen bıraktın.',

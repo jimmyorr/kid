@@ -23,3 +23,16 @@ export const SMALL_PHONE = liveMediaQuery('(orientation: portrait) and (max-widt
 
 /** Sideways phones: mirrors CSS .rotate-notice media query so JS can pause auto-pass and mark the app inert. */
 export const ROTATE_NOTICE = liveMediaQuery('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
+
+/** The text field being typed in, which on a phone means the keyboard is up. */
+export function typingIn(): HTMLInputElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLInputElement && el.type !== 'range' ? el : null;
+}
+
+/** SMALL_PHONE without the keyboard: in the iOS app the keyboard shortens the page, which would make any phone look small. */
+let small = SMALL_PHONE.matches;
+SMALL_PHONE.addEventListener('change', () => {
+  if (!typingIn()) small = SMALL_PHONE.matches;
+});
+export const isSmallPhone = () => small;

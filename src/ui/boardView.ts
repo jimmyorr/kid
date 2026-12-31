@@ -9,7 +9,7 @@ import { isStackedPortrait, layoutPieces, placeRotatedLabels, portraitSupplyPoin
 import { mapDefs, pickBoardExtras, renderCoastBathymetry, renderCompassRose } from './cartography';
 import { flashAttrs } from './highlights';
 import { esc } from './html';
-import { PORTRAIT, SMALL_PHONE } from './media';
+import { isSmallPhone, PORTRAIT } from './media';
 import { renderMoveFxSvg } from './moveFx';
 import { layoutSchematic, SCHEMATIC_BORDERS, wrapName, type Tile } from './schematic';
 import { chipKey, stagedGatherDelta, stagedSupplyUsed } from './selection';
@@ -20,7 +20,7 @@ const CHIP_GAP = 24;
 
 /** Schematic board in effect: the player's own choice once they've made one, else on for small phones only. */
 export function schematicOn(ui: UI): boolean {
-  return ui.setup.schematic ?? (ui.state ? (ui.autoSchematic ?? SMALL_PHONE.matches) : SMALL_PHONE.matches);
+  return ui.setup.schematic ?? (ui.state ? (ui.autoSchematic ?? isSmallPhone()) : isSmallPhone());
 }
 
 let layoutMemo: { key: string; pieces: ReturnType<typeof layoutPieces>; labels: ReturnType<typeof placeRotatedLabels> } | null = null;
