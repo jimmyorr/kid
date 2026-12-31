@@ -167,8 +167,31 @@ test('the room invites until everyone is in, then the same button starts the gam
   await guest.goto('about:blank');
   await expect(act(page, 'mp-copy')).toBeEnabled();
   await expect(page.locator('.player-row').nth(1)).toContainText('Away');
-  await expect(page.locator('.room-hint')).toContainText('lost connection');
+  await expect(page.locator('.room-hint')).toContainText('is away');
   expect(await box('mp-copy')).toEqual(share);
+
+  // The host can put a bot in that seat instead of waiting.
+  await act(page, 'mp-change').click();
+  const row = page.locator('.change-rows .player-row').nth(2);
+  await expect(row).toContainText('Away');
+  await row.getByRole('button', { name: 'Use a bot' }).click();
+  await expect(act(page, 'mp-seat', '[data-n="1"][data-v="bot"]')).toBeChecked();
+  await expect(page.locator('.change-rows .seat-name')).toHaveText(['Jim', 'Bot 1', 'Bot 2']);
+  await page.keyboard.press('Escape');
+  await expect(act(page, 'mp-start')).toBeEnabled();
+});
+
+test('a wrong room code can be corrected', async ({ page }) => {
+  await page.routeWebSocket(/\/api\/rooms\//, (ws) => {
+    ws.onMessage(() => ws.send(JSON.stringify({ type: 'error', message: 'Room not found.', code: 'room_not_found' })));
+  });
+  await page.goto('/?room=ABCD');
+  await act(page, 'mp-retry').click();
+  await expect(page.locator('input[name=join-code]')).toBeFocused();
+  await expect(page.locator('input[name=join-code]')).toHaveValue('ABCD');
+  await expect(page).not.toHaveURL(/room=/);
+  await page.keyboard.type('ABCE');
+  await expect(page.locator('input[name=join-code]')).toHaveValue('ABCE');
 });
 
 test('when seat 2 leaves, the third player moves up', async ({ page, browser }) => {

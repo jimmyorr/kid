@@ -3,8 +3,9 @@
 import { t } from '../i18n';
 import { displayName, localizeMapName } from '../i18n/format';
 import { MAPS } from '../maps';
-import type { RoomView, SeatView } from '../mp/protocol';
+import { ROOM_NOT_FOUND_MESSAGE, type RoomView, type SeatView } from '../mp/protocol';
 import { esc } from './html';
+import { localizeMpError } from './mpErrors';
 import { isApp } from './native';
 import { advancedSwitch, botLevels, customPlayerName, mapPicker, mapSilhouetteSvg, nameInput, personOrBot, playerCount, renderMasthead } from './setupView';
 import type { UI } from './state';
@@ -29,6 +30,7 @@ function hint(ui: UI): { text: string; tone?: 'warn' | 'ok' } {
   if (status !== 'connected') return { text: status === 'reconnecting' ? t('Reconnecting…') : t('Connecting…'), tone: 'warn' };
   if (room.mySeat === null) return { text: t('Room is full — you are spectating.') };
   const gone = room.seats.find((s, i) => i !== room.mySeat && away(s));
+  if (gone && room.mySeat === 0) return { text: t('{name} is away. Resend the link, or tap Change to use a bot.', { name: displayName(gone.name) }), tone: 'warn' };
   if (gone) return { text: t('{name} lost connection. The link brings them back.', { name: displayName(gone.name) }), tone: 'warn' };
   if (everyoneHere(room)) return { text: t('Everyone’s here'), tone: 'ok' };
   return room.mySeat === 0 ? { text: t('Send the link, or read out this code') } : { text: t('You’re in'), tone: 'ok' };
@@ -44,7 +46,7 @@ function seatRow(ui: UI, room: RoomView, seat: SeatView, i: number): string {
   const who = (text: string, dot = '') => `<span class="seat-who">${dot && `<span class="mp-dot ${dot}"></span>`}${esc(text)}</span>`;
   if (i === room.mySeat) {
     const mine = customPlayerName(ui.setup.name);
-    return `<div class="player-row${mine ? '' : ' no-name'}">${nameInput('name="name"', mine, t('Your name'), t('Your name'))}${who(t('You'))}</div>`;
+    return `<div class="player-row${mine ? '' : ' no-name'}">${nameInput('name="name"', mine, t('Enter your name'), t('Your name'))}${who(t('You'))}</div>`;
   }
   const open = seat.kind === 'human' && !seat.claimed;
   const name = `<span class="seat-name">${esc(displayName(seat.name))}</span>`;
@@ -62,7 +64,10 @@ function seatRow(ui: UI, room: RoomView, seat: SeatView, i: number): string {
 /** The host's next step, or what a guest is waiting for. It sits where the setup screen has Start game. */
 function mainAction(ui: UI): string {
   const { room, status, copied, holdUntil = 0 } = ui.mp!;
-  if (!room) return `<button data-act="mp-leave" class="setup-start">${esc(t('Leave room'))}</button>`;
+  if (!room) {
+    if (ui.mp!.error === localizeMpError(ROOM_NOT_FOUND_MESSAGE)) return `<button data-act="mp-retry" class="primary setup-start">${esc(t('Try another code'))}</button>`;
+    return `<button data-act="mp-leave" class="setup-start">${esc(t('Cancel'))}</button>`;
+  }
   const ready = everyoneHere(room);
   if (room.mySeat !== 0) {
     const text = ready || room.mySeat === null || away(room.seats[0]) ? t('Waiting for {name} to start', { name: displayName(room.seats[0].name) }) : t('Waiting for 1 more player');
@@ -117,13 +122,16 @@ export function renderChange(ui: UI): string {
   const room = ui.mp!.room!;
   const seats = room.seats
     .map((seat, i) => {
-      if (i === 0) return '';
       const name = `<span class="seat-name">${esc(displayName(seat.name))}</span>`;
-      if (seat.kind === 'human' && here(seat)) return `<div class="player-row">${name}<span class="seat-who"><span class="mp-dot connected"></span>${esc(t('Here'))}</span></div>`;
-      const person = away(seat) ? t('Away') : t('Joins by invite');
-      // Seat 2 is always a person, unless its player has gone and would hold up the game.
-      if (i === 1 && seat.kind === 'human' && !away(seat)) return `<div class="player-row">${name}<span class="seat-who">${esc(person)}</span></div>`;
-      return `<div class="player-row">${name}${personOrBot(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human', person)}</div>`;
+      const status = (text: string, dot = '') => `<span class="seat-who">${dot && `<span class="mp-dot ${dot}"></span>`}${esc(text)}</span>`;
+      if (i === 0) return `<div class="player-row">${name}${status(t('You'))}</div>`;
+      // A player who has gone would hold up the game, so a bot can take over.
+      if (away(seat))
+        return `<div class="player-row seat-away">${name}${status(t('Away'), 'reconnecting')}<button data-act="mp-seat" data-n="${i}" data-v="bot">${esc(t('Use a bot'))}</button></div>`;
+      if (seat.kind === 'human' && here(seat)) return `<div class="player-row">${name}${status(t('Here'), 'connected')}</div>`;
+      // Seat 2 is a person otherwise.
+      if (i === 1 && seat.kind === 'human') return `<div class="player-row">${name}${status(t('Joins by invite'))}</div>`;
+      return `<div class="player-row">${name}${personOrBot(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human', t('Joins by invite'))}</div>`;
     })
     .join('');
   return `<div class="overlay" data-act="backdrop"><div class="end change-modal" role="dialog" aria-modal="true" aria-labelledby="change-t">

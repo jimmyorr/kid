@@ -1183,6 +1183,20 @@ function onClick(ui: UI, e: Event) {
     return;
   }
   if (act === 'mp-leave') return leaveOnlineRoom(ui);
+  if (act === 'mp-retry' && ui.mp) {
+    // Back to the code box with the code that failed, ready to correct.
+    const { code } = ui.mp.conn;
+    closeOnline(ui);
+    openSavedGame(ui, true);
+    ui.setup.mode = 'online';
+    ui.joinOpen = true;
+    ui.joinCode = code;
+    ui.mpError = null;
+    setRoomQueryUrl(null);
+    render(ui);
+    ui.root.querySelector<HTMLInputElement>('input[name="join-code"]')?.select();
+    return;
+  }
   if (act === 'mp-change') {
     ui.showChange = true;
     render(ui);
