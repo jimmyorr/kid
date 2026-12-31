@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.10
+
+* **Online:** The room has a 2P / 3P switch for the number of players.
+
 ## 0.1.9
 
 * **Setup:** Pass & play and Online now show who fills each seat.
