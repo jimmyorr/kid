@@ -117,11 +117,12 @@ export function renderChange(ui: UI): string {
   const room = ui.mp!.room!;
   const seats = room.seats
     .map((seat, i) => {
-      // Seat 2 is always a person, unless its player has gone and would hold up the game.
-      if (i === 0 || (i === 1 && seat.kind === 'human' && !away(seat))) return '';
+      if (i === 0) return '';
       const name = `<span class="seat-name">${esc(displayName(seat.name))}</span>`;
       if (seat.kind === 'human' && here(seat)) return `<div class="player-row">${name}<span class="seat-who"><span class="mp-dot connected"></span>${esc(t('Here'))}</span></div>`;
-      const person = seat.kind === 'human' && seat.claimed ? t('Human') : t('Joins by invite');
+      const person = away(seat) ? t('Away') : t('Joins by invite');
+      // Seat 2 is always a person, unless its player has gone and would hold up the game.
+      if (i === 1 && seat.kind === 'human' && !away(seat)) return `<div class="player-row">${name}<span class="seat-who">${esc(person)}</span></div>`;
       return `<div class="player-row">${name}${personOrBot(t('Seat {n} type', { n: i + 1 }), 'mp-seat', i, seat.kind === 'bot' ? (seat.level ?? 'normal') : 'human', person)}</div>`;
     })
     .join('');

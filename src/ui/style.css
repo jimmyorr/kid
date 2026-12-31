@@ -307,8 +307,13 @@ button.ghost { background: transparent; }
 .setup-start.held { opacity: 1; }
 .end.change-modal { width: min(420px, calc(100vw - 32px)); padding: 0; background: var(--panel); overflow: hidden; display: flex; flex-direction: column; }
 .setup.solo.change-body { display: grid; width: auto; max-width: none; min-height: 0; margin: 0; padding: 4px 16px 16px; gap: 14px; grid-template-rows: none; overflow-y: auto; }
-.change-body .card-slot { min-height: 206px; }
+.change-body .card-slot { min-height: 256px; }
 .change-rows { display: grid; gap: 6px; }
+@media (max-height: 620px) {
+  .setup.solo.change-body { gap: 10px; }
+  .change-rows { gap: 0; }
+  .change-body .card-slot { min-height: 232px; }
+}
 .daily-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 7px; border-radius: 999px; background: var(--sel); color: var(--accent); }
 .seg { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--field); width: fit-content; max-width: 100%; }
 .seg button { border: 0; border-radius: 0; min-height: 44px; padding: 8px 16px; background: transparent; color: var(--ink); }
