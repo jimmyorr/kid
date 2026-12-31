@@ -14,7 +14,7 @@ import {
 } from '../i18n/format';
 import { isStackedPortrait, lastBoardWidth } from './boardLayout';
 import { renderMap } from './boardView';
-import { ICONS, cardIcon, crownCrestSvg, esc, settingsButton } from './html';
+import { ICONS, cardIcon, crownCrestSvg, esc } from './html';
 import { courtLeads } from './leads';
 import { PORTRAIT, ROTATE_NOTICE, WIDE } from './media';
 import {
@@ -158,9 +158,7 @@ export function renderGame(ui: UI): string {
       </div>
       <div class="hdr-actions">
         ${ui.mp || tut ? '' : `<button data-act="undo" class="ghost" ${ui.history.length && !live.end ? '' : 'disabled'} title="${esc(t('Take back your last action'))}" aria-label="${esc(t('Undo'))}">${ICONS.undo}<span class="lbl">${esc(t('Undo'))}</span></button>`}
-        <button data-act="rules" class="ghost" title="${esc(t('How to play'))}" aria-label="${esc(t('Help'))}">${ICONS.help}<span class="lbl">${esc(t('Help'))}</span></button>
-        <button data-act="menu" class="ghost" title="${esc(ui.mp ? t('Leave room') : tut ? t('Exit') : t('New game'))}" aria-label="${esc(ui.mp ? t('Leave room') : tut ? t('Exit') : t('New game'))}">${ICONS.newGame}<span class="lbl">${esc(ui.mp ? t('Leave') : tut ? t('Exit') : t('New game'))}</span></button>
-        ${settingsButton()}
+        <button data-act="open-menu" class="ghost hdr-menu" aria-haspopup="dialog">${esc(t('Menu'))}</button>
       </div>
     </header>
     ${renderOrder(viewUi, cl, tutFocus)}

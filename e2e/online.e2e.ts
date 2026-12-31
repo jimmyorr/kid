@@ -15,11 +15,13 @@ test('an online room leaves the saved solo game alone, and leaving goes back to 
   await guest.goto('/?room=ABCD');
   await act(page, 'mp-start').click();
   await expect(guest.locator('.board')).toBeVisible();
+  await act(page, 'open-menu').click();
   await act(page, 'settings').click();
   await act(page, 'set-theme', '[data-v="dark"]').click();
   await act(page, 'settings-close').click();
   expect(await savedGame(page)).toEqual(solo);
 
+  await act(page, 'open-menu').click();
   await act(page, 'menu').click();
   await act(page, 'leave-yes').click();
   await expect(page.locator('.board')).toBeVisible();
@@ -79,6 +81,7 @@ for (const outcome of ['works', 'fails']) {
     await (await answered).finished();
     await page.waitForTimeout(200);
     await expect(page.locator('.board')).toBeVisible();
+    await act(page, 'open-menu').click();
     await act(page, 'menu').click();
     await act(page, 'leave-yes').click();
     await expect(act(page, 'start')).toBeVisible();

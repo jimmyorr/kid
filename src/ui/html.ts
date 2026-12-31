@@ -32,8 +32,6 @@ const GEAR = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
 const icon = (d: string) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" class="ico"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
 export const ICONS = {
   undo: icon('M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11'),
-  help: icon('M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.5M12 18.2v.1M12 2.8a9.2 9.2 0 1 0 0 18.4 9.2 9.2 0 0 0 0-18.4z'),
-  newGame: icon('M12 5v14M5 12h14'),
 };
 
 export const settingsButton = () => `<button data-act="settings" class="ghost icon-btn" title="${esc(t('Settings'))}" aria-label="${esc(t('Settings'))}">${GEAR}</button>`;

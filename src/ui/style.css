@@ -656,6 +656,15 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
 .rules-body ul { margin: 4px 0 8px; padding-left: 20px; }
 .end.leave-modal { padding: 0; overflow: hidden; }
 .leave-body { padding: 18px 22px 20px; }
+.end.menu-modal { width: min(360px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
+.menu-body { display: grid; gap: 16px; padding: 4px 20px 20px; }
+.menu-group { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
+.menu-group button { display: block; width: 100%; min-height: 48px; padding: 10px 16px; border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 500; text-align: left; }
+.menu-group button + button { border-top: 1px solid var(--line); }
+.menu-group button:focus-visible { outline: 3px solid var(--hl); outline-offset: -3px; border-radius: 12px; }
+@media (hover: hover) {
+  .menu-group button:hover { background: var(--sel); }
+}
 .fname-red { color: var(--fname-red); }
 .fname-blue { color: var(--fname-blue); }
 .fname-yellow { color: var(--fname-yellow); }
@@ -832,11 +841,12 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .card-help { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .prompt { padding: 8px 10px; }
   .end, .end.rules-modal { width: calc(100vw - 24px); max-width: 520px; padding: 16px; }
-  .end.settings-modal, .end.rules-modal, .end.leave-modal { padding: 0; }
+  .end.settings-modal, .end.rules-modal, .end.leave-modal, .end.menu-modal { padding: 0; }
   .settings-head, .rules-head { padding: 12px 16px 8px; }
   .settings-body { padding: 2px 16px 16px; }
   .rules-body { padding: 0 16px 16px; }
   .leave-body { padding: 16px; }
+  .menu-body { padding: 4px 16px 16px; }
   .end.rules-modal { max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 12px)); }
   .map.rot .chip text { font-size: 15px; }
 }
@@ -953,6 +963,7 @@ html.modal-open body { position: fixed; left: 0; right: 0; top: var(--lock-top, 
   .hdr-actions .lbl { display: none; }
   .hdr-actions { gap: 0; flex: none; margin-right: -6px; }
   .hdr-actions button, .hdr-actions .icon-btn { min-width: 40px; min-height: 40px; padding: 0; justify-content: center; border: 0; color: var(--muted); }
+  .hdr-actions .hdr-menu { padding: 0 8px; font-size: 15px; font-weight: 600; color: var(--ink); }
   .hdr-actions .ico { width: 20px; height: 20px; }
 
   /* Order: a list, one region per row. */

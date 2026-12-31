@@ -51,6 +51,7 @@ test('an Advanced card with only one possible play still needs a tap', async ({ 
 test('the tutorial opened mid-game leads back to that game', async ({ page }) => {
   await startGame(page, 'italy&bots=human');
   const before = await savedGame(page);
+  await act(page, 'open-menu').click();
   await act(page, 'rules').click();
   await act(page, 'tutorial').click();
   await card(page, 'Rally Red').click();
@@ -134,6 +135,29 @@ test('Play again repeats a solo game, even with Online picked since', async ({ p
   await act(page, 'start').click();
   await expect.poll(async () => (await savedGame(page))?.end ?? null).toBeNull();
   expect((await savedGame(page))!.players.map((p) => p.bot)).toEqual([null, 'hard']);
+});
+
+test('the menu leads to rules, settings and out of the game', async ({ page }) => {
+  await startGame(page, 'manhattan&bots=human');
+  const open = act(page, 'open-menu');
+  await open.click();
+  await act(page, 'rules').click();
+  await expect(page.locator('.menu-modal')).toHaveCount(0);
+  await act(page, 'rules-close').click();
+  await expect(open).toBeFocused();
+  await open.click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.overlay')).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await act(page, 'menu').click();
+  await act(page, 'leave-no').click();
+  await expect(page.locator('.board')).toBeVisible();
+  await open.click();
+  await act(page, 'menu').click();
+  await act(page, 'leave-yes').click();
+  await expect(act(page, 'start')).toBeVisible();
+  await expect(page.locator('.overlay')).toHaveCount(0);
 });
 
 test('settings links to the privacy policy, and the page is there', async ({ page, request }) => {

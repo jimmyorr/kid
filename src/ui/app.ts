@@ -103,6 +103,11 @@ function closeOnline(ui: UI) {
   ui.mp = null;
 }
 
+/** Puts focus back on what opened a dialog. In a game that is the menu button. */
+function focusOpener(ui: UI, act: 'rules' | 'settings') {
+  (ui.root.querySelector(`[data-act="open-menu"], [data-act="${act}"]`) as HTMLElement | null)?.focus();
+}
+
 function leaveOnlineRoom(ui: UI) {
   // Leaving the lobby frees the seat for someone else. The host's seat, and seats in a started game, can be rejoined.
   const room = ui.mp?.room;
@@ -121,6 +126,7 @@ function leaveOnlineRoom(ui: UI) {
   ui.replayAt = null;
   ui.sel = null;
   ui.confirmLeave = false;
+  ui.showMenu = false;
   ui.showRules = false;
   ui.logOpen = false;
   ui.joinCode = '';
@@ -436,6 +442,7 @@ export function startApp(root: HTMLElement) {
       ui.confirmLeave = false;
       ui.showRules = false;
       ui.showSettings = false;
+      ui.showMenu = false;
       startDaily(ui);
       return;
     }
@@ -452,6 +459,7 @@ export function startApp(root: HTMLElement) {
     ui.confirmLeave = false;
     ui.showRules = false;
     ui.showSettings = false;
+    ui.showMenu = false;
     ui.settingsPage = 'main';
     ui.logOpen = false;
     resetCatchup(ui);
@@ -1200,6 +1208,14 @@ function onClick(ui: UI, e: Event) {
     (used as HTMLElement | null)?.focus();
     return;
   }
+  if (act === 'open-menu') {
+    ui.showMenu = true;
+    render(ui);
+    (ui.root.querySelector('.menu-modal [data-act="rules"]') as HTMLElement | null)?.focus({ preventScroll: true });
+    return;
+  }
+  // The menu closes as its rows open something else.
+  if (act === 'rules' || act === 'settings' || act === 'menu') ui.showMenu = false;
   if (act === 'settings') {
     ui.showSettings = true;
     ui.settingsPage = 'main';
@@ -1241,7 +1257,7 @@ function onClick(ui: UI, e: Event) {
     ui.showSettings = false;
     ui.settingsPage = 'main';
     render(ui);
-    (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
+    focusOpener(ui, 'settings');
     return;
   }
   if (act === 'tutorial') {
@@ -1277,12 +1293,13 @@ function onClick(ui: UI, e: Event) {
     (ui.root.querySelector('[data-act="rules-close"]') as HTMLElement | null)?.focus({ preventScroll: true });
     return;
   }
-  if (act === 'leave-no' || act === 'rules-close' || (act === 'backdrop' && e.target === el)) {
-    const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
+  if (act === 'leave-no' || act === 'menu-close' || act === 'rules-close' || (act === 'backdrop' && e.target === el)) {
+    const refocus = ui.showRules || ui.confirmLeave || ui.showMenu;
     ui.confirmLeave = false;
+    ui.showMenu = false;
     ui.showRules = false;
     render(ui);
-    if (returnTo) (ui.root.querySelector(returnTo) as HTMLElement | null)?.focus();
+    if (refocus) focusOpener(ui, 'rules');
     return;
   }
   if (act === 'menu' || act === 'leave-yes') {
@@ -1391,7 +1408,7 @@ function onClick(ui: UI, e: Event) {
 }
 
 function onKey(ui: UI, e: KeyboardEvent) {
-  if (e.key === 'Tab' && (ui.showSettings || ui.showRules || ui.confirmLeave)) {
+  if (e.key === 'Tab' && (ui.showMenu || ui.showSettings || ui.showRules || ui.confirmLeave)) {
     const dialog = ui.root.querySelector<HTMLElement>('.overlay [role="dialog"], .overlay [role="alertdialog"]');
     if (dialog) {
       const items = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]')];
@@ -1427,16 +1444,17 @@ function onKey(ui: UI, e: KeyboardEvent) {
     ui.showSettings = false;
     ui.settingsPage = 'main';
     render(ui);
-    (ui.root.querySelector('[data-act="settings"]') as HTMLElement | null)?.focus();
+    focusOpener(ui, 'settings');
     return;
   }
-  if (e.key === 'Escape' && (ui.confirmLeave || ui.showRules || ui.logOpen)) {
-    const returnTo = ui.showRules ? '[data-act="rules"]' : ui.confirmLeave ? '[data-act="menu"]' : null;
+  if (e.key === 'Escape' && (ui.showMenu || ui.confirmLeave || ui.showRules || ui.logOpen)) {
+    const refocus = ui.showRules || ui.confirmLeave || ui.showMenu;
     ui.confirmLeave = false;
+    ui.showMenu = false;
     ui.showRules = false;
     ui.logOpen = false;
     render(ui);
-    if (returnTo) (ui.root.querySelector(returnTo) as HTMLElement | null)?.focus();
+    if (refocus) focusOpener(ui, 'rules');
     return;
   }
   if (e.key === 'Escape' && ui.sel) {
@@ -1614,7 +1632,7 @@ function render(ui: UI, refit = true) {
   const lobbyMap = ui.mp?.room ? MAPS.find((m) => m.id === ui.mp!.room!.mapId) : null;
   const activeMap = ui.state?.map ?? lobbyMap ?? MAPS.find((m) => m.id === ui.setup.mapId) ?? MAPS[0];
   document.title = mapTitle(activeMap);
-  const modalOpen = Boolean(ui.showSettings || ui.showRules || ui.confirmLeave);
+  const modalOpen = Boolean(ui.showMenu || ui.showSettings || ui.showRules || ui.confirmLeave);
   syncModalScrollLock(modalOpen);
   // Re-rendering replaces the DOM, so remember which control had focus and modal scroll offset.
   const prev = document.activeElement as HTMLElement | null;
@@ -1627,7 +1645,7 @@ function render(ui: UI, refit = true) {
   const body = ui.state ? renderGame(ui) : ui.mp ? renderLobby(ui) : renderSetup(ui);
   const prevOverlay = ui.root.querySelector<HTMLElement>(':scope > .overlay');
   ui.root.innerHTML = body + renderModals(ui) + renderRotateNotice();
-  animateSheet(ui.root, prevOverlay, ui.showSettings ? 'settings' : ui.showRules ? 'rules' : modalOpen ? 'other' : null);
+  animateSheet(ui.root, prevOverlay, ui.showSettings ? 'settings' : ui.showRules ? 'rules' : ui.showMenu ? 'menu' : modalOpen ? 'other' : null);
   if (modalOpen || rotateBlocked) {
     for (const child of Array.from(ui.root.children)) {
       if (child.classList.contains('rotate-notice')) continue;

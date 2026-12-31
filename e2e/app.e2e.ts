@@ -51,6 +51,7 @@ test('the launch screen lifts and invites open the share sheet with the website 
 
 test('settings is a sheet with switches that a pull down closes', async ({ page }) => {
   await startGame(page, 'manhattan&bots=human');
+  await act(page, 'open-menu').click();
   await act(page, 'settings').click();
   const sheet = page.locator('.settings-modal');
   await expect.poll(async () => { const b = (await sheet.boundingBox())!; return Math.round(b.y + b.height); }).toBe(852);

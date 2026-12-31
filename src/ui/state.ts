@@ -92,6 +92,8 @@ export interface UI {
   showSettings?: boolean;
   /** Active sub-view inside the settings dialog. */
   settingsPage?: 'main' | 'language';
+  /** In a game: the menu (rules, settings, leave) is showing. */
+  showMenu?: boolean;
   /** In a game: the "leave this game?" dialog is showing. */
   confirmLeave?: boolean;
   /** The rules dialog is showing (from Setup, the lobby, or a game). */

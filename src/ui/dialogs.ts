@@ -1,4 +1,4 @@
-// The settings, rules and leave-game dialogs.
+// The game menu, settings, rules and leave-game dialogs.
 
 import { ADVANCED_DECK } from '../engine/advanced';
 import { UNREST_LIMIT } from '../engine/game';
@@ -128,6 +128,22 @@ function advancedRulesHtml(map: MapDef): string {
   <ul>${ADVANCED_DECK.map((c) => `<li><b>${esc(localizeCard(view, c))}</b>: ${esc(localizeCardHelp(view, c))}</li>`).join('')}</ul>`;
 }
 
+/** The menu in a game: rules and settings, with leaving on its own below. */
+function renderMenu(ui: UI): string {
+  const leave = ui.mp ? t('Leave room') : ui.tutorial ? t('Exit') : t('Leave game');
+  return `<div class="overlay" data-act="backdrop"><div class="end menu-modal" role="dialog" aria-modal="true" aria-labelledby="menu-t">
+    <div class="faction-hairline" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="rules-head"><h2 id="menu-t">${esc(t('Menu'))}</h2><button data-act="menu-close" class="ghost" aria-label="${esc(t('Close menu'))}">✕</button></div>
+    <div class="menu-body">
+      <div class="menu-group">
+        <button type="button" data-act="rules">${esc(t('Rules'))}</button>
+        <button type="button" data-act="settings">${esc(t('Settings'))}</button>
+      </div>
+      <div class="menu-group"><button type="button" data-act="menu">${esc(leave)}</button></div>
+    </div>
+  </div></div>`;
+}
+
 /** Renders all active modal overlays at root level (outside `.game`'s grid/overflow stacking context). */
 export function renderModals(ui: UI): string {
   const s = ui.state;
@@ -154,6 +170,7 @@ export function renderModals(ui: UI): string {
       </div>
     </div></div>`);
   }
+  if (ui.showMenu && s) parts.push(renderMenu(ui));
   if (ui.showSettings) parts.push(renderSettings(ui));
   return parts.join('');
 }

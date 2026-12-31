@@ -36,7 +36,7 @@ export const AUTO_PASS_MS = 3000;
 export function autoPassKey(ui: UI): string {
   const s = ui.state;
   if (!s || ui.tutorial || s.phase !== 'act' || ui.sel || !canAct(ui)) return '';
-  if (ui.replayAt !== null || ui.catchupAt !== null || ui.showSettings || ui.showRules || ui.confirmLeave) return '';
+  if (ui.replayAt !== null || ui.catchupAt !== null || ui.showMenu || ui.showSettings || ui.showRules || ui.confirmLeave) return '';
   if (ui.logOpen || ROTATE_NOTICE.matches || document.hidden) return '';
   if (hasPlayable(s.players[s.current])) return '';
   const key = `${s.current}:${s.log.length}`;
