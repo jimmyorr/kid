@@ -112,6 +112,7 @@ test('the lobby offers a bot for the third seat only', async ({ page, browser })
   const room = await LocalRoom.open('ABCD');
   await room.attach(page);
   await page.goto('/?room=ABCD');
+  const startTop = (await act(page, 'mp-start').boundingBox())!.y;
   await act(page, 'mp-count', '[data-v="2"]').click();
   await expect(page.locator('[data-act="mp-seat"][data-n="1"]')).toHaveCount(0);
   await expect(page.locator('.player-row').nth(1)).toContainText('Waiting for player…');
@@ -119,6 +120,8 @@ test('the lobby offers a bot for the third seat only', async ({ page, browser })
   await act(page, 'mp-seat', '[data-n="2"][data-v="hard"]').click();
   await expect(act(page, 'mp-seat', '[data-n="2"][data-v="hard"]')).toBeChecked();
   await expect(act(page, 'mp-seat', '[data-n="2"][data-v="hard"]')).toBeFocused();
+  // Rows come and go without moving Start game.
+  expect((await act(page, 'mp-start').boundingBox())!.y).toBeCloseTo(startTop, 0);
   await expect(act(page, 'mp-start')).toBeDisabled();
   const guest = await (await browser.newContext()).newPage();
   await room.attach(guest);

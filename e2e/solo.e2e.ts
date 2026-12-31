@@ -110,7 +110,9 @@ test('every mode fits an iPhone 15 with three players', async ({ page }) => {
   for (const mode of ['pnp', 'online', 'solo']) {
     await act(page, 'set-mode', `[data-v="${mode}"]`).click();
     await expect(act(page, 'set-mode', `[data-v="${mode}"]`)).toBeFocused();
-    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+    // Online keeps room for a bot's level, so only its links are a short scroll away.
+    if (mode === 'online') await expect(page.locator('input[name="join-code"]')).toBeInViewport({ ratio: 0.95 });
+    else expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
   }
   // The third seat as a bot adds a line for its level.
   await act(page, 'set-mode', '[data-v="online"]').click();
@@ -138,6 +140,37 @@ test('the keyboard leaves the name being typed in view', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 });
   await expect(page.locator('.players')).toContainText('Sam');
   await expect(page.locator('.map.schematic, .schematic')).toHaveCount(0);
+});
+
+test('picking a mode, player count or bot moves nothing on the setup screen', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 - 59 - 34 });
+  await startGame(page, 'manhattan&bots=easy');
+  await act(page, 'open-menu').click();
+  for (const resume of [true, false]) {
+    if (resume) await act(page, 'menu').click();
+    else {
+      await page.evaluate(() => localStorage.removeItem('kid.save.v1'));
+      await page.goto('/');
+    }
+    await expect(act(page, 'resume')).toHaveCount(resume ? 1 : 0);
+    const top = (name: string) => act(page, name).evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    const tops = () => Promise.all(['set-map', 'set-mode', 'set-advanced', 'set-count'].map(top));
+    const before = await tops();
+    for (const mode of ['pnp', 'online']) {
+      await act(page, 'set-mode', `[data-v="${mode}"]`).click();
+      await act(page, 'set-count', '[data-v="1"]').click();
+      const go = mode === 'pnp' ? 'start' : 'mp-create';
+      const goTop = await top(go);
+      await act(page, 'set-count', '[data-v="2"]').click();
+      for (const who of ['bot', 'human']) {
+        await act(page, 'set-third', `[data-v="${who}"]`).click();
+        expect(await tops()).toEqual(before);
+        expect(Math.abs((await top(go)) - goTop)).toBeLessThan(1);
+      }
+    }
+    await act(page, 'set-mode', '[data-v="solo"]').click();
+    expect(await tops()).toEqual(before);
+  }
 });
 
 test('Online takes a room code, and the picked mode is remembered', async ({ page }) => {

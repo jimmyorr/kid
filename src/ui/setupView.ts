@@ -192,12 +192,12 @@ export function renderSetup(ui: UI): string {
     ${renderMasthead(map, false)}
     ${unfinished ? resumeBar(unfinished) : ''}
     ${mapPicker('set-map', map.id)}
-    <section class="setup-card">
+    <div class="card-slot"><section class="setup-card">
       ${seg(t('Game mode'), 'set-mode', 0, modeOpts, mode, 'seg-full seg-mode')}
+      <button type="button" role="switch" aria-checked="${!!st.advanced}" class="switch" data-act="set-advanced" data-n="0" data-v="${st.advanced ? 'off' : 'on'}" title="${esc(advancedHint())}"><span>${esc(t('Advanced'))}</span><i aria-hidden="true"></i></button>
       <div class="player-row you-row">${nameInput('name="name"', customPlayerName(st.name), me, t('Your name'))}${playerCount('set-count', st.bots.length + 1)}</div>
       ${opponentRows(ui, mode)}
-      <button type="button" role="switch" aria-checked="${!!st.advanced}" class="switch" data-act="set-advanced" data-n="0" data-v="${st.advanced ? 'off' : 'on'}" title="${esc(advancedHint())}"><span>${esc(t('Advanced'))}</span><i aria-hidden="true"></i></button>
-    </section>
+    </section></div>
     <div class="setup-foot${mode === 'online' ? ' setup-online' : ''}">
       ${mode === 'online' ? onlineActions(ui) : `<button data-act="start" class="${unfinished ? '' : 'primary '}setup-start">${esc(t('Start game'))}</button>`}
       <div class="setup-links">
@@ -244,7 +244,7 @@ export function renderLobby(ui: UI): string {
           : `<p class="muted">${esc(t('Room is full — you are spectating.'))}</p>`
       }
       ${lobbyGame(map, !!room.advanced, isHost)}
-      <section class="setup-card">
+      <div${isHost ? ' class="card-slot"' : ''}><section class="setup-card">
         <h2 class="section-lbl">${esc(t('Seats'))}</h2>
         ${room.seats
           .map((seat, i) => {
@@ -266,7 +266,7 @@ export function renderLobby(ui: UI): string {
             return `<div class="player-row">${name}<span class="seat-who">${dot}${esc(status)}</span></div>`;
           })
           .join('')}
-      </section>
+      </section></div>
       <div class="setup-actions lobby-actions">
         ${isHost ? `<button data-act="mp-start" class="primary setup-cta" ${room.canStart ? '' : 'disabled'}>${esc(room.canStart ? t('Start game') : t('Waiting for players…'))}</button>` : `<span class="muted lobby-wait" role="status">${esc(t('Waiting for host to start…'))}</span>`}
         <button data-act="rules" class="ghost setup-rules">${esc(t('Rules'))}</button>
