@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.1.5
+
+* **Settings:** The sheet slides up smoothly and shows the game's version.
+* **Jersey:** The map is closer to its true shape.
+
 ## 0.1.4
 
 * **Start screen:** Pick Solo, Pass & play or Online, then choose your map and players in one place.
