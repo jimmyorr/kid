@@ -191,9 +191,10 @@ test('Play again repeats a solo game, even with Online picked since', async ({ p
     const s = JSON.parse(localStorage.getItem('kid.setup.v1')!);
     localStorage.setItem('kid.setup.v1', JSON.stringify({ ...s, mode: 'online' }));
   });
-  await editGame(page, (s) => {
-    s.end = { kind: 'control', winners: [0] } as never;
-  });
+  await editGame(page, (s) => { s.current = 0; });
+  await act(page, 'open-menu').click();
+  await act(page, 'forfeit').click();
+  await act(page, 'forfeit-yes').click();
   await act(page, 'start').click();
   await expect.poll(async () => (await savedGame(page))?.end ?? null).toBeNull();
   expect((await savedGame(page))!.players.map((p) => p.bot)).toEqual([null, 'hard']);
@@ -266,6 +267,19 @@ test('forfeiting asks first, then ends the game as a loss', async ({ page }) => 
   await expect(act(page, 'forfeit')).toHaveCount(0);
   await page.locator('.menu-modal [data-act="menu"]').click();
   await expect(act(page, 'start')).toBeVisible();
+  await expect(act(page, 'resume')).toHaveCount(0);
+});
+
+test('a finished game does not come back when the app is reopened', async ({ page }) => {
+  await startGame(page, 'manhattan&bots=easy');
+  await editGame(page, (s) => { s.current = 0; });
+  await act(page, 'open-menu').click();
+  await act(page, 'forfeit').click();
+  await act(page, 'forfeit-yes').click();
+  await expect(page.locator('.result')).toBeVisible();
+  await page.reload();
+  await expect(act(page, 'start')).toBeVisible();
+  await expect(page.locator('.result')).toHaveCount(0);
   await expect(act(page, 'resume')).toHaveCount(0);
 });
 

@@ -405,8 +405,8 @@ export function startApp(root: HTMLElement) {
   const saved = load();
   const roomLink = parseRoomLink(location.hash, location.search, isApp() ? '' : location.hostname);
   const fromUrl = parseSetupUrl(location.hash, location.search);
-  // A setup link, a room link and a game the player left all open on another screen first.
-  const opened = fromUrl || roomLink || saved.left ? null : saved.state;
+  // A setup link, a room link and a game the player left all open on another screen first. A finished game is done with.
+  const opened = fromUrl || roomLink || saved.left || saved.state?.end ? null : saved.state;
   const baseSetup: Setup = saved.setup ?? { mapId: MAPS[0].id, name: '', bots: ['normal', 'normal'] };
   const mergedSetup = withSetupUrl({ ...baseSetup, ...(!SHOW_PALETTE_SETTING ? { palette: undefined } : {}) }, fromUrl);
   const ui: UI = {
