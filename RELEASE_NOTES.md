@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.1.15
+
+* **Start screen:** After a finished game, the app opens on the start screen instead of the old result.
+
 ## 0.1.14
 
 * **Online:** Change game lists every player, and it is clearer what to do when a friend drops out or a room code is wrong.
